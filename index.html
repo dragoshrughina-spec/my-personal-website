@@ -97,6 +97,7 @@ nav button[aria-selected="true"]{background:var(--lemon);transform:rotate(-2deg)
 .again:active{transform:translate(4px,4px);box-shadow:none}
 footer{margin-top:26px;font-size:14px;font-weight:500}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.online-controls{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.online-controls .again{margin:0}.online-controls input{font:inherit;width:150px;border:3px solid var(--ink);border-radius:12px;padding:8px}.online-controls button:disabled{opacity:.5;cursor:default}[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -143,14 +144,15 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 <!-- ИГРА -->
 <section class="panel" id="game">
   <h2>Крестики-нолики</h2>
-  <div class="score">
+  <div class="online-controls"><button class="again" id="soloMode">Против бота</button><button class="again" id="netMode">С другом</button></div>
+<div id="netPanel" hidden><div class="online-controls"><button class="again" id="createRoom">Создать комнату</button><input id="roomInput" maxlength="6" placeholder="Код комнаты" aria-label="Код комнаты"><button class="again" id="joinRoom">Войти</button><button class="again" id="leaveRoom" hidden>Выйти</button></div><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden>Новая партия</button></div><div id="soloPanel"><div class="score">
     <div>Ты (✕)<em id="sp">0</em></div>
     <div>Ничьи<em id="sd">0</em></div>
     <div>Бот (◯)<em id="sb">0</em></div>
   </div>
   <p id="status">Твой ход</p>
   <div id="board" aria-label="Игровое поле"></div>
-  <button class="again" id="again">Новая партия</button>
+  <button class="again" id="again">Новая партия</button></div>
 </section>
 
 <script>
@@ -169,10 +171,10 @@ const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 const boardEl=document.getElementById('board');
 const statusEl=document.getElementById('status');
 const score={p:0,d:0,b:0};
-let cells,state,over;
+let cells,state,over,botTimer;
 
 function build(){
-  boardEl.innerHTML='';
+  clearTimeout(botTimer); boardEl.innerHTML='';
   cells=[...Array(9)].map((_,i)=>{
     const c=document.createElement('button');
     c.className='cell'; c.setAttribute('aria-label','Клетка '+(i+1));
@@ -230,7 +232,7 @@ function playerMove(i){
   if(finish()) return;
   statusEl.textContent='Бот думает…';
   cells.forEach(c=>c.disabled=true);
-  setTimeout(()=>{
+  botTimer=setTimeout(()=>{
     botMove();
     if(!over) cells.forEach((c,k)=>c.disabled=!!state[k]);
   },450);
@@ -241,5 +243,21 @@ build();
 
 <footer>© Мой сайт-визитка</footer>
 </div>
+<script type="module">
+const $=id=>document.getElementById(id);
+let api,uid,room,unsubscribe,current,busy=false;
+const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const win=b=>lines.find(l=>b[l[0]]!=='-'&&l.every(i=>b[i]===b[l[0]]));
+const ended=b=>!!win(b)||!b.includes('-');
+const empty='---------'; const pack=b=>Object.fromEntries([...b].map((v,i)=>['c'+i,v])); const unpack=r=>Array.from({length:9},(_,i)=>r.board['c'+i]).join('');
+const buttons=Array.from({length:9},(_,i)=>{const b=document.createElement('button');b.className='cell';b.setAttribute('aria-label','Клетка '+(i+1));b.disabled=true;b.onclick=()=>act(i);$('netBoard').append(b);return b});
+function render(){const r=current,b=r?unpack(r):empty,me=r?.x===uid?'X':'O',turn=b.split('X').length===b.split('O').length?'X':'O',w=win(b);buttons.forEach((el,i)=>{el.textContent=b[i]==='X'?'✕':b[i]==='O'?'◯':'';el.className='cell '+(b[i]==='-'?'':b[i].toLowerCase())+(w?.includes(i)?' win':'');el.disabled=busy||!r?.o||ended(b)||me!==turn||b[i]!=='-'});$('netAgain').hidden=!r?.o||!ended(b);$('netAgain').disabled=busy;$('netStatus').textContent=!r?'':!r.o?'Ждём друга…':w?(b[w[0]]===me?'Ты победил! 🎉':'Друг победил!'):ended(b)?'Ничья 🤝':me===turn?'Твой ход ('+me+')':'Ход друга';}
+async function connect(){if(api)return;const [a,d,h]=await Promise.all(['app','database','auth'].map(x=>import('https://www.gstatic.com/firebasejs/11.10.0/firebase-'+x+'.js')));const app=a.initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'});const auth=h.getAuth(app);await h.signInAnonymously(auth);uid=auth.currentUser.uid;api={...d,db:d.getDatabase(app)};}
+function leave(){unsubscribe?.();unsubscribe=null;room=null;current=null;$('netInfo').textContent='';$('leaveRoom').hidden=true;$('createRoom').disabled=false;$('joinRoom').disabled=false;render()}
+function watch(code){room=code;$('netInfo').textContent='Код комнаты: '+code+' — отправь другу';$('leaveRoom').hidden=false;$('createRoom').disabled=true;$('joinRoom').disabled=true;unsubscribe=api.onValue(api.ref(api.db,'rooms/'+code),s=>{current=s.val();render()},e=>{$('netStatus').textContent=e.message})}
+async function enter(create){if(busy||room)return;busy=true;try{await connect();let code=create?Array.from(crypto.getRandomValues(new Uint32Array(6)),n=>String(n%10)).join(''):$('roomInput').value.trim();if(!/^\d{6}$/.test(code))throw Error('Введи 6 цифр');const ref=api.ref(api.db,'rooms/'+code);await api.get(ref);const result=await api.runTransaction(ref,r=>{if(create)return r?undefined:{x:uid,o:'',board:pack(empty),round:0};if(!r)return undefined;if(r.x===uid||r.o===uid)return r;if(r.o)return undefined;return {...r,o:uid}}, {applyLocally:false});if(!result.committed)throw Error('Комната недоступна. Проверь код или попробуй снова.');watch(code)}catch(e){$('netInfo').textContent='Ошибка: '+e.message}finally{busy=false;render()}}
+async function act(i){if(busy||!room||!current)return;busy=true;render();try{await api.runTransaction(api.ref(api.db,'rooms/'+room),r=>{if(!r?.o)return;const b=unpack(r),me=r.x===uid?'X':r.o===uid?'O':null,turn=b.split('X').length===b.split('O').length?'X':'O';if(!me)return;if(i===null)return ended(b)?{...r,board:pack(empty),round:r.round+1}:undefined;if(ended(b)||turn!==me||b[i]!=='-')return;return {...r,board:pack(b.slice(0,i)+me+b.slice(i+1))}},{applyLocally:false})}catch(e){$('netInfo').textContent='Ошибка: '+e.message}finally{busy=false;render()}}
+$('soloMode').onclick=()=>{$('soloPanel').hidden=false;$('netPanel').hidden=true};$('netMode').onclick=()=>{$('soloPanel').hidden=true;$('netPanel').hidden=false};$('createRoom').onclick=()=>enter(true);$('joinRoom').onclick=()=>enter(false);$('leaveRoom').onclick=()=>{if(!busy)leave()};$('netAgain').onclick=()=>act(null);
+</script>
 </body>
 </html>
