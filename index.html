@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Моя визитка</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1e1b2e; --paper:#fffdf7; --lilac:#c9b8ff;
+  --lemon:#ffe45c; --pink:#ff7aa2; --mint:#8cf0c4;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; min-height:100vh; background:var(--lilac); color:var(--ink);
+  font-family:'Rubik',system-ui,sans-serif; font-size:18px; line-height:1.5;
+  background-image:radial-gradient(var(--ink) 1.2px, transparent 1.2px);
+  background-size:26px 26px; background-position:0 0;
+}
+body::before{content:"";position:fixed;inset:0;background:var(--lilac);opacity:.88;z-index:-1}
+.wrap{max-width:720px;margin:0 auto;padding:28px 18px 60px}
+h1,h2{font-family:'Rubik Mono One','Rubik',sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,9vw,60px)}
+h2{font-size:clamp(22px,5vw,30px)}
+
+/* Tabs */
+nav{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:26px}
+nav button{
+  font:inherit;font-weight:700;cursor:pointer;color:var(--ink);
+  background:var(--paper);border:3px solid var(--ink);border-radius:999px;
+  padding:8px 20px;box-shadow:4px 4px 0 var(--ink);
+  transition:transform .08s, box-shadow .08s;
+}
+nav button:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
+nav button:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
+nav button[aria-selected="true"]{background:var(--lemon);transform:rotate(-2deg)}
+:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+
+.panel{
+  display:none;background:var(--paper);border:3px solid var(--ink);
+  border-radius:22px;box-shadow:8px 8px 0 var(--ink);padding:28px;
+}
+.panel.on{display:block}
+
+/* Hello */
+.hello .sticker{
+  display:inline-block;background:var(--pink);border:3px solid var(--ink);
+  border-radius:12px;padding:2px 12px;font-weight:700;transform:rotate(-3deg);margin-bottom:16px;
+}
+.hello p{max-width:46ch;margin:18px 0 0}
+.wave{display:inline-block;animation:wave 1.4s ease-in-out 2 .4s;transform-origin:70% 80%}
+@keyframes wave{0%,100%{transform:rotate(0)}25%{transform:rotate(18deg)}75%{transform:rotate(-12deg)}}
+
+/* Links */
+.links{display:grid;gap:16px;margin-top:20px}
+.link{
+  display:flex;align-items:center;gap:16px;text-decoration:none;color:var(--ink);
+  border:3px solid var(--ink);border-radius:16px;padding:14px 18px;
+  box-shadow:5px 5px 0 var(--ink);transition:transform .08s, box-shadow .08s;
+}
+.link:hover{transform:translate(-2px,-2px);box-shadow:7px 7px 0 var(--ink)}
+.link:active{transform:translate(5px,5px);box-shadow:0 0 0 var(--ink)}
+.link .ico{font-size:32px;width:44px;text-align:center}
+.link b{display:block;font-size:20px}
+.link span{font-size:15px;opacity:.8}
+.steam{background:var(--lilac)} .tg{background:var(--mint)}
+.ig{background:var(--pink)} .chess{background:var(--lemon)}
+
+/* Game */
+.score{display:flex;gap:10px;margin:16px 0}
+.score div{flex:1;border:3px solid var(--ink);border-radius:12px;text-align:center;padding:6px;font-weight:700}
+.score div:nth-child(1){background:var(--mint)}
+.score div:nth-child(2){background:var(--paper)}
+.score div:nth-child(3){background:var(--pink)}
+.score em{display:block;font-family:'Rubik Mono One';font-style:normal;font-size:26px}
+#status{font-weight:700;min-height:1.6em;margin:0 0 14px}
+#board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px}
+.cell{
+  aspect-ratio:1;font-family:'Rubik Mono One';font-size:clamp(36px,12vw,64px);
+  background:var(--lilac);border:3px solid var(--ink);border-radius:14px;cursor:pointer;
+  box-shadow:4px 4px 0 var(--ink);color:var(--ink);padding:0;
+  transition:transform .08s, box-shadow .08s;
+}
+.cell:hover:not(:disabled){transform:translate(-1px,-1px)}
+.cell:active:not(:disabled){transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
+.cell:disabled{cursor:default}
+.cell.x{background:var(--lemon)} .cell.o{background:var(--pink)}
+.cell.win{background:var(--mint);animation:pop .4s ease 2}
+@keyframes pop{50%{transform:scale(1.1) rotate(-4deg)}}
+.again{
+  font:inherit;font-weight:700;margin-top:18px;cursor:pointer;color:var(--ink);
+  background:var(--lemon);border:3px solid var(--ink);border-radius:999px;padding:8px 22px;
+  box-shadow:4px 4px 0 var(--ink);
+}
+.again:active{transform:translate(4px,4px);box-shadow:none}
+footer{margin-top:26px;font-size:14px;font-weight:500}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav role="tablist" aria-label="Разделы">
+  <button role="tab" aria-selected="true" data-tab="hello">Привет</button>
+  <button role="tab" aria-selected="false" data-tab="links">Ссылки</button>
+  <button role="tab" aria-selected="false" data-tab="game">Сыграть</button>
+</nav>
+
+<!-- ПРИВЕТ -->
+<section class="panel hello on" id="hello">
+  <div class="sticker">я тут</div>
+  <h1>ТВОЁ ИМЯ <span class="wave">👋</span></h1>
+  <p>Тут можно написать пару слов о себе. Например: играю в игры, гоняю шахматные партии и иногда пишу в телеграм. Загляни во вкладку «Ссылки» или сыграй со мной в крестики-нолики.</p>
+</section>
+
+<!-- ССЫЛКИ -->
+<section class="panel" id="links">
+  <h2>Где меня найти</h2>
+  <div class="links">
+    <a class="link steam" href="https://steamcommunity.com/id/Drgshrughina/" target="_blank" rel="noopener">
+      <div class="ico">🎮</div><div><b>Steam</b><span>добавляйся в друзья</span></div>
+    </a>
+    <a class="link tg" href="https://t.me/rug0_1" target="_blank" rel="noopener">
+      <div class="ico">✈️</div><div><b>Telegram</b><span>пиши, отвечу</span></div>
+    </a>
+    <a class="link ig" href="https://www.instagram.com/dragoshmeau/" target="_blank" rel="noopener">
+      <div class="ico">📸</div><div><b>Instagram</b><span>фоточки</span></div>
+    </a> 
+    <a class="link tiktok" href="https://www.tiktok.com/@ram3spublic?_r=1&_t=ZS-9BtwFSj1mcu" target="_blank" rel="noopener">
+      <div class="ico">🎵</div><div><b>TikTok</b><span>посмотри мои видео</span></div>
+    </a>
+    <a class="link chess" href="https://www.chess.com/member/dragoshrug" target="_blank" rel="noopener">
+      <div class="ico">♟️</div><div><b>Шахматы</b><span>го партию</span></div>
+    </a>
+    <a class="link donate" href="https://mia-qr.bnm.md/1/m/BNM/AGR6202c52a33dd4771a72520326f441355" target="_blank" rel="noopener">
+      <div class="ico">🎸</div><div><b>Скинуть денег(молдовани)</b><span>на гитару</span></div>
+    </a>
+  </div>
+</section>
+
+<!-- ИГРА -->
+<section class="panel" id="game">
+  <h2>Крестики-нолики</h2>
+  <div class="score">
+    <div>Ты (✕)<em id="sp">0</em></div>
+    <div>Ничьи<em id="sd">0</em></div>
+    <div>Бот (◯)<em id="sb">0</em></div>
+  </div>
+  <p id="status">Твой ход</p>
+  <div id="board" aria-label="Игровое поле"></div>
+  <button class="again" id="again">Новая партия</button>
+</section>
+
+<script>
+// ---------- Вкладки ----------
+const tabs=[...document.querySelectorAll('nav button')];
+function show(id){
+  tabs.forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===id));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id===id));
+}
+tabs.forEach(b=>b.addEventListener('click',()=>{show(b.dataset.tab);history.replaceState(null,'','#'+b.dataset.tab)}));
+const start=location.hash.slice(1);
+if(['hello','links','game'].includes(start)) show(start);
+
+// ---------- Крестики-нолики ----------
+const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const boardEl=document.getElementById('board');
+const statusEl=document.getElementById('status');
+const score={p:0,d:0,b:0};
+let cells,state,over;
+
+function build(){
+  boardEl.innerHTML='';
+  cells=[...Array(9)].map((_,i)=>{
+    const c=document.createElement('button');
+    c.className='cell'; c.setAttribute('aria-label','Клетка '+(i+1));
+    c.addEventListener('click',()=>playerMove(i));
+    boardEl.appendChild(c); return c;
+  });
+  state=Array(9).fill(null); over=false;
+  statusEl.textContent='Твой ход';
+}
+function mark(i,who){
+  state[i]=who; cells[i].textContent=who==='X'?'✕':'◯';
+  cells[i].classList.add(who.toLowerCase()); cells[i].disabled=true;
+}
+function winner(s){
+  for(const l of LINES){const [a,b,c]=l; if(s[a]&&s[a]===s[b]&&s[a]===s[c]) return {who:s[a],line:l}}
+  return null;
+}
+function finish(){
+  const w=winner(state);
+  if(w){
+    over=true; w.line.forEach(i=>cells[i].classList.add('win'));
+    cells.forEach(c=>c.disabled=true);
+    if(w.who==='X'){score.p++;statusEl.textContent='Ты победил! 🎉'}
+    else{score.b++;statusEl.textContent='Бот победил 😈'}
+  } else if(state.every(Boolean)){
+    over=true; score.d++; statusEl.textContent='Ничья 🤝';
+  }
+  if(over){
+    sp.textContent=score.p; sd.textContent=score.d; sb.textContent=score.b;
+  }
+  return over;
+}
+function findSpot(who){
+  for(const [a,b,c] of LINES){
+    const row=[state[a],state[b],state[c]];
+    if(row.filter(v=>v===who).length===2&&row.includes(null)) return [a,b,c][row.indexOf(null)];
+  }
+  return -1;
+}
+function botMove(){
+  if(over) return;
+  let i=findSpot('O');
+  if(i<0) i=findSpot('X');
+  if(i<0&&!state[4]) i=4;
+  if(i<0){
+    const free=state.map((v,k)=>v?null:k).filter(v=>v!==null);
+    i=free[Math.floor(Math.random()*free.length)];
+  }
+  mark(i,'O');
+  if(!finish()) statusEl.textContent='Твой ход';
+}
+function playerMove(i){
+  if(over||state[i]) return;
+  mark(i,'X');
+  if(finish()) return;
+  statusEl.textContent='Бот думает…';
+  cells.forEach(c=>c.disabled=true);
+  setTimeout(()=>{
+    botMove();
+    if(!over) cells.forEach((c,k)=>c.disabled=!!state[k]);
+  },450);
+}
+document.getElementById('again').addEventListener('click',build);
+build();
+</script>
+
+<footer>© Мой сайт-визитка</footer>
+</div>
+</body>
+</html>
