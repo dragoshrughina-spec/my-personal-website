@@ -89,12 +89,36 @@ nav button[aria-selected="true"]{background:var(--lemon);transform:rotate(-2deg)
 footer{margin-top:26px;font-size:14px;font-weight:500}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .online-controls{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.online-controls .again{margin:0}.online-controls input{font:inherit;width:150px;border:3px solid var(--ink);border-radius:12px;padding:8px}.online-controls button:disabled{opacity:.5;cursor:default}[hidden]{display:none!important}
- .panel{display:block} [hidden]{display:none!important} label{display:block;margin-top:14px} input:not([type=color]),textarea{width:100%;font:inherit;padding:10px;border:2px solid var(--ink);border-radius:10px} textarea{min-height:180px} button:disabled{opacity:.5} </style></head><body><main class="wrap"><section class="panel"><h2>Админка 🐾</h2><p><a href="index.html">← На сайт</a></p><form id="login"><label>Почта<input id="email" type="email" required autocomplete="username"></label><label>Пароль<input id="password" type="password" required autocomplete="current-password"></label><button class="again">Войти</button></form><form id="editor" hidden><label>Заголовок<input id="title" maxlength="100" required></label><label>Текст<textarea id="description" maxlength="5000" required></textarea></label><label>Цвет фона <input id="color" type="color"></label><button class="again" id="save" disabled>Сохранить и опубликовать</button> <button class="again" type="button" id="logout">Выйти</button></form><p id="message" role="status"></p></section></main><script type="module">import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+ .panel{display:block} [hidden]{display:none!important} label{display:block;margin-top:14px} input:not([type=color]),textarea{width:100%;font:inherit;padding:10px;border:2px solid var(--ink);border-radius:10px} textarea{min-height:180px} button:disabled{opacity:.5} 
+#linksEditor { margin-top: 26px }
+#linksEditor fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
+#linksEditor button { padding: 6px 12px; margin: 4px 6px 4px 0 }
+#linksList { padding-left: 24px; overflow-wrap: anywhere }
+#linksList li { margin: 12px 0 }
+</style></head><body><main class="wrap"><section class="panel"><h2>Админка 🐾</h2><p><a href="index.html">← На сайт</a></p><form id="login"><label>Почта<input id="email" type="email" required autocomplete="username"></label><label>Пароль<input id="password" type="password" required autocomplete="current-password"></label><button class="again">Войти</button></form><form id="editor" hidden><label>Заголовок<input id="title" maxlength="100" required></label><label>Текст<textarea id="description" maxlength="5000" required></textarea></label><label>Цвет фона <input id="color" type="color"></label><button class="again" id="save" disabled>Сохранить и опубликовать</button> <button class="again" type="button" id="logout">Выйти</button></form><p id="message" role="status"></p></section>
+<section class="panel" id="linksEditor" hidden>
+  <h2>Мои ссылки</h2>
+  <p id="linksStatus" role="status"></p>
+  <ol id="linksList"></ol>
+  <button class="again" id="addLink" type="button" disabled>Добавить ссылку</button>
+  <form id="linkForm" hidden>
+    <fieldset id="linkFields">
+      <legend id="linkFormTitle">Новая ссылка</legend>
+      <label>Название<input name="title" maxlength="100" required></label>
+      <label>Адрес HTTPS<input name="url" type="url" maxlength="2048" required></label>
+      <label>Эмодзи<input name="icon" maxlength="24"></label>
+      <label>Описание<input name="description" maxlength="200"></label>
+      <button class="again">Сохранить</button>
+      <button class="again" id="cancelLink" type="button">Отмена</button>
+    </fieldset>
+  </form>
+</section></main><script type="module">import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getDatabase,ref,onValue,set} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
 const app=initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'},'cms'); const site=ref(getDatabase(app),'site');
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-const auth=getAuth(app), $=id=>document.getElementById(id), msg=t=>$('message').textContent=t; const owner='j8tdNlMHZjPpkNWJLch9F2l5TCw1'; let stop; const defaults={title:'Я ДРАГОШ',description:"Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.\n\nСо временем, в течение года, я превращу этот сайт в какой-то лютый бред.\n\nЧто здесь будет дальше? Я и сам не знаю.\n\nКороче, добро пожаловать. Мяу.",color:'#c9b8ff'};
+import { connectLinksEditor } from './js/admin-links.js';
+const auth=getAuth(app), $=id=>document.getElementById(id), msg=t=>$('message').textContent=t; const owner='j8tdNlMHZjPpkNWJLch9F2l5TCw1'; const showLinksEditor=connectLinksEditor(getDatabase(app)); let stop; const defaults={title:'Я ДРАГОШ',description:"Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.\n\nСо временем, в течение года, я превращу этот сайт в какой-то лютый бред.\n\nЧто здесь будет дальше? Я и сам не знаю.\n\nКороче, добро пожаловать. Мяу.",color:'#c9b8ff'};
 $('login').onsubmit=async e=>{e.preventDefault();try{await setPersistence(auth,browserSessionPersistence);await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(e){msg('Ошибка входа: '+e.code);}finally{$('password').value='';}};
-onAuthStateChanged(auth,u=>{if(stop)stop();$('save').disabled=true;const ok=u?.uid===owner;$('login').hidden=ok;$('editor').hidden=!ok;if(u&&!ok){msg('Нет прав администратора');signOut(auth);return;}if(ok){msg('Загрузка…');stop=onValue(site,s=>{const v=s.val()||defaults;for(const k of ['title','description','color'])$(k).value=v[k];$('save').disabled=false;msg('Можно редактировать');},e=>msg('Ошибка чтения: '+e.code),{onlyOnce:true});}});
+onAuthStateChanged(auth,u=>{if(stop)stop();$('save').disabled=true;const ok=u?.uid===owner;showLinksEditor(ok);$('login').hidden=ok;$('editor').hidden=!ok;if(u&&!ok){msg('Нет прав администратора');signOut(auth);return;}if(ok){msg('Загрузка…');stop=onValue(site,s=>{const v=s.val()||defaults;for(const k of ['title','description','color'])$(k).value=v[k];$('save').disabled=false;msg('Можно редактировать');},e=>msg('Ошибка чтения: '+e.code),{onlyOnce:true});}});
 $('editor').onsubmit=async e=>{e.preventDefault();$('save').disabled=true;try{await set(site,{title:$('title').value,description:$('description').value,color:$('color').value});msg('Опубликовано!');}catch(e){msg('Ошибка сохранения: '+e.code);}finally{$('save').disabled=false;}};$('logout').onclick=async()=>{await signOut(auth);msg('Вы вышли');};
 </script></body></html>
