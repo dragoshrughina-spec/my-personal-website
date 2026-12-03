@@ -14,17 +14,25 @@ let accessRequest = 0;
 let loadedProfile = false;
 let existingProfile = false;
 
+function readProfile(id) {
+  return client.from('community_profiles')
+    .select('display_name,username,avatar').eq('user_id', id).maybeSingle();
+}
+
+function fillProfile(data) {
+  nickname.value = data?.display_name || '';
+  username.value = data?.username || '';
+  avatar.value = data?.avatar || '🐾';
+  existingProfile = Boolean(data);
+}
+
 async function loadProfile(request, user) {
   profileStatus.textContent = 'Загрузка профиля…';
   try {
-    const { data, error } = await client.from('community_profiles')
-      .select('display_name,username,avatar').eq('user_id', user.id).maybeSingle();
+    const { data, error } = await readProfile(user.id);
     if (request !== accessRequest) return;
     if (error) throw error;
-    nickname.value = data?.display_name || '';
-    username.value = data?.username || '';
-    avatar.value = data?.avatar || '🐾';
-    existingProfile = Boolean(data);
+    fillProfile(data);
     loadedProfile = true;
     profileSubmit.disabled = false;
     profileStatus.textContent = '';
@@ -39,7 +47,11 @@ profileForm.onsubmit = async event => {
   const request = accessRequest;
   const id = profileUser.id;
   const values = { display_name: nickname.value.trim(), username: username.value.trim().toLowerCase(), avatar: avatar.value };
-  if (!values.display_name || !/^[a-z0-9_]{3,24}$/.test(values.username)) {
+  if (!values.display_name) {
+    profileStatus.textContent = 'Введи никнейм.';
+    return;
+  }
+  if (!/^[a-z0-9_]{3,24}$/.test(values.username)) {
     profileStatus.textContent = 'Для @username нужны 3–24 латинские буквы, цифры или подчёркивания.';
     return;
   }
@@ -55,9 +67,24 @@ profileForm.onsubmit = async event => {
       : table.insert({ user_id: id, ...values });
     const { data, error } = await operation.select('username').maybeSingle();
     if (request !== accessRequest) return;
-    if (error?.code === '23505') { profileStatus.textContent = 'Это имя пользователя уже занято.'; return; }
+    if (error?.code === '23505') {
+      // Two tabs may both have loaded the account before its profile existed.
+      if (!existingProfile) {
+        const { data: saved, error: readError } = await readProfile(id);
+        if (request !== accessRequest) return;
+        if (readError) throw readError;
+        if (saved) {
+          fillProfile(saved);
+          profileStatus.textContent = 'Профиль уже сохранён в другой вкладке. Загружена сохранённая версия.';
+          return;
+        }
+      }
+      profileStatus.textContent = 'Это имя пользователя уже занято.';
+      return;
+    }
     if (error || !data) throw error || new Error();
     existingProfile = true;
+    nickname.value = values.display_name;
     username.value = data.username;
     profileStatus.textContent = 'Профиль сохранён.';
   } catch {
