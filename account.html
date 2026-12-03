@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мой аккаунт — Драгош</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=comments-1">
+</head>
+<body>
+<div class="wrap">
+
+<nav aria-label="Разделы">
+  <a href="index.html">Привет</a>
+  <a href="links.html">Ссылки</a>
+  <a href="games.html">Сыграть</a>
+  <a href="posts.html">Посты</a>
+  <a href="account.html" aria-current="page">Аккаунт</a>
+</nav>
+
+<main class="panel on" id="account">
+  <h1>Мой аккаунт</h1>
+  <p id="accountStatus" role="status">Проверяем вход…</p>
+  <p id="accountAccess" role="status" hidden></p>
+  <button class="again" id="googleSignIn" type="button" hidden>Войти через Google</button>
+  <button class="again" id="accountSignOut" type="button" hidden>Выйти</button>
+</main>
+
+<footer>© 2026 — Драгош. Сделано от скуки.</footer>
+</div>
+<script type="module" src="js/site-settings.js?v=pages-1"></script>
+<script type="module" src="js/account.js"></script>
+</body>
+</html>
