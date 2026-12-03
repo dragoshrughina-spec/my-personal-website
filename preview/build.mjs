@@ -20,9 +20,12 @@ html = html.replace(/^.*src="js\/site-settings\.js[^"]*".*\r?\n/m, '')
 if (html.includes('site-settings') || !html.includes('js/preview-start.js')) throw new Error('Preview page entry was not isolated.');
 const account = await from('js/account.js', /const returnTo = '[^']+';/,
   "const returnTo = new URL('account.html', location.href).href;");
-const session = await from('js/community-session.js',
+const sharedSession = await from('js/community-session.js',
   /import \{ supabasePublishableKey \} from '[^']+';\s+export const client = createClient\('[^']+', supabasePublishableKey,/,
   "import { projectUrl, publishableKey } from './preview-config.js';\n\nexport const client = createClient(projectUrl, publishableKey,");
+// Only the account page is shipped. It owns callback handling on every URL alias.
+const session = sharedSession.replace(/detectSessionInUrl: [^\r\n]+/, 'detectSessionInUrl: false');
+if (!session.includes('detectSessionInUrl: false')) throw new Error('Preview must own the Auth callback.');
 if (!session.includes('supabase-js@2.117.2')) throw new Error('Expected verified SDK version.');
 
 const assets = {

@@ -1,4 +1,4 @@
-import { client } from './community-session.js?v=account-pkce-2';
+import { client } from './community-session.js?v=account-pkce-3';
 
 const returnTo = 'https://dragosvsegda.online/account.html';
 const { auth } = client;
@@ -203,6 +203,8 @@ function renderSession(session) {
   const request = ++accessRequest;
   profileUser = user;
   loadedProfile = false;
+  fillProfile(null);
+  profileStatus.textContent = '';
   profileForm.hidden = !user;
   profileSubmit.disabled = true;
   access.hidden = !user;
@@ -345,6 +347,7 @@ google.onclick = async () => {
 };
 
 async function endSession() {
+  if (signOut.disabled || cancelRecovery.disabled) return;
   signOut.disabled = cancelRecovery.disabled = true;
   try {
     const { error } = await auth.signOut({ scope: 'local' });

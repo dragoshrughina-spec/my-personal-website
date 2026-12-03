@@ -159,3 +159,5 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
   #communityProfile input, #communityProfile select { font-size: max(1rem, 16px); }
   .account-form input { font-size: max(1rem, 16px); }
 }
+
+#account [role="status"] { overflow-wrap: anywhere; }

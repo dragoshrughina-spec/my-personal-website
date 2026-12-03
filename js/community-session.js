@@ -5,6 +5,6 @@ export const client = createClient('https://iekbkygmbhaogjlewnfk.supabase.co', s
   auth: {
     flowType: 'pkce',
     // Account handles its own exchange so it can await the verified recovery type.
-    detectSessionInUrl: !location.pathname.endsWith('/account.html')
+    detectSessionInUrl: !/\/account(?:\.html)?\/?$/.test(location.pathname)
   }
 });
