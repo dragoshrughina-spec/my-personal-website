@@ -8,18 +8,18 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script src="js/tabs.js"></script>
 </head>
 <body>
 <div class="wrap">
 
-<nav role="tablist" aria-label="Разделы">
-  <button role="tab" aria-selected="true" data-tab="hello">Привет</button>
-  <button role="tab" aria-selected="false" data-tab="links">Ссылки</button>
-  <button role="tab" aria-selected="false" data-tab="game">Сыграть</button>
+<nav aria-label="Разделы">
+  <a href="index.html" aria-current="page">Привет</a>
+  <a href="links.html">Ссылки</a>
+  <a href="games.html">Сыграть</a>
 </nav>
 
-<!-- ПРИВЕТ -->
-<section class="panel hello on" id="hello">
+<main class="panel hello" id="hello">
   <div class="sticker">я тут</div>
   <h1><span id="siteTitle">Я ДРАГОШ</span> <span class="wave">👋</span></h1>
   <p id="siteDescription" style="white-space:pre-wrap">Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.
@@ -29,53 +29,10 @@
 Что здесь будет дальше? Я и сам не знаю.
 
 Короче, добро пожаловать. Мяу.</p>
-</section>
-
-<!-- ССЫЛКИ -->
-<section class="panel" id="links">
-  <h2>Где меня найти</h2>
-  <div class="links" id="publicLinks">
-    <a class="link steam" href="https://steamcommunity.com/id/Drgshrughina/" target="_blank" rel="noopener">
-      <div class="ico">🎮</div><div><b>Steam</b><span>добавляйся в друзья</span></div>
-    </a>
-    <a class="link tg" href="https://t.me/rug0_1" target="_blank" rel="noopener">
-      <div class="ico">✈️</div><div><b>Telegram</b><span>пиши, отвечу</span></div>
-    </a>
-    <a class="link ig" href="https://www.instagram.com/dragoshmeau/" target="_blank" rel="noopener">
-      <div class="ico">📸</div><div><b>Instagram</b><span>фоточки</span></div>
-    </a> 
-    <a class="link tiktok" href="https://www.tiktok.com/@ram3spublic?_r=1&_t=ZS-9BtwFSj1mcu" target="_blank" rel="noopener">
-      <div class="ico">🎵</div><div><b>TikTok</b><span>посмотри мои видео</span></div>
-    </a>
-    <a class="link chess" href="https://www.chess.com/member/dragoshrug" target="_blank" rel="noopener">
-      <div class="ico">♟️</div><div><b>Шахматы</b><span>го партию</span></div>
-    </a>
-    <a class="link donate" href="https://mia-qr.bnm.md/1/m/BNM/AGR6202c52a33dd4771a72520326f441355" target="_blank" rel="noopener">
-      <div class="ico">🎸</div><div><b>Скинуть денег(молдовани)</b><span>на гитару</span></div>
-    </a>
-  </div>
-</section>
-
-<!-- ИГРА -->
-<section class="panel" id="game">
-  <h2>Крестики-нолики</h2>
-  <div class="online-controls"><button class="again" id="soloMode">Против бота</button><button class="again" id="netMode">С другом</button></div>
-<div id="netPanel" hidden><div class="online-controls"><button class="again" id="createRoom">Создать комнату</button><input id="roomInput" maxlength="6" placeholder="Код комнаты" aria-label="Код комнаты"><button class="again" id="joinRoom">Войти</button><button class="again" id="leaveRoom" hidden>Выйти</button></div><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden>Новая партия</button></div><div id="soloPanel"><div class="score">
-    <div>Ты (✕)<em id="sp">0</em></div>
-    <div>Ничьи<em id="sd">0</em></div>
-    <div>Бот (◯)<em id="sb">0</em></div>
-  </div>
-  <p id="status">Твой ход</p>
-  <div id="board" aria-label="Игровое поле"></div>
-  <button class="again" id="again">Новая партия</button></div>
-</section>
-
-<script src="js/tabs.js"></script>
-<script src="games/tic-tac-toe.js"></script>
+</main>
 
 <footer>© 2026 — Драгош. Сделано от скуки.</footer>
 </div>
-<script type="module" src="games/tic-tac-toe-online.js"></script>
 <script type="module" src="js/site-settings.js"></script>
 </body>
 </html>

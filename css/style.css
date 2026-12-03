@@ -16,24 +16,23 @@ h1,h2{font-family:'Rubik Mono One','Rubik',sans-serif;font-weight:400;line-heigh
 h1{font-size:clamp(34px,9vw,60px)}
 h2{font-size:clamp(22px,5vw,30px)}
 
-/* Tabs */
+/* Navigation */
 nav{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:26px}
-nav button{
-  font:inherit;font-weight:700;cursor:pointer;color:var(--ink);
+nav a{
+  font:inherit;font-weight:700;cursor:pointer;color:var(--ink);text-decoration:none;
   background:var(--paper);border:3px solid var(--ink);border-radius:999px;
   padding:8px 20px;box-shadow:4px 4px 0 var(--ink);
   transition:transform .08s, box-shadow .08s;
 }
-nav button:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
-nav button:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
-nav button[aria-selected="true"]{background:var(--lemon);transform:rotate(-2deg)}
+nav a:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
+nav a:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
+nav a[aria-current="page"]{background:var(--lemon);transform:rotate(-2deg)}
 :focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 
 .panel{
-  display:none;background:var(--paper);border:3px solid var(--ink);
+  background:var(--paper);border:3px solid var(--ink);
   border-radius:22px;box-shadow:8px 8px 0 var(--ink);padding:28px;
 }
-.panel.on{display:block}
 
 /* Hello */
 .hello .sticker{
