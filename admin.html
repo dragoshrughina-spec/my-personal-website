@@ -96,6 +96,11 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 #linksList { padding-left: 24px; overflow-wrap: anywhere }
 #linksList li { margin: 12px 0 }
 #linksList .link-swatch { display: inline-block; width: 16px; height: 16px; margin-right: 8px; border: 2px solid var(--ink); border-radius: 50%; vertical-align: middle; }
+
+#postsEditor { margin-top: 26px }
+#postEditorFields { border: 0; padding: 0; margin: 0; min-width: 0 }
+#adminPosts li { margin: 8px 0; overflow-wrap: anywhere }
+#adminPosts .again { padding: 6px 12px; margin: 4px 6px 4px 0 }
 </style></head><body><main class="wrap"><section class="panel"><h2>Админка 🐾</h2><p><a href="index.html">← На сайт</a></p><form id="login"><label>Почта<input id="email" type="email" required autocomplete="username"></label><label>Пароль<input id="password" type="password" required autocomplete="current-password"></label><button class="again">Войти</button></form><form id="editor" hidden><label>Заголовок<input id="title" maxlength="100" required></label><label>Текст<textarea id="description" maxlength="5000" required></textarea></label><label>Цвет фона <input id="color" type="color"></label><button class="again" id="save" disabled>Сохранить и опубликовать</button> <button class="again" type="button" id="logout">Выйти</button></form><p id="message" role="status"></p></section>
 <section class="panel" id="linksEditor" hidden>
   <h2>Мои ссылки</h2>
@@ -115,13 +120,30 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
       <button class="again" id="cancelLink" type="button">Отмена</button>
     </fieldset>
   </form>
+</section><section class="panel" id="postsEditor" hidden>
+  <h2>Посты</h2>
+  <p><a href="posts.html">К постам на сайте</a></p>
+  <p id="postEditorStatus" role="status"></p>
+  <ul id="adminPosts"></ul>
+  <button class="again" id="newPost" type="button" disabled>Новый пост</button>
+  <form id="postEditor" hidden>
+    <fieldset id="postEditorFields">
+      <legend id="postEditorHeading">Новый пост</legend>
+      <label>Заголовок<input name="postTitle" maxlength="200" required></label>
+      <label>Текст<textarea name="postBody" maxlength="20000" required></textarea></label>
+      <button class="again" type="submit" id="savePost" value="save">Сохранить черновик</button>
+      <button class="again" type="submit" id="publishPost" value="publish">Опубликовать</button>
+      <button class="again" type="button" id="closePostEditor">Закрыть</button>
+    </fieldset>
+  </form>
 </section></main><script type="module">import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getDatabase,ref,onValue,set} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
 const app=initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'},'cms'); const site=ref(getDatabase(app),'site');
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { connectLinksEditor } from './js/admin-links.js';
-const auth=getAuth(app), $=id=>document.getElementById(id), msg=t=>$('message').textContent=t; const owner='j8tdNlMHZjPpkNWJLch9F2l5TCw1'; const showLinksEditor=connectLinksEditor(getDatabase(app)); let stop; const defaults={title:'Я ДРАГОШ',description:"Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.\n\nСо временем, в течение года, я превращу этот сайт в какой-то лютый бред.\n\nЧто здесь будет дальше? Я и сам не знаю.\n\nКороче, добро пожаловать. Мяу.",color:'#c9b8ff'};
+import { connectPostsEditor } from './js/admin-posts.js';
+const auth=getAuth(app), $=id=>document.getElementById(id), msg=t=>$('message').textContent=t; const owner='j8tdNlMHZjPpkNWJLch9F2l5TCw1'; const showLinksEditor=connectLinksEditor(getDatabase(app)); const showPostsEditor=connectPostsEditor(); let stop; const defaults={title:'Я ДРАГОШ',description:"Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.\n\nСо временем, в течение года, я превращу этот сайт в какой-то лютый бред.\n\nЧто здесь будет дальше? Я и сам не знаю.\n\nКороче, добро пожаловать. Мяу.",color:'#c9b8ff'};
 $('login').onsubmit=async e=>{e.preventDefault();try{await setPersistence(auth,browserSessionPersistence);await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(e){msg('Ошибка входа: '+e.code);}finally{$('password').value='';}};
-onAuthStateChanged(auth,u=>{if(stop)stop();$('save').disabled=true;const ok=u?.uid===owner;showLinksEditor(ok);$('login').hidden=ok;$('editor').hidden=!ok;if(u&&!ok){msg('Нет прав администратора');signOut(auth);return;}if(ok){msg('Загрузка…');stop=onValue(site,s=>{const v=s.val()||defaults;for(const k of ['title','description','color'])$(k).value=v[k];$('save').disabled=false;msg('Можно редактировать');},e=>msg('Ошибка чтения: '+e.code),{onlyOnce:true});}});
+onAuthStateChanged(auth,u=>{if(stop)stop();$('save').disabled=true;const ok=u?.uid===owner;showLinksEditor(ok);showPostsEditor(ok?u:null);$('login').hidden=ok;$('editor').hidden=!ok;if(u&&!ok){msg('Нет прав администратора');signOut(auth);return;}if(ok){msg('Загрузка…');stop=onValue(site,s=>{const v=s.val()||defaults;for(const k of ['title','description','color'])$(k).value=v[k];$('save').disabled=false;msg('Можно редактировать');},e=>msg('Ошибка чтения: '+e.code),{onlyOnce:true});}});
 $('editor').onsubmit=async e=>{e.preventDefault();$('save').disabled=true;try{await set(site,{title:$('title').value,description:$('description').value,color:$('color').value});msg('Опубликовано!');}catch(e){msg('Ошибка сохранения: '+e.code);}finally{$('save').disabled=false;}};$('logout').onclick=async()=>{await signOut(auth);msg('Вы вышли');};
 </script></body></html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Посты — Драгош</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=posts-1">
+</head>
+<body>
+<div class="wrap">
+
+<nav aria-label="Разделы">
+  <a href="index.html">Привет</a>
+  <a href="links.html">Ссылки</a>
+  <a href="games.html">Сыграть</a>
+  <a href="posts.html" aria-current="page">Посты</a>
+</nav>
+
+<main class="panel on" id="posts">
+  <h1>Посты</h1>
+  <p><a id="postsMode" href="posts.html?archive=1">Открыть архив</a></p>
+  <p id="postsStatus" role="status">Загрузка…</p>
+  <div id="postList"></div>
+  <button class="again" id="morePosts" type="button" hidden>Показать ещё</button>
+</main>
+
+<footer>© 2026 — Драгош. Сделано от скуки.</footer>
+</div>
+<script type="module" src="js/site-settings.js?v=pages-1"></script>
+<script type="module" src="js/posts.js"></script>
+</body>
+</html>

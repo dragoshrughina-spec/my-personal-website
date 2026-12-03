@@ -1,0 +1,2 @@
+[functions.site-posts]
+verify_jwt = false
