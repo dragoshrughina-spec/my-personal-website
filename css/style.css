@@ -89,3 +89,5 @@ nav button[aria-selected="true"]{background:var(--lemon);transform:rotate(-2deg)
 footer{margin-top:26px;font-size:14px;font-weight:500}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .online-controls{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.online-controls .again{margin:0}.online-controls input{font:inherit;width:150px;border:3px solid var(--ink);border-radius:12px;padding:8px}.online-controls button:disabled{opacity:.5;cursor:default}[hidden]{display:none!important}
+
+.link.custom-link-color span { opacity: 1; }

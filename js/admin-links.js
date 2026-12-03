@@ -1,5 +1,5 @@
 import { ref, onValue, push, runTransaction } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
-import { changeLinks, defaultLinks, safeHttps, sortedLinks } from './links.js';
+import { changeLinks, defaultLinks, isLinkColor, safeHttps, sortedLinks } from './links.js';
 
 export function connectLinksEditor(database) {
   const root = ref(database, 'links');
@@ -9,6 +9,9 @@ export function connectLinksEditor(database) {
   const status = get('linksStatus');
   const form = get('linkForm');
   const add = get('addLink');
+  const customColor = form.elements.namedItem('customColor');
+  const color = form.elements.namedItem('color');
+  customColor.onchange = () => { color.disabled = !customColor.checked; };
   let stop;
   let session = 0;
   let items = null;
@@ -47,6 +50,13 @@ export function connectLinksEditor(database) {
           if (window.confirm(`Удалить ссылку «${link.title}»?`)) save({ type: 'delete', id });
         })
       );
+      if (isLinkColor(link.color)) {
+        const swatch = document.createElement('span');
+        swatch.className = 'link-swatch';
+        swatch.style.backgroundColor = link.color;
+        swatch.setAttribute('aria-hidden', 'true');
+        row.append(swatch);
+      }
       row.append(label, visibility, actions);
       list.append(row);
     });
@@ -58,6 +68,9 @@ export function connectLinksEditor(database) {
     for (const name of ['title', 'url', 'icon', 'description']) {
       form.elements.namedItem(name).value = link[name] ?? '';
     }
+    customColor.checked = isLinkColor(link.color);
+    color.value = customColor.checked ? link.color : '#c9b8ff';
+    color.disabled = !customColor.checked;
     form.hidden = false;
     form.elements.namedItem('title').focus();
   }
@@ -95,6 +108,7 @@ export function connectLinksEditor(database) {
       return;
     }
     const link = { title, url, icon: data.get('icon').trim(), description: data.get('description').trim() };
+    if (customColor.checked) link.color = color.value;
     const action = editing
       ? { type: 'edit', id: editing, link }
       : { type: 'add', id: push(ref(database, 'links/items')).key, link: { ...link, visible: true } };

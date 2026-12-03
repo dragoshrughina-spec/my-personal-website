@@ -60,6 +60,19 @@ export function safeHttps(value) {
   }
 }
 
+export function isLinkColor(value) {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+}
+
+export function linkForeground(color) {
+  const [red, green, blue] = [1, 3, 5].map(start => {
+    const channel = Number.parseInt(color.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  return luminance > 0.179 ? '#000' : '#fff';
+}
+
 export function sortedLinks(items = {}) {
   return Object.entries(items).sort(([leftId, left], [rightId, right]) =>
     left.order - right.order || leftId.localeCompare(rightId));
@@ -77,6 +90,7 @@ export function changeLinks(current, action) {
     switch (action.type) {
       case 'edit':
         items[action.id] = { ...items[action.id], ...action.link };
+        if (!isLinkColor(action.link.color)) delete items[action.id].color;
         break;
       case 'visibility':
         items[action.id] = { ...items[action.id], visible: action.visible };

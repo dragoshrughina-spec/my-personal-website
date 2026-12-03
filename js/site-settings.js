@@ -4,7 +4,7 @@ import {getDatabase,ref,onValue,query,orderByChild,equalTo} from 'https://www.gs
 const app=initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'},'cms'); const site=ref(getDatabase(app),'site');
 onValue(site,s=>{const v=s.val();if(!v)return;document.getElementById('siteTitle').textContent=v.title;document.getElementById('siteDescription').textContent=v.description;if(/^#[0-9a-f]{6}$/i.test(v.color))document.documentElement.style.setProperty('--lilac',v.color);},e=>console.warn('CMS',e));
 
-import { defaultLinks, safeHttps, sortedLinks } from './links.js';
+import { defaultLinks, isLinkColor, linkForeground, safeHttps, sortedLinks } from './links.js';
 
 const database = getDatabase(app);
 const links = document.getElementById('publicLinks');
@@ -26,6 +26,11 @@ function renderLinks() {
     const card = document.createElement('a');
     card.className = 'link';
     if (Object.hasOwn(defaultLinks, id)) card.classList.add(id);
+    if (isLinkColor(link.color)) {
+      card.style.backgroundColor = link.color;
+      card.style.color = linkForeground(link.color);
+      card.classList.add('custom-link-color');
+    }
     card.href = url;
     card.target = '_blank';
     card.rel = 'noopener noreferrer';

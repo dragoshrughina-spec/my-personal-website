@@ -102,6 +102,9 @@
           "visible": {
             ".validate": "newData.isBoolean()"
           },
+          "color": {
+            ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+          },
           "$other": {
             ".validate": false
           }
