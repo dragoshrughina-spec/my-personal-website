@@ -110,7 +110,7 @@ async function isOwner(request: Request) {
 }
 
 const commentFields = "id,post_id,display_name,body,created_at";
-const moderationWords = /(?:^|[^\p{L}])(?:бля(?:д[ьи]|ть)?|пизд[\p{L}]*|ху[йеяю][\p{L}]*|мудак[\p{L}]*|нахуй|fuck[\p{L}]*|shit[\p{L}]*)(?=$|[^\p{L}])/iu;
+const moderationWords = /(?:^|[^\p{L}])(?:бля(?:д[ьи]|ть)?|пизд[\p{L}]*|ху[йеяю][\p{L}]*|мудак[\p{L}]*|г[ао]ндон[\p{L}]*|п[иі]д(?:[ао]р|ор|ер)[\p{L}]*|[её]б(?:а|л|н|у)[\p{L}]*|нахуй|fuck[\p{L}]*|shit[\p{L}]*)(?=$|[^\p{L}])/iu;
 
 function commentNeedsReview(text: string) {
   const normalized = text.normalize("NFKC").replace(/[\u200b-\u200f\u2060\ufeff]/g, "");
@@ -170,7 +170,7 @@ Deno.serve(async (request) => {
     return reply({ status: data }, 201);
   }
 
-  if (mode === "moderation" || mode === "accounts") {
+  if (mode === "moderation" || mode === "published-comments" || mode === "accounts") {
     if (!await isOwner(request)) return reply({ error: "Owner login required" }, 401);
     if (mode === "accounts") {
       if (request.method !== "GET") return reply({ error: "Method not allowed" }, 405);
@@ -186,13 +186,25 @@ Deno.serve(async (request) => {
       if (error) return reply({ error: "Could not read accounts" }, 500);
       return reply({ accounts: data.users.map(accountSummary), next: data.users.length === 30 ? page + 1 : null });
     }
+    const publishedComments = mode === "published-comments";
     if (request.method === "GET") {
+      const page = Math.min(10000, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
       const { data, error } = await ownerDb.from("post_comments").select(commentFields + ",posts(title)")
-        .eq("status", "pending").order("created_at").order("id").limit(30);
-      return error ? reply({ error: "Could not read moderation queue" }, 500) : reply({ comments: data });
+        .eq("status", publishedComments ? "approved" : "pending")
+        .order("created_at", { ascending: !publishedComments }).order("id")
+        .range((page - 1) * 30, page * 30 - 1);
+      return error ? reply({ error: "Could not read comments" }, 500)
+        : reply({ comments: data, next: data.length === 30 ? page + 1 : null });
     }
     if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
     const action = await readJson(request, 1000);
+    if (publishedComments) {
+      if (!validId(action?.id) || action?.hide !== true) return reply({ error: "Invalid comment" }, 400);
+      const { data, error } = await ownerDb.from("post_comments").update({ status: "rejected" })
+        .eq("id", action.id).eq("status", "approved").select("id").maybeSingle();
+      return error ? reply({ error: "Could not remove comment" }, 500)
+        : data ? reply({ removed: true }) : reply({ error: "Comment already removed" }, 409);
+    }
     if (!validId(action?.id) || typeof action?.approve !== "boolean") return reply({ error: "Invalid review" }, 400);
     const { data, error } = await ownerDb.rpc("review_post_comment", { comment_id: action.id, approve: action.approve });
     return error ? reply({ error: "Could not review comment" }, 500)

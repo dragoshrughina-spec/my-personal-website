@@ -31,37 +31,57 @@ function button(text, onClick) {
   return el;
 }
 
-async function loadQueue() {
+const moderationHeading = get('moderationHeading');
+const nextComments = get('moreModeration');
+const toggleComments = get('togglePublishedComments');
+let published = false;
+let moderationPage = 1;
+let queueRequest = 0;
+
+async function loadQueue({ append = false, notice = '' } = {}) {
+  if (!user) return;
   const current = session;
+  const request = ++queueRequest;
+  const viewingPublished = published;
+  const mode = viewingPublished ? 'published-comments' : 'moderation';
+  const page = append ? moderationPage : 1;
+  moderationHeading.textContent = viewingPublished ? 'Опубликованные комментарии' : 'Комментарии на проверке';
+  toggleComments.textContent = viewingPublished ? 'К очереди проверки' : 'Опубликованные комментарии';
   moderationStatus.textContent = 'Загрузка…';
+  nextComments.disabled = true;
+  if (!append) queue.replaceChildren();
   try {
-    const { comments } = await communityRequest('moderation', { user });
-    if (current !== session) return;
-    queue.replaceChildren();
-    moderationStatus.textContent = comments.length ? '' : 'Очередь пуста.';
+    const { comments, next } = await communityRequest(mode, { user, page });
+    if (current !== session || request !== queueRequest) return;
+    moderationPage = next;
+    nextComments.hidden = !next;
+    moderationStatus.textContent = notice || (queue.children.length || comments.length ? ''
+      : viewingPublished ? 'Опубликованных комментариев пока нет.' : 'Очередь пуста.');
     for (const item of comments) {
       const row = make('li');
-      const review = async approve => {
-        approveButton.disabled = true;
-        rejectButton.disabled = true;
+      const review = async (action, message) => {
+        for (const control of actions) control.disabled = true;
         try {
-          await communityRequest('moderation', { user, action: { id: item.id, approve } });
-          if (current === session) await loadQueue();
+          await communityRequest(mode, { user, action: { id: item.id, ...action } });
+          if (current === session && request === queueRequest) await loadQueue({ notice: message });
         } catch (error) {
-          if (current !== session) return;
+          if (current !== session || request !== queueRequest) return;
           moderationStatus.textContent = error.message;
-          approveButton.disabled = false;
-          rejectButton.disabled = false;
+          for (const control of actions) control.disabled = false;
         }
       };
-      const approveButton = button('Одобрить', () => review(true));
-      const rejectButton = button('Отклонить', () => review(false));
+      const actions = viewingPublished
+        ? [button('Убрать из обсуждения', () => review({ hide: true }, 'Комментарий убран из обсуждения.'))]
+        : [button('Одобрить', () => review({ approve: true }, 'Комментарий одобрен.')),
+           button('Отклонить', () => review({ approve: false }, 'Комментарий отклонён.'))];
       row.append(make('strong', item.display_name + ' · ' + date(item.created_at)),
-        make('p', item.posts?.title || 'Пост'), make('p', item.body), approveButton, rejectButton);
+        make('p', item.posts?.title || 'Пост'), make('p', item.body), ...actions);
       queue.append(row);
     }
   } catch (error) {
-    if (current === session) moderationStatus.textContent = error.message;
+    if (current === session && request === queueRequest) moderationStatus.textContent = error.message;
+  } finally {
+    if (current === session && request === queueRequest) nextComments.disabled = false;
   }
 }
 
@@ -113,7 +133,9 @@ async function loadAccounts() {
   }
 }
 
-get('refreshModeration').onclick = loadQueue;
+get('refreshModeration').onclick = () => loadQueue();
+nextComments.onclick = () => loadQueue({ append: true });
+toggleComments.onclick = () => { published = !published; loadQueue(); };
 more.onclick = loadAccounts;
 login.onsubmit = async event => {
   event.preventDefault();
@@ -138,6 +160,8 @@ onAuthStateChanged(auth, account => {
   controls.hidden = !user;
   accounts.replaceChildren();
   queue.replaceChildren();
+  published = false;
+  nextComments.hidden = true;
   profile.replaceChildren();
   profile.hidden = true;
   more.hidden = true;

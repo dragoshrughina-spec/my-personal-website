@@ -24,9 +24,11 @@
       <p id="ownerProfile"></p>
       <section aria-labelledby="moderationHeading">
         <h2 id="moderationHeading">Комментарии на проверке</h2>
+        <button class="again" id="togglePublishedComments" type="button">Опубликованные комментарии</button>
         <p id="moderationStatus" role="status"></p>
         <ul id="moderationList" class="comment-list"></ul>
-        <button class="again" id="refreshModeration" type="button">Обновить очередь</button>
+        <button class="again" id="refreshModeration" type="button">Обновить</button>
+        <button class="again" id="moreModeration" type="button" hidden>Показать ещё</button>
       </section>
       <section aria-labelledby="accountsHeading">
         <h2 id="accountsHeading">Аккаунты</h2>
@@ -38,6 +40,6 @@
     </div>
   </main>
 </div>
-<script type="module" src="js/community-admin.js"></script>
+<script type="module" src="js/community-admin.js?v=moderation-2"></script>
 </body>
 </html>
