@@ -18,15 +18,15 @@ h2{font-size:clamp(22px,5vw,30px)}
 
 /* Navigation */
 nav{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:26px}
-nav a{
+.site-navigation a{
   font:inherit;font-weight:700;cursor:pointer;color:var(--ink);text-decoration:none;
   background:var(--paper);border:3px solid var(--ink);border-radius:999px;
   padding:8px 20px;box-shadow:4px 4px 0 var(--ink);
   transition:transform .08s, box-shadow .08s;
 }
-nav a:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
-nav a:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
-nav a[aria-current="page"]{background:var(--lemon);transform:rotate(-2deg)}
+.site-navigation a:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
+.site-navigation a:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
+.site-navigation a[aria-current="page"]{background:var(--lemon);transform:rotate(-2deg)}
 :focus-visible{outline:4px solid var(--ink);outline-offset:3px}
 
 .panel{
@@ -114,3 +114,20 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 .community-admin dt { font-weight: 700; }
 .community-admin dd { margin: 0 0 8px; overflow-wrap: anywhere; }
 .community-admin .comment-list .again { margin: 4px 6px; padding: 4px 12px; }
+
+.site-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:26px; }
+.site-navigation nav { margin-bottom:0; }
+.site-navigation .account-entry { background:var(--mint); margin-right:6px; }
+.site-navigation .account-entry[aria-current="page"] { background:var(--lemon); }
+#communityProfile label, #chatSend label { display:block; margin:12px 0; }
+#communityProfile input, #communityProfile select, #chatSend textarea {
+  display:block; width:100%; padding:8px; font:inherit; color:var(--ink);
+  border:2px solid var(--ink); border-radius:10px;
+}
+.chat-rooms { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 18px; }
+.chat-rooms button[aria-pressed="true"] { background:var(--mint); }
+.chat-messages { padding:0; list-style:none; }
+.chat-messages li { border-bottom:1px solid var(--ink); padding:12px 0; overflow-wrap:anywhere; }
+.chat-messages time { display:block; font-size:0.8em; }
+.chat-messages p { margin:6px 0 0; white-space:pre-wrap; }
+@media (max-width: 480px) { .site-navigation nav { width:100%; } }

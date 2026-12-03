@@ -147,6 +147,50 @@ Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   const params = new URL(request.url).searchParams;
   const mode = params.get("mode");
+  if (mode === "chat") {
+    const room = params.get("room");
+    if (room === "public" && request.method === "GET") {
+      const { data, error } = await publicDb.from("public_chat_messages")
+        .select("id,body,created_at,author_name,author_username,author_avatar,owner_message")
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50);
+      return error ? reply({ error: "Could not read chat" }, 500) : reply({ messages: data });
+    }
+    const token = request.headers.get("Authorization")?.match(/^Bearer ([^ ]+)$/i)?.[1];
+    const ownerSession = token ? await isOwner(request) : false;
+    const account = token && !ownerSession ? (await ownerDb.auth.getUser(token)).data.user : null;
+    const id = account?.id ?? null;
+    if (!id && !ownerSession) return reply({ error: room === "legend" ? "Not found" : "Sign in first" }, room === "legend" ? 404 : 401);
+
+    if (room === "access" && request.method === "GET") {
+      if (ownerSession) return reply({ verified: true, application: "approved", legend: true });
+      const { data, error } = await ownerDb.rpc("community_chat_permissions", { account_id: id });
+      return error ? reply({ error: "Could not read access" }, 500) : reply(data);
+    }
+    if (room === "application" && request.method === "POST" && !ownerSession) {
+      const { data, error } = await ownerDb.rpc("submit_community_chat_application", { account_id: id });
+      return error ? reply({ error: "Could not apply" }, 500)
+        : data ? reply({ submitted: true }) : reply({ error: "Application unavailable" }, 409);
+    }
+    if (room !== "public" && room !== "legend") return reply({ error: "Not found" }, 404);
+    if (room === "legend" && !ownerSession) {
+      const { data, error } = await ownerDb.rpc("community_chat_permissions", { account_id: id });
+      if (error || !data?.legend) return reply({ error: "Not found" }, 404);
+    }
+    if (room === "legend" && request.method === "GET") {
+      const { data, error } = await ownerDb.rpc("read_community_legend_chat", { account_id: id, as_owner: ownerSession });
+      return error ? reply({ error: "Could not read chat" }, 500) : reply({ messages: data });
+    }
+    if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+    const body = await readJson(request, 12500);
+    const message = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!message || message.length > 2000) return reply({ error: "Invalid message" }, 400);
+    const { data, error } = await ownerDb.rpc("send_community_chat", {
+      account_id: id, as_owner: ownerSession, room, message,
+    });
+    return error ? reply({ error: "Could not send message" }, 500)
+      : data ? reply({ sent: true }, 201) : reply({ error: "Write access required" }, 403);
+  }
+
   if (mode === "comments") {
     const post = params.get("id");
     if (!validId(post)) return reply({ error: "Post not found" }, 404);
@@ -196,6 +240,14 @@ Deno.serve(async (request) => {
             : reply({ invited: true, approved: true }, 201);
         }
         if (!validId(id)) return reply({ error: "Account not found" }, 404);
+        if (action?.type === "chat-access") {
+          if (!["approve", "reject", "revoke", "legend-grant", "legend-revoke"].includes(action.change)) {
+            return reply({ error: "Invalid chat action" }, 400);
+          }
+          const { data, error } = await ownerDb.rpc("manage_community_chat_access", { account_id: id, change: action.change });
+          return error ? reply({ error: "Could not update chat access" }, 502)
+            : data ? reply({ updated: true }) : reply({ error: "Chat access unavailable" }, 409);
+        }
         if (action?.type === "manual-approval" && typeof action.enabled === "boolean") {
           const { error } = await ownerDb.rpc("set_community_manual_approval", {
             target_user: id, enabled: action.enabled,
@@ -226,7 +278,9 @@ Deno.serve(async (request) => {
         if (error || !data.user) return reply({ error: "Account not found" }, 404);
         const { data: review, error: reviewError } = await ownerDb.rpc("read_community_owner_profile", { target_user: id });
         if (reviewError) return reply({ error: "Could not read account profile" }, 502);
-        return reply({ account: { ...accountSummary(data.user), ...review } });
+        const { data: chat, error: chatError } = await ownerDb.rpc("community_chat_permissions", { account_id: id });
+        if (chatError) return reply({ error: "Could not read chat access" }, 502);
+        return reply({ account: { ...accountSummary(data.user), ...review, chat } });
       }
       const page = Math.min(10000, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
       const { data, error } = await ownerDb.auth.admin.listUsers({ page, perPage: 30 });

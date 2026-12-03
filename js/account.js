@@ -1,13 +1,70 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { supabasePublishableKey } from './account-config.js';
+import { client } from './community-session.js';
 
-const url = 'https://iekbkygmbhaogjlewnfk.supabase.co';
 const returnTo = 'https://dragosvsegda.online/account.html';
-const client = createClient(url, supabasePublishableKey, {
-  auth: { flowType: 'pkce', detectSessionInUrl: true }
-});
 const { auth } = client;
 const status = document.getElementById('accountStatus');
+const profileForm = document.getElementById('communityProfile');
+const profileStatus = document.getElementById('profileStatus');
+const profileSubmit = profileForm.querySelector('button');
+const nickname = profileForm.elements.namedItem('displayName');
+const username = profileForm.elements.namedItem('username');
+const avatar = profileForm.elements.namedItem('avatar');
+let profileUser;
+let loadedProfile = false;
+let existingProfile = false;
+
+async function loadProfile(request, user) {
+  profileStatus.textContent = 'Загрузка профиля…';
+  try {
+    const { data, error } = await client.from('community_profiles')
+      .select('display_name,username,avatar').eq('user_id', user.id).maybeSingle();
+    if (request !== accessRequest) return;
+    if (error) throw error;
+    nickname.value = data?.display_name || '';
+    username.value = data?.username || '';
+    avatar.value = data?.avatar || '🐾';
+    existingProfile = Boolean(data);
+    loadedProfile = true;
+    profileSubmit.disabled = false;
+    profileStatus.textContent = '';
+  } catch {
+    if (request === accessRequest) profileStatus.textContent = 'Не удалось загрузить профиль.';
+  }
+}
+
+profileForm.onsubmit = async event => {
+  event.preventDefault();
+  if (!loadedProfile || !profileUser || profileSubmit.disabled) return;
+  const request = accessRequest;
+  const id = profileUser.id;
+  const values = { display_name: nickname.value.trim(), username: username.value.trim().toLowerCase(), avatar: avatar.value };
+  if (!values.display_name || !/^[a-z0-9_]{3,24}$/.test(values.username)) {
+    profileStatus.textContent = 'Для @username нужны 3–24 латинские буквы, цифры или подчёркивания.';
+    return;
+  }
+  if (values.username === 'dragos') {
+    profileStatus.textContent = 'Это имя пользователя зарезервировано.';
+    return;
+  }
+  profileSubmit.disabled = true;
+  profileStatus.textContent = 'Сохранение…';
+  try {
+    const table = client.from('community_profiles');
+    const operation = existingProfile ? table.update(values).eq('user_id', id)
+      : table.insert({ user_id: id, ...values });
+    const { data, error } = await operation.select('username').maybeSingle();
+    if (request !== accessRequest) return;
+    if (error?.code === '23505') { profileStatus.textContent = 'Это имя пользователя уже занято.'; return; }
+    if (error || !data) throw error || new Error();
+    existingProfile = true;
+    username.value = data.username;
+    profileStatus.textContent = 'Профиль сохранён.';
+  } catch {
+    if (request === accessRequest) profileStatus.textContent = 'Не удалось сохранить профиль.';
+  } finally {
+    if (request === accessRequest) profileSubmit.disabled = false;
+  }
+};
 const access = document.getElementById('accountAccess');
 const signIn = document.getElementById('googleSignIn');
 const signOut = document.getElementById('accountSignOut');
@@ -31,6 +88,10 @@ async function showAccess(request) {
 
 auth.onAuthStateChange((_event, session) => {
   const request = ++accessRequest;
+  profileUser = session?.user;
+  loadedProfile = false;
+  profileForm.hidden = !session;
+  profileSubmit.disabled = true;
   access.hidden = !session;
   access.textContent = '';
   signIn.hidden = Boolean(session);
@@ -38,7 +99,7 @@ auth.onAuthStateChange((_event, session) => {
   status.textContent = session
     ? 'Вход выполнен. ' + (session.user.email || '')
     : callbackFailed ? 'Не удалось завершить вход через Google. Попробуй ещё раз.' : '';
-  if (session) setTimeout(() => showAccess(request), 0);
+  if (session) setTimeout(() => { showAccess(request); loadProfile(request, session.user); }, 0);
 });
 
 signIn.onclick = async () => {

@@ -101,6 +101,8 @@ async function showProfile(id) {
       ['Одобрен вручную', account.manual_approved ? 'Да' : 'Нет'],
       ['Статус', account.suspended ? 'Заблокирован' : 'Активен'],
       ['Сообщения', String(account.message_count ?? 0)],
+      ['Заявка в чат', ({pending:'На проверке',approved:'Одобрена',rejected:'Отклонена',revoked:'Доступ отозван'})[account.chat?.application] || '—'],
+      ['Доступ к чату легенд', account.chat?.legend ? 'Есть' : 'Нет'],
       ['Регистрация', date(account.created_at)], ['Последний вход', date(account.last_sign_in_at)],
       ['Почта подтверждена', account.confirmed ? 'Да' : 'Нет'], ['Идентификатор', account.id],
     ]) info.append(make('dt', key), make('dd', value));
@@ -139,6 +141,11 @@ async function showProfile(id) {
         run({ type: 'delete', confirm: expected }, 'Аккаунт удалён.');
       }),
     ];
+    const chatAction = (label, change) => button(label, () => run({ type: 'chat-access', change }));
+    if (account.chat?.application === 'pending') actions.push(chatAction('Разрешить писать', 'approve'), chatAction('Отклонить заявку', 'reject'));
+    if (account.chat?.application === 'approved') actions.push(chatAction('Отозвать право писать', 'revoke'));
+    if (account.chat?.verified) actions.push(account.chat.legend
+      ? chatAction('Убрать доступ к легендам', 'legend-revoke') : chatAction('Добавить в легенды', 'legend-grant'));
     profile.replaceChildren(make('h3', 'Профиль пользователя'), info, ...actions, feedback);
   } catch (error) {
     if (current === session && activeProfile === profileRequest) profile.replaceChildren(make('p', error.message));
