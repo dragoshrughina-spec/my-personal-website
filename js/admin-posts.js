@@ -13,6 +13,7 @@ export function connectPostsEditor() {
   const archiveButton = get('postArchive');
   const photoForm = get('postPhotoForm');
   const photoFields = get('postPhotoFields');
+  const photoStatus = get('postPhotoStatus');
   const photoList = get('postPhotoList');
   const photoPreview = get('postPhotoPreview');
   const photoInput = photoForm.elements.namedItem('photo');
@@ -46,7 +47,7 @@ export function connectPostsEditor() {
       photoPreview.alt = photo.alt_text;
       photoPreview.hidden = false;
     } catch (error) {
-      if (current === session && requested === previewRequest) status.textContent = error.message;
+      if (current === session && requested === previewRequest) photoStatus.textContent = error.message;
     }
   }
 
@@ -108,6 +109,7 @@ export function connectPostsEditor() {
   function open(post) {
     closePreview();
     photoForm.reset();
+    photoStatus.textContent = '';
     editing = post;
     title.value = post?.title ?? '';
     body.value = post?.body ?? '';
@@ -162,12 +164,16 @@ export function connectPostsEditor() {
     closePreview();
     renderPhotos();
   };
+  photoInput.onchange = () => {
+    const selected = photoInput.files[0];
+    photoStatus.textContent = selected ? 'Файл выбран. Нажми «Добавить фото».' : '';
+  };
   photoForm.onsubmit = async event => {
     event.preventDefault();
     if (busy || !editing || !user || !photoInput.files.length) return;
     const current = session;
     busy = true;
-    status.textContent = 'Загрузка фото…';
+    photoStatus.textContent = 'Загрузка фото…';
     render();
     try {
       const { post } = await attachPostPhoto(user, editing.id, photoInput.files[0], photoAlt.value);
@@ -175,9 +181,9 @@ export function connectPostsEditor() {
       posts = posts.map(item => item.id === post.id ? post : item);
       editing = post;
       photoForm.reset();
-      status.textContent = 'Фото добавлено.';
+      photoStatus.textContent = 'Фото добавлено.';
     } catch (error) {
-      if (current === session) status.textContent = error.message;
+      if (current === session) photoStatus.textContent = error.message;
     } finally {
       if (current === session) {
         busy = false;

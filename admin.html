@@ -148,6 +148,7 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
       <label>Фото до 5 МБ<input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" required></label>
       <label>Описание фото (необязательно)<input name="alt" maxlength="300"></label>
       <button class="again" type="submit" id="attachPhoto">Добавить фото</button>
+      <p id="postPhotoStatus" role="status"></p>
     </fieldset>
   </form>
 </section></main><script type="module">import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
@@ -155,7 +156,7 @@ import {getDatabase,ref,onValue,set} from 'https://www.gstatic.com/firebasejs/11
 const app=initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'},'cms'); const site=ref(getDatabase(app),'site');
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { connectLinksEditor } from './js/admin-links.js';
-import { connectPostsEditor } from './js/admin-posts.js?v=photos-1';
+import { connectPostsEditor } from './js/admin-posts.js?v=photos-2';
 const auth=getAuth(app), $=id=>document.getElementById(id), msg=t=>$('message').textContent=t; const owner='j8tdNlMHZjPpkNWJLch9F2l5TCw1'; const showLinksEditor=connectLinksEditor(getDatabase(app)); const showPostsEditor=connectPostsEditor(); let stop; const defaults={title:'Я ДРАГОШ',description:"Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.\n\nСо временем, в течение года, я превращу этот сайт в какой-то лютый бред.\n\nЧто здесь будет дальше? Я и сам не знаю.\n\nКороче, добро пожаловать. Мяу.",color:'#c9b8ff'};
 $('login').onsubmit=async e=>{e.preventDefault();try{await setPersistence(auth,browserSessionPersistence);await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(e){msg('Ошибка входа: '+e.code);}finally{$('password').value='';}};
 onAuthStateChanged(auth,u=>{if(stop)stop();$('save').disabled=true;const ok=u?.uid===owner;showLinksEditor(ok);showPostsEditor(ok?u:null);$('login').hidden=ok;$('editor').hidden=!ok;if(u&&!ok){msg('Нет прав администратора');signOut(auth);return;}if(ok){msg('Загрузка…');stop=onValue(site,s=>{const v=s.val()||defaults;for(const k of ['title','description','color'])$(k).value=v[k];$('save').disabled=false;msg('Можно редактировать');},e=>msg('Ошибка чтения: '+e.code),{onlyOnce:true});}});
