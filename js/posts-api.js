@@ -1,6 +1,6 @@
 const endpoint = 'https://iekbkygmbhaogjlewnfk.supabase.co/functions/v1/site-posts';
 
-export async function requestPosts({ page = 0, archive = false, user, action } = {}) {
+export async function requestPosts({ page = 0, user, action } = {}) {
   const url = new URL(endpoint);
   const headers = new Headers();
   if (user) {
@@ -8,7 +8,6 @@ export async function requestPosts({ page = 0, archive = false, user, action } =
     url.searchParams.set('mode', 'editor');
   } else {
     url.searchParams.set('page', page);
-    if (archive) url.searchParams.set('mode', 'archive');
   }
   if (action) headers.set('Content-Type', 'application/json');
   const response = await fetch(url, {

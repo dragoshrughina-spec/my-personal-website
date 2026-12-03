@@ -1,4 +1,4 @@
-import { requestPosts } from './posts-api.js';
+import { requestPosts } from './posts-api.js?v=feed-2';
 
 export function connectPostsEditor() {
   const get = id => document.getElementById(id);
@@ -10,17 +10,29 @@ export function connectPostsEditor() {
   const title = form.elements.namedItem('postTitle');
   const body = form.elements.namedItem('postBody');
   const newPost = get('newPost');
+  const archiveButton = get('postArchive');
   let user, editing;
   let posts = [];
   let busy = false;
   let ready = false;
+  let archive = false;
   let session = 0;
 
   function render() {
     fields.disabled = busy;
     newPost.disabled = busy || !ready;
+    newPost.hidden = archive;
+    archiveButton.hidden = !ready;
+    archiveButton.disabled = busy;
+    archiveButton.textContent = archive ? 'К текущим постам' : 'Открыть архив';
     list.replaceChildren();
-    for (const post of posts) {
+    const visible = posts.filter(post => Boolean(post.archived_at) === archive);
+    if (ready && !visible.length) {
+      const empty = document.createElement('li');
+      empty.textContent = archive ? 'Архив пуст.' : 'Здесь пока нет постов.';
+      list.append(empty);
+    }
+    for (const post of visible) {
       const row = document.createElement('li');
       const label = document.createElement('strong');
       label.textContent = post.title + (post.archived_at ? ' — в архиве' : post.published_at ? ' — опубликован' : ' — черновик');
@@ -84,6 +96,12 @@ export function connectPostsEditor() {
     }
   }
 
+  archiveButton.onclick = () => {
+    archive = !archive;
+    form.hidden = true;
+    status.textContent = '';
+    render();
+  };
   newPost.onclick = () => open();
   get('closePostEditor').onclick = () => { form.hidden = true; };
   form.onsubmit = event => {
@@ -104,6 +122,7 @@ export function connectPostsEditor() {
     const current = ++session;
     user = account;
     editing = undefined;
+    archive = false;
     posts = [];
     busy = false;
     ready = false;
@@ -117,7 +136,7 @@ export function connectPostsEditor() {
       if (current !== session) return;
       posts = result.posts;
       ready = true;
-      status.textContent = posts.length ? '' : 'Постов пока нет.';
+      status.textContent = '';
       render();
     } catch (error) {
       if (current === session) status.textContent = error.message;
