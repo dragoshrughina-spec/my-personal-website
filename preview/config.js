@@ -1,8 +1,8 @@
 const storageKey = 'dragosvsegda-preview-config';
-const productionRef = 'iekbkygmbhaogjlewnfk';
+const previewRef = 'udsvbdusippbtoppkteq';
 
 export function validateConfig(ref, key) {
-  return /^[a-z0-9]{20}$/.test(ref) && ref !== productionRef
+  return ref === previewRef
     && /^sb_publishable_[\w-]+$/.test(key);
 }
 
@@ -20,7 +20,7 @@ if (setup) {
     const key = setup.elements.namedItem('key').value.trim();
     const status = document.getElementById('setupStatus');
     if (!validateConfig(ref, key)) {
-      status.textContent = 'Укажи ID отдельного тестового проекта и ключ sb_publishable_. Рабочий проект здесь заблокирован.';
+      status.textContent = 'Укажи ID тестового проекта DRAGOSVSEGDA и его ключ sb_publishable_.';
       return;
     }
     try {
