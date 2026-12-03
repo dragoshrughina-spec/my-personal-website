@@ -151,3 +151,9 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
+
+@media (max-width: 480px) {
+  .account-auth-options { display: grid; grid-template-columns: minmax(0, 1fr); }
+  #accountAuth .again, #newPassword .again { min-height: 44px; }
+  .account-form input { font-size: max(1rem, 16px); }
+}

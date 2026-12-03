@@ -1,4 +1,4 @@
-import { client } from './community-session.js';
+import { client } from './community-session.js?v=account-pkce-2';
 
 const returnTo = 'https://dragosvsegda.online/account.html';
 const { auth } = client;
@@ -89,7 +89,7 @@ const recoveryCallback = initialUrl.searchParams.get('flow') === 'recovery' || f
 const callbackFailed = ['error', 'error_code', 'error_description'].some(key =>
   initialUrl.searchParams.has(key) || fragment.has(key)
 );
-const recoveryCodePresent = initialUrl.searchParams.has('code') || fragment.has('access_token');
+const callbackCode = initialUrl.searchParams.get('code');
 const callbackPresent = recoveryCallback || callbackFailed || initialUrl.searchParams.has('code')
   || fragment.has('access_token') || fragment.has('refresh_token');
 const expired = 'Ссылка истекла, уже использована или открыта в другом браузере. Запроси новую и открой её в том же браузере.';
@@ -100,7 +100,7 @@ let mode = 'login';
 let busy = false;
 let recovering = false;
 let recoveryUserId;
-let recoveryPending = recoveryCallback;
+let callbackPending = callbackPresent;
 let currentSession;
 let recoveryBusy = false;
 
@@ -140,14 +140,14 @@ function authMessage(error, fallback) {
   if (error?.code === 'invalid_credentials') return 'Неверная почта или пароль. Если входил через Google, используй кнопку Google.';
   if (error?.code === 'weak_password') return 'Пароль не соответствует требованиям. Попробуй более длинный и уникальный пароль.';
   if (error?.code === 'same_password') return 'Выбери пароль, который отличается от текущего.';
-  if (['otp_expired', 'flow_state_expired', 'session_not_found', 'bad_jwt'].includes(error?.code)) return expired;
+  if (['otp_expired', 'flow_state_expired', 'flow_state_not_found', 'pkce_verifier_not_found', 'session_not_found', 'bad_jwt'].includes(error?.code)) return expired;
   if (error?.name === 'AuthRetryableFetchError' || error instanceof TypeError) return 'Не удалось связаться с сервером. Проверь интернет и попробуй снова.';
   return fallback;
 }
 
 function clearCallback() {
   const url = new URL(location.href);
-  for (const key of ['code', 'flow', 'error', 'error_code', 'error_description']) url.searchParams.delete(key);
+  for (const key of ['code', 'flow', 'sb_flow_id', 'error', 'error_code', 'error_description']) url.searchParams.delete(key);
   url.hash = '';
   history.replaceState(history.state, '', url.pathname + url.search);
 }
@@ -187,39 +187,58 @@ function renderSession(session) {
   }, 0);
 }
 
-auth.onAuthStateChange((event, session) => {
+auth.onAuthStateChange((_event, session) => {
   currentSession = session;
-  if (event === 'PASSWORD_RECOVERY' && recoveryPending && recoveryCodePresent && !callbackFailed && session?.user) {
-    recoveryPending = false;
-    recovering = true;
-    recoveryUserId = session.user.id;
-    status.textContent = 'Задай новый пароль для аккаунта.';
-    recoveryForm.hidden = false;
-    return;
-  }
-  if (recoveryPending) return;
+  // INITIAL_SESSION and PASSWORD_RECOVERY may arrive during the exchange.
+  if (callbackPending) return;
   if (recovering && session?.user.id === recoveryUserId) return;
   recovering = false;
   recoveryUserId = undefined;
   renderSession(session);
 });
 
-if (callbackPresent) {
-  // Supabase schedules PASSWORD_RECOVERY when its PKCE exchange succeeds.
-  auth.initialize().then(({ error }) => {
-    setTimeout(() => {
-      clearCallback();
-      if (recoveryPending) {
-        recoveryPending = false;
-        renderSession(currentSession);
-        if (!currentSession) changeMode('reset');
-        status.textContent = expired;
-      } else if (!recovering && (error || callbackFailed)) {
-        status.textContent = 'Не удалось завершить вход или подтвердить почту. Попробуй снова или запроси новую ссылку.';
+async function finishCallback() {
+  const failedLink = recoveryCallback
+    ? expired
+    : 'Не удалось завершить вход или подтвердить почту. Ссылка могла истечь или уже быть использована. Попробуй снова в том же браузере.';
+  let message = failedLink;
+  let recoveredUser;
+  try {
+    if (callbackCode && !callbackFailed) {
+      const { data, error } = await auth.exchangeCodeForSession(callbackCode);
+      if (error) throw error;
+      if (data?.session?.user) {
+        const { data: active, error: sessionError } = await auth.getSession();
+        if (sessionError) throw sessionError;
+        currentSession = active?.session;
+        if (data.redirectType === 'recovery') {
+          recoveredUser = data.session.user;
+        } else if (!recoveryCallback) {
+          message = '';
+        }
       }
-    }, 0);
-  });
+    }
+  } catch (error) {
+    message = authMessage(error, failedLink);
+  } finally {
+    // The SDK may also read PKCE parameters from the current URL.
+    clearCallback();
+    callbackPending = false;
+  }
+
+  if (recoveredUser && currentSession?.user.id === recoveredUser.id) {
+    recovering = true;
+    recoveryUserId = recoveredUser.id;
+    status.textContent = 'Задай новый пароль для аккаунта.';
+    recoveryForm.hidden = false;
+    return;
+  }
+  renderSession(currentSession);
+  if (recoveryCallback && !currentSession) changeMode('reset');
+  if (message) status.textContent = message;
 }
+
+if (callbackPresent) void finishCallback();
 
 for (const button of modes) button.onclick = () => { if (!busy) changeMode(button.dataset.authMode); };
 
@@ -269,6 +288,7 @@ recoveryForm.onsubmit = async event => {
   try {
     const { error } = await auth.updateUser({ password: newPassword });
     if (error) throw error;
+    if (!recovering || currentSession?.user.id !== recoveryUserId) return;
     recovering = false;
     recoveryUserId = undefined;
     renderSession(currentSession);
