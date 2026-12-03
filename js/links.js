@@ -51,7 +51,7 @@ export const defaultLinks = {
 
 export function safeHttps(value) {
   if (typeof value !== 'string' || value.length > 2048 ||
-      !/^https:\/\/[a-z0-9.\[\]:-]+([\/?#][^\s\u0000-\u001f\u007f\\]*)?$/i.test(value)) return null;
+      !/^https:\/\/[a-z0-9.-]+(:[0-9]+)?([\/?#][^\s\u0000-\u001f\u007f\\]*)?$/i.test(value)) return null;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && url.href.length <= 2048 ? url.href : null;
