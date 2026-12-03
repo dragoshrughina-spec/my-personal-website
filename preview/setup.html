@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Предпросмотр аккаунта — DRAGOSVSEGDA</title>
+<link rel="stylesheet" href="css/style.css">
+<div class="wrap">
+<main class="panel on">
+<h1>Предпросмотр аккаунта</h1>
+<form class="account-form" id="previewSetup" method="post">
+<label>ID тестового проекта <input name="ref" autocomplete="off" required></label>
+<label>Публичный ключ <input name="key" placeholder="sb_publishable_…" autocomplete="off" required></label>
+<button class="again" type="submit">Открыть аккаунт</button>
+</form>
+<p id="setupStatus" role="status"></p>
+<a href="account.html">Уже настроено? Открыть аккаунт</a>
+</main>
+</div>
+<script type="module" src="js/preview-config.js"></script>
+</html>
