@@ -12,7 +12,7 @@ function createPost(post) {
   title.textContent = post.title;
   const date = document.createElement('time');
   date.dateTime = post.published_at;
-  date.textContent = new Date(post.published_at).toLocaleDateString('ru-RU', { dateStyle: 'long' });
+  date.textContent = new Date(post.published_at).toLocaleString('ru-RU', { dateStyle: 'long', timeStyle: 'short' });
   const body = document.createElement('p');
   body.className = 'post-body';
   body.textContent = post.body;
