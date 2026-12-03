@@ -1,4 +1,4 @@
-import { requestPosts } from './posts-api.js?v=feed-2';
+import { attachPostPhoto, previewPostPhoto, requestPosts } from './posts-api.js?v=photos-1';
 
 export function connectPostsEditor() {
   const get = id => document.getElementById(id);
@@ -11,6 +11,14 @@ export function connectPostsEditor() {
   const body = form.elements.namedItem('postBody');
   const newPost = get('newPost');
   const archiveButton = get('postArchive');
+  const photoForm = get('postPhotoForm');
+  const photoFields = get('postPhotoFields');
+  const photoList = get('postPhotoList');
+  const photoPreview = get('postPhotoPreview');
+  const photoInput = photoForm.elements.namedItem('photo');
+  const photoAlt = photoForm.elements.namedItem('alt');
+  let previewUrl;
+  let previewRequest = 0;
   let user, editing;
   let posts = [];
   let busy = false;
@@ -18,7 +26,45 @@ export function connectPostsEditor() {
   let archive = false;
   let session = 0;
 
+  function closePreview() {
+    previewRequest += 1;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+    photoPreview.hidden = true;
+    photoPreview.removeAttribute('src');
+  }
+
+  async function preview(photo) {
+    const current = session;
+    closePreview();
+    const requested = previewRequest;
+    try {
+      const blob = await previewPostPhoto(user, editing.id, photo.position);
+      if (current !== session || requested !== previewRequest) return;
+      previewUrl = URL.createObjectURL(blob);
+      photoPreview.src = previewUrl;
+      photoPreview.alt = photo.alt_text;
+      photoPreview.hidden = false;
+    } catch (error) {
+      if (current === session && requested === previewRequest) status.textContent = error.message;
+    }
+  }
+
+  function renderPhotos() {
+    photoForm.hidden = form.hidden || !editing;
+    photoFields.disabled = busy;
+    photoList.replaceChildren();
+    const photos = [...(editing?.post_photos ?? [])].sort((a, b) => a.position - b.position);
+    photos.forEach((photo, index) => {
+      const row = document.createElement('li');
+      row.append(button(photo.alt_text || 'Фото ' + (index + 1), () => preview(photo)));
+      photoList.append(row);
+    });
+    get('attachPhoto').disabled = photos.length >= 8;
+  }
+
   function render() {
+    renderPhotos();
     fields.disabled = busy;
     newPost.disabled = busy || !ready;
     newPost.hidden = archive;
@@ -60,6 +106,8 @@ export function connectPostsEditor() {
   }
 
   function open(post) {
+    closePreview();
+    photoForm.reset();
     editing = post;
     title.value = post?.title ?? '';
     body.value = post?.body ?? '';
@@ -67,6 +115,7 @@ export function connectPostsEditor() {
     get('savePost').textContent = post?.published_at ? 'Сохранить изменения' : 'Сохранить черновик';
     get('publishPost').hidden = Boolean(post?.published_at);
     form.hidden = false;
+    renderPhotos();
     title.focus();
   }
 
@@ -83,7 +132,11 @@ export function connectPostsEditor() {
       if (previousIndex >= 0) posts[previousIndex] = post;
       else posts.unshift(post);
       if (editing?.id === post.id) editing = post;
-      if (closeForm) form.hidden = true;
+      if (closeForm && !action.id && action.action === 'save') open(post);
+      else if (closeForm) {
+        form.hidden = true;
+        closePreview();
+      }
       status.textContent = { publish: 'Пост опубликован.', archive: 'Пост перенесён в архив.', restore: 'Пост возвращён из архива.' }[action.action]
         ?? (post.published_at ? 'Изменения сохранены.' : 'Черновик сохранён.');
     } catch (error) {
@@ -99,11 +152,39 @@ export function connectPostsEditor() {
   archiveButton.onclick = () => {
     archive = !archive;
     form.hidden = true;
+    closePreview();
     status.textContent = '';
     render();
   };
   newPost.onclick = () => open();
-  get('closePostEditor').onclick = () => { form.hidden = true; };
+  get('closePostEditor').onclick = () => {
+    form.hidden = true;
+    closePreview();
+    renderPhotos();
+  };
+  photoForm.onsubmit = async event => {
+    event.preventDefault();
+    if (busy || !editing || !user || !photoInput.files.length) return;
+    const current = session;
+    busy = true;
+    status.textContent = 'Загрузка фото…';
+    render();
+    try {
+      const { post } = await attachPostPhoto(user, editing.id, photoInput.files[0], photoAlt.value);
+      if (current !== session) return;
+      posts = posts.map(item => item.id === post.id ? post : item);
+      editing = post;
+      photoForm.reset();
+      status.textContent = 'Фото добавлено.';
+    } catch (error) {
+      if (current === session) status.textContent = error.message;
+    } finally {
+      if (current === session) {
+        busy = false;
+        render();
+      }
+    }
+  };
   form.onsubmit = event => {
     event.preventDefault();
     if (!title.value.trim() || !body.value.trim()) {
@@ -122,6 +203,7 @@ export function connectPostsEditor() {
     const current = ++session;
     user = account;
     editing = undefined;
+    closePreview();
     archive = false;
     posts = [];
     busy = false;

@@ -95,3 +95,6 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 .post h2 { margin-bottom: 8px; }
 .post time { font-size: 0.875em; }
 .post-body { white-space: pre-wrap; margin-bottom: 0; }
+
+.post-photos { display: grid; gap: 12px; margin-top: 16px; }
+.post-photos img { display: block; max-width: 100%; max-height: 720px; border-radius: 14px; object-fit: contain; }

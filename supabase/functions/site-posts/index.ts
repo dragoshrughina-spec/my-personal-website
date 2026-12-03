@@ -12,6 +12,66 @@ const ownerDb = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const allowedOrigins = new Set(["https://dragosvsegda.online", "https://www.dragosvsegda.online", "http://localhost:8765"]);
 const fields = "id,title,body,created_at,published_at,archived_at";
 
+const imageTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"]);
+const maxBytes = 5 * 1024 * 1024;
+const maxPhotos = 8;
+const photoFields = "position,alt_text";
+const editorFields = fields + ",post_photos(" + photoFields + ")";
+const validId = (value: unknown): value is string =>
+  typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+
+function mediaCredentials() {
+  const raw = Deno.env.get("CLOUDINARY_URL")?.trim().replace(/^CLOUDINARY_URL\s*=\s*/i, "");
+  if (!raw) return null;
+  try {
+    const config = new URL(raw);
+    const secret = decodeURIComponent(config.password);
+    if (config.protocol !== "cloudinary:" || !config.username || !/^[a-z0-9_-]+$/i.test(config.hostname) ||
+        !secret || /^[*•]+$/.test(secret) || secret.startsWith("<")) return null;
+    return { cloud: config.hostname, key: decodeURIComponent(config.username), secret };
+  } catch {
+    return null;
+  }
+}
+
+type MediaCredentials = NonNullable<ReturnType<typeof mediaCredentials>>;
+
+async function signedMediaParams(config: MediaCredentials, params: Record<string, string>) {
+  const sorted = Object.keys(params).sort().map(key => key + "=" + params[key]).join("&");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sorted + config.secret));
+  const signature = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  return { ...params, signature, api_key: config.key };
+}
+
+function mediaEndpoint(config: MediaCredentials, action: string) {
+  return "https://api.cloudinary.com/v1_1/" + config.cloud + "/image/" + action;
+}
+
+async function uploadImage(config: MediaCredentials, file: File, publicId: string) {
+  const params = await signedMediaParams(config, {
+    type: "authenticated", public_id: publicId, format: "jpg", overwrite: "false",
+    transformation: "c_limit,h_1800,q_auto,w_1800",
+    timestamp: String(Math.floor(Date.now() / 1000)),
+  });
+  const form = new FormData();
+  for (const [key, value] of Object.entries(params)) form.set(key, value);
+  form.set("file", file);
+  const response = await fetch(mediaEndpoint(config, "upload"), { method: "POST", body: form });
+  if (!response.ok) throw new Error("Cloudinary image upload failed");
+  const result = await response.json();
+  if (result.type !== "authenticated" || result.format !== "jpg" || result.public_id !== publicId) {
+    throw new Error("Cloudinary image verification failed");
+  }
+}
+
+async function destroyImage(config: MediaCredentials, publicId: string) {
+  const params = await signedMediaParams(config, {
+    type: "authenticated", public_id: publicId, timestamp: String(Math.floor(Date.now() / 1000)),
+  });
+  const response = await fetch(mediaEndpoint(config, "destroy"), { method: "POST", body: new URLSearchParams(params) });
+  if (!response.ok) throw new Error("Cloudinary cleanup failed");
+}
+
 async function isOwner(request: Request) {
   const token = request.headers.get("Authorization")?.match(/^Bearer ([^ ]+)$/i)?.[1];
   if (!token) return false;
@@ -43,11 +103,43 @@ Deno.serve(async (request) => {
 
   if (origin && !allowedOrigins.has(origin)) return reply({ error: "Origin denied" }, 403);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-  const mode = new URL(request.url).searchParams.get("mode");
+  const params = new URL(request.url).searchParams;
+  const mode = params.get("mode");
+  if (request.method === "GET" && (mode === "photo" || mode === "editor-photo")) {
+    const id = params.get("id");
+    const index = params.get("position");
+    const position = Number(index);
+    if (!validId(id) || index === null || !Number.isInteger(position) ||
+        position < 0 || position >= maxPhotos) return reply({ error: "Photo not found" }, 404);
+
+    const ownerPreview = mode === "editor-photo";
+    if (ownerPreview && !await isOwner(request)) return reply({ error: "Owner login required" }, 401);
+    const db = ownerPreview ? ownerDb : publicDb;
+    const { data, error } = await db.from("post_photos").select("cloudinary_public_id")
+      .eq("post_id", id).eq("position", position).maybeSingle();
+    if (error) return reply({ error: "Could not read photo" }, 500);
+    if (!data) return reply({ error: "Photo not found" }, 404);
+    const cloud = mediaCredentials();
+    if (!cloud) return reply({ error: "Photo storage unavailable" }, 503);
+    try {
+      const timestamp = Math.floor(Date.now() / 1000);
+      const params = await signedMediaParams(cloud, {
+        public_id: data.cloudinary_public_id, format: "jpg", type: "authenticated",
+        timestamp: String(timestamp), expires_at: String(timestamp + 60),
+      });
+      const upstream = await fetch(mediaEndpoint(cloud, "download") + "?" + new URLSearchParams(params));
+      if (!upstream.ok || !upstream.body) return reply({ error: "Photo storage unavailable" }, 502);
+      headers.set("Content-Type", "image/jpeg");
+      headers.set("X-Content-Type-Options", "nosniff");
+      return new Response(upstream.body, { headers });
+    } catch {
+      return reply({ error: "Photo storage unavailable" }, 502);
+    }
+  }
   if (request.method === "GET" && mode !== "editor") {
     const page = Math.min(10000, Math.max(0, Math.floor(Number(new URL(request.url).searchParams.get("page")) || 0)));
     const archive = mode === "archive";
-    const query = publicDb.from("posts").select(fields + ",post_photos(position,cloudinary_public_id,alt_text)")
+    const query = publicDb.from("posts").select(editorFields)
       .order("published_at", { ascending: false }).order("id").range(page * 20, page * 20 + 19);
     const { data, error } = await (archive ? query.not("archived_at", "is", null) : query.is("archived_at", null));
     return error ? reply({ error: "Could not read posts" }, 500) : reply({ posts: data });
@@ -56,9 +148,63 @@ Deno.serve(async (request) => {
   if (request.method !== "GET" && request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
   if (!await isOwner(request)) return reply({ error: "Owner login required" }, 401);
   if (request.method === "GET") {
-    const { data, error } = await ownerDb.from("posts").select(fields)
+    const { data, error } = await ownerDb.from("posts").select(editorFields)
       .order("created_at", { ascending: false }).order("id");
     return error ? reply({ error: "Could not read posts" }, 500) : reply({ posts: data });
+  }
+
+  if (mode === "upload-photo") {
+    if (!request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
+      return reply({ error: "Use a photo form", code: "photo_type" }, 415);
+    }
+    const declaredSize = Number(request.headers.get("Content-Length"));
+    if (declaredSize > maxBytes + 16384) return reply({ error: "Photo too large", code: "photo_size" }, 413);
+    let form;
+    try { form = await request.formData(); } catch { return reply({ error: "Invalid photo form", code: "photo_type" }, 400); }
+    const id = form.get("id");
+    const photo = form.get("photo");
+    const alt = form.get("alt");
+    if (!validId(id) || !(photo instanceof File) || typeof alt !== "string" ||
+        alt.trim().length > 300 || !imageTypes.has(photo.type)) {
+      return reply({ error: "Invalid photo", code: "photo_type" }, 400);
+    }
+    if (!photo.size || photo.size > maxBytes) return reply({ error: "Photo too large", code: "photo_size" }, 413);
+    const { data: post, error: readError } = await ownerDb.from("posts").select(editorFields)
+      .eq("id", id).maybeSingle();
+    if (readError) return reply({ error: "Could not read post" }, 500);
+    if (!post) return reply({ error: "Post not found" }, 404);
+    const used = new Set(post.post_photos.map(photo => photo.position));
+    if (used.size >= maxPhotos) return reply({ error: "Photo limit reached", code: "photo_limit" }, 409);
+    const cloud = mediaCredentials();
+    if (!cloud) return reply({ error: "Photo storage unavailable", code: "photo_storage" }, 503);
+
+    const publicId = "site-posts/" + crypto.randomUUID();
+    try {
+      await uploadImage(cloud, photo, publicId);
+    } catch {
+      console.error("Cloudinary image upload failed");
+      return reply({ error: "Photo storage unavailable", code: "photo_storage" }, 502);
+    }
+
+    for (let position = 0; position < maxPhotos; position++) {
+      if (used.has(position)) continue;
+      const { data: attached, error } = await ownerDb.from("post_photos").insert({
+        post_id: id, position, cloudinary_public_id: publicId, alt_text: alt.trim(),
+      }).select(photoFields).single();
+      if (attached) {
+        post.post_photos.push(attached);
+        return reply({ post });
+      }
+      if (error?.code !== "23505") {
+        // The request may have committed despite a dropped connection.
+        // Keep the media so a committed attachment remains readable.
+        console.error("Could not confirm photo association");
+        return reply({ error: "Could not confirm photo association", code: "photo_storage" }, 502);
+      }
+    }
+    try { await destroyImage(cloud, publicId); }
+    catch { console.error("Could not clean up unattached photo"); }
+    return reply({ error: "Photo limit reached", code: "photo_limit" }, 409);
   }
 
   if (!request.headers.get("Content-Type")?.startsWith("application/json")) return reply({ error: "Use JSON" }, 415);
@@ -67,14 +213,14 @@ Deno.serve(async (request) => {
   let body;
   try { body = JSON.parse(bytes); } catch { return reply({ error: "Invalid JSON" }, 400); }
   const { id, action, title, body: text } = body ?? {};
-  if (id !== undefined && (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) {
+  if (id !== undefined && !validId(id)) {
     return reply({ error: "Invalid post" }, 400);
   }
   if (action === "archive" || action === "restore") {
     if (!id) return reply({ error: "Invalid post" }, 400);
     const { data, error } = await ownerDb.from("posts")
       .update({ archived_at: action === "archive" ? new Date().toISOString() : null })
-      .eq("id", id).not("published_at", "is", null).select(fields).maybeSingle();
+      .eq("id", id).not("published_at", "is", null).select(editorFields).maybeSingle();
     return error ? reply({ error: "Could not update archive" }, 500)
       : data ? reply({ post: data }) : reply({ error: "Published post not found" }, 404);
   }
@@ -92,7 +238,7 @@ Deno.serve(async (request) => {
   }
   if (action === "publish" && !id) values.published_at = new Date().toISOString();
   const change = id ? ownerDb.from("posts").update(values).eq("id", id) : ownerDb.from("posts").insert(values);
-  const { data, error } = await change.select(fields).maybeSingle();
+  const { data, error } = await change.select(editorFields).maybeSingle();
   return error ? reply({ error: "Could not save post" }, 500)
     : data ? reply({ post: data }) : reply({ error: "Post not found" }, 404);
 });

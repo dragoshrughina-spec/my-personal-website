@@ -1,4 +1,4 @@
-import { requestPosts } from './posts-api.js?v=feed-2';
+import { photoUrl, requestPosts } from './posts-api.js?v=photos-1';
 
 const status = document.getElementById('postsStatus');
 const list = document.getElementById('postList');
@@ -17,6 +17,19 @@ function createPost(post) {
   body.className = 'post-body';
   body.textContent = post.body;
   article.append(title, date, body);
+  if (post.post_photos?.length) {
+    const photos = document.createElement('div');
+    photos.className = 'post-photos';
+    for (const photo of [...post.post_photos].sort((a, b) => a.position - b.position)) {
+      const image = document.createElement('img');
+      image.src = photoUrl(post.id, photo.position);
+      image.alt = photo.alt_text || '';
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      photos.append(image);
+    }
+    article.append(photos);
+  }
   return article;
 }
 

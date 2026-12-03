@@ -20,3 +20,40 @@ export async function requestPosts({ page = 0, user, action } = {}) {
     : 'Не удалось связаться с сервисом постов.');
   return response.json();
 }
+
+export function photoUrl(id, position, editor = false) {
+  const url = new URL(endpoint);
+  url.search = new URLSearchParams({ mode: editor ? 'editor-photo' : 'photo', id, position });
+  return url;
+}
+
+export async function attachPostPhoto(user, id, photo, alt) {
+  const url = new URL(endpoint);
+  url.searchParams.set('mode', 'upload-photo');
+  const form = new FormData();
+  form.set('id', id);
+  form.set('photo', photo);
+  form.set('alt', alt);
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + await user.getIdToken() },
+    body: form
+  });
+  if (response.ok) return response.json();
+  if (response.status === 401) throw new Error('Войди снова под учётной записью владельца.');
+  if (response.status === 413) throw new Error('Размер фото не должен превышать 5 МБ.');
+  const data = await response.json().catch(() => ({}));
+  throw new Error({
+    photo_type: 'Выбери фото в формате JPEG, PNG, WebP, GIF или HEIC.',
+    photo_limit: 'К посту можно добавить до восьми фотографий.',
+    photo_storage: 'Хранилище фото пока недоступно. Попробуй ещё раз.'
+  }[data.code] || 'Не удалось добавить фото.');
+}
+
+export async function previewPostPhoto(user, id, position) {
+  const response = await fetch(photoUrl(id, position, true), {
+    headers: { Authorization: 'Bearer ' + await user.getIdToken() },
+  });
+  if (!response.ok) throw new Error('Не удалось открыть фото.');
+  return response.blob();
+}
