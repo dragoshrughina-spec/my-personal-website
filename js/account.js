@@ -10,6 +10,7 @@ const nickname = profileForm.elements.namedItem('displayName');
 const username = profileForm.elements.namedItem('username');
 const avatar = profileForm.elements.namedItem('avatar');
 let profileUser;
+let accessRequest = 0;
 let loadedProfile = false;
 let existingProfile = false;
 
@@ -66,12 +67,90 @@ profileForm.onsubmit = async event => {
   }
 };
 const access = document.getElementById('accountAccess');
-const signIn = document.getElementById('googleSignIn');
+const google = document.getElementById('googleSignIn');
 const signOut = document.getElementById('accountSignOut');
-const params = new URL(location.href).searchParams;
-const callbackFailed = params.has('error') || params.has('error_description');
+const authPanel = document.getElementById('accountAuth');
+const emailForm = document.getElementById('emailAuth');
+const emailStatus = document.getElementById('emailAuthStatus');
+const email = emailForm.elements.namedItem('email');
+const password = emailForm.elements.namedItem('password');
+const emailSubmit = emailForm.querySelector('[type="submit"]');
+const modes = document.querySelectorAll('[data-auth-mode]');
+const recoveryForm = document.getElementById('newPassword');
+const recoveryStatus = document.getElementById('recoveryStatus');
+const recoverySubmit = recoveryForm.querySelector('[type="submit"]');
+const cancelRecovery = document.getElementById('cancelRecovery');
+const recoveryUrl = new URL(returnTo);
+recoveryUrl.searchParams.set('flow', 'recovery');
 
-let accessRequest = 0;
+const initialUrl = new URL(location.href);
+const fragment = new URLSearchParams(initialUrl.hash.slice(1));
+const recoveryCallback = initialUrl.searchParams.get('flow') === 'recovery' || fragment.get('type') === 'recovery';
+const callbackFailed = ['error', 'error_code', 'error_description'].some(key =>
+  initialUrl.searchParams.has(key) || fragment.has(key)
+);
+const recoveryCodePresent = initialUrl.searchParams.has('code') || fragment.has('access_token');
+const callbackPresent = recoveryCallback || callbackFailed || initialUrl.searchParams.has('code')
+  || fragment.has('access_token') || fragment.has('refresh_token');
+const expired = 'Ссылка истекла, уже использована или открыта в другом браузере. Запроси новую и открой её в том же браузере.';
+const registrationSent = 'Если адрес подходит для регистрации, придёт письмо для подтверждения. Если аккаунт уже есть, войди привычным способом или восстанови пароль.';
+const resetSent = 'Если для этого адреса доступно восстановление, придёт письмо. Открой его в том же браузере, где запросил восстановление.';
+
+let mode = 'login';
+let busy = false;
+let recovering = false;
+let recoveryUserId;
+let recoveryPending = recoveryCallback;
+let currentSession;
+let recoveryBusy = false;
+
+function changeMode(next) {
+  mode = next;
+  const [heading, action] = {
+    login: ['Вход по почте', 'Войти'],
+    register: ['Регистрация по почте', 'Зарегистрироваться'],
+    reset: ['Восстановление пароля', 'Отправить письмо']
+  }[mode];
+  document.getElementById('authHeading').textContent = heading;
+  emailSubmit.textContent = action;
+  const needsPassword = mode !== 'reset';
+  document.getElementById('emailPasswordLabel').hidden = !needsPassword;
+  password.disabled = !needsPassword;
+  password.required = needsPassword;
+  password.autocomplete = mode === 'register' ? 'new-password' : 'current-password';
+  password.minLength = mode === 'register' ? 8 : 0;
+  password.value = '';
+  for (const button of modes) button.setAttribute('aria-pressed', String(button.dataset.authMode === mode));
+  emailStatus.textContent = '';
+}
+
+function setBusy(value) {
+  busy = value;
+  emailSubmit.disabled = value;
+  email.readOnly = value;
+  password.readOnly = value;
+  google.disabled = value;
+  for (const button of modes) button.disabled = value;
+  emailForm.setAttribute('aria-busy', String(value));
+}
+
+function authMessage(error, fallback) {
+  if (error?.status === 429 || error?.code?.startsWith('over_')) return 'Слишком много попыток. Подожди немного и попробуй снова.';
+  if (error?.code === 'email_not_confirmed') return 'Сначала подтверди почту по ссылке из письма.';
+  if (error?.code === 'invalid_credentials') return 'Неверная почта или пароль. Если входил через Google, используй кнопку Google.';
+  if (error?.code === 'weak_password') return 'Пароль не соответствует требованиям. Попробуй более длинный и уникальный пароль.';
+  if (error?.code === 'same_password') return 'Выбери пароль, который отличается от текущего.';
+  if (['otp_expired', 'flow_state_expired', 'session_not_found', 'bad_jwt'].includes(error?.code)) return expired;
+  if (error?.name === 'AuthRetryableFetchError' || error instanceof TypeError) return 'Не удалось связаться с сервером. Проверь интернет и попробуй снова.';
+  return fallback;
+}
+
+function clearCallback() {
+  const url = new URL(location.href);
+  for (const key of ['code', 'flow', 'error', 'error_code', 'error_description']) url.searchParams.delete(key);
+  url.hash = '';
+  history.replaceState(history.state, '', url.pathname + url.search);
+}
 
 async function showAccess(request) {
   try {
@@ -79,50 +158,159 @@ async function showAccess(request) {
     if (request !== accessRequest) return;
     if (error) throw error;
     access.textContent = data
-      ? 'Аккаунт подтверждён.'
-      : 'Для участия в чатах потребуется подтверждение номера. Отправка кодов пока недоступна.';
+      ? 'Аккаунт допущен к участию. Права для каждого чата проверяются отдельно.'
+      : 'Для участия в чатах можно запросить ручное одобрение у владельца. SMS пока недоступны.';
   } catch {
     if (request === accessRequest) access.textContent = 'Не удалось проверить статус аккаунта.';
   }
 }
 
-auth.onAuthStateChange((_event, session) => {
+function renderSession(session) {
+  const user = session?.user;
+  const previousId = profileUser?.id;
+  authPanel.hidden = Boolean(user);
+  recoveryForm.hidden = true;
+  signOut.hidden = !user;
+  status.textContent = user ? 'Вход выполнен. ' + (user.email || '') : '';
+  if (user && previousId === user.id) return;
   const request = ++accessRequest;
-  profileUser = session?.user;
+  profileUser = user;
   loadedProfile = false;
-  profileForm.hidden = !session;
+  profileForm.hidden = !user;
   profileSubmit.disabled = true;
-  access.hidden = !session;
+  access.hidden = !user;
   access.textContent = '';
-  signIn.hidden = Boolean(session);
-  signOut.hidden = !session;
-  status.textContent = session
-    ? 'Вход выполнен. ' + (session.user.email || '')
-    : callbackFailed ? 'Не удалось завершить вход через Google. Попробуй ещё раз.' : '';
-  if (session) setTimeout(() => { showAccess(request); loadProfile(request, session.user); }, 0);
+  if (user) setTimeout(() => {
+    if (request !== accessRequest) return;
+    showAccess(request);
+    loadProfile(request, user);
+  }, 0);
+}
+
+auth.onAuthStateChange((event, session) => {
+  currentSession = session;
+  if (event === 'PASSWORD_RECOVERY' && recoveryPending && recoveryCodePresent && !callbackFailed && session?.user) {
+    recoveryPending = false;
+    recovering = true;
+    recoveryUserId = session.user.id;
+    status.textContent = 'Задай новый пароль для аккаунта.';
+    recoveryForm.hidden = false;
+    return;
+  }
+  if (recoveryPending) return;
+  if (recovering && session?.user.id === recoveryUserId) return;
+  recovering = false;
+  recoveryUserId = undefined;
+  renderSession(session);
 });
 
-signIn.onclick = async () => {
-  signIn.disabled = true;
+if (callbackPresent) {
+  // Supabase schedules PASSWORD_RECOVERY when its PKCE exchange succeeds.
+  auth.initialize().then(({ error }) => {
+    setTimeout(() => {
+      clearCallback();
+      if (recoveryPending) {
+        recoveryPending = false;
+        renderSession(currentSession);
+        if (!currentSession) changeMode('reset');
+        status.textContent = expired;
+      } else if (!recovering && (error || callbackFailed)) {
+        status.textContent = 'Не удалось завершить вход или подтвердить почту. Попробуй снова или запроси новую ссылку.';
+      }
+    }, 0);
+  });
+}
+
+for (const button of modes) button.onclick = () => { if (!busy) changeMode(button.dataset.authMode); };
+
+emailForm.onsubmit = async event => {
+  event.preventDefault();
+  if (busy || authPanel.hidden) return;
+  const address = email.value.trim();
+  const credentials = { email: address, password: password.value };
+  setBusy(true);
+  emailStatus.textContent = 'Подожди…';
+  try {
+    if (mode === 'login') {
+      const { error } = await auth.signInWithPassword(credentials);
+      if (error) throw error;
+      emailStatus.textContent = '';
+    } else if (mode === 'register') {
+      const { data, error } = await auth.signUp({
+        ...credentials, options: { emailRedirectTo: returnTo }
+      });
+      if (error && !['user_already_exists', 'email_exists'].includes(error.code)) throw error;
+      if (!data?.session) changeMode('login');
+      emailStatus.textContent = data?.session ? '' : registrationSent;
+    } else {
+      const { error } = await auth.resetPasswordForEmail(address, { redirectTo: recoveryUrl.href });
+      if (error && !['user_not_found', 'email_not_found'].includes(error.code)) throw error;
+      emailStatus.textContent = resetSent;
+    }
+  } catch (error) {
+    emailStatus.textContent = authMessage(error, 'Не удалось завершить запрос. Попробуй ещё раз.');
+  } finally {
+    password.value = '';
+    setBusy(false);
+  }
+};
+
+recoveryForm.onsubmit = async event => {
+  event.preventDefault();
+  if (!recovering || currentSession?.user.id !== recoveryUserId || recoveryBusy) return;
+  const newPassword = recoveryForm.elements.namedItem('password').value;
+  if (newPassword !== recoveryForm.elements.namedItem('confirmation').value) {
+    recoveryStatus.textContent = 'Пароли не совпадают.';
+    return;
+  }
+  recoveryBusy = recoverySubmit.disabled = cancelRecovery.disabled = true;
+  recoveryForm.setAttribute('aria-busy', 'true');
+  recoveryStatus.textContent = 'Сохраняем пароль…';
+  try {
+    const { error } = await auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    recovering = false;
+    recoveryUserId = undefined;
+    renderSession(currentSession);
+    status.textContent = 'Пароль обновлён.';
+  } catch (error) {
+    recoveryStatus.textContent = authMessage(error, 'Не удалось обновить пароль. Попробуй ещё раз.');
+  } finally {
+    recoveryForm.reset();
+    recoveryBusy = recoverySubmit.disabled = cancelRecovery.disabled = false;
+    recoveryForm.setAttribute('aria-busy', 'false');
+  }
+};
+
+google.onclick = async () => {
+  if (busy) return;
+  setBusy(true);
+  emailStatus.textContent = 'Открываем Google…';
   try {
     const { error } = await auth.signInWithOAuth({
       provider: 'google', options: { redirectTo: returnTo }
     });
     if (error) throw error;
-  } catch {
-    status.textContent = 'Не удалось начать вход через Google.';
-    signIn.disabled = false;
+  } catch (error) {
+    emailStatus.textContent = authMessage(error, 'Не удалось начать вход через Google.');
+    setBusy(false);
   }
 };
 
-signOut.onclick = async () => {
-  signOut.disabled = true;
+async function endSession() {
+  signOut.disabled = cancelRecovery.disabled = true;
   try {
     const { error } = await auth.signOut({ scope: 'local' });
     if (error) throw error;
+    recoveryForm.reset();
+    recoveryStatus.textContent = '';
+    changeMode('login');
   } catch {
-    status.textContent = 'Не удалось выйти. Попробуй ещё раз.';
+    (recovering ? recoveryStatus : status).textContent = 'Не удалось выйти. Попробуй ещё раз.';
   } finally {
-    signOut.disabled = false;
+    signOut.disabled = cancelRecovery.disabled = false;
   }
-};
+}
+
+signOut.onclick = endSession;
+cancelRecovery.onclick = endSession;
