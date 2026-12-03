@@ -12,7 +12,22 @@ const ownerDb = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const allowedOrigins = new Set(["https://dragosvsegda.online", "https://www.dragosvsegda.online", "http://localhost:8765"]);
 const fields = "id,title,body,created_at,published_at,archived_at";
 
-const imageTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"]);
+const imageTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const heifBrands = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs", "mif1", "msf1"]);
+
+async function supportedPhoto(file: File) {
+  if (imageTypes.has(file.type)) return true;
+  // Some browsers omit the MIME type for HEIC and HEIF files.
+  if (!/\.hei[cf]$/i.test(file.name) && file.type !== "image/heic" && file.type !== "image/heif") return false;
+  const bytes = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+  const brand = (position: number) => String.fromCharCode(...bytes.subarray(position, position + 4));
+  if (bytes.length < 16 || brand(4) !== "ftyp") return false;
+  if (heifBrands.has(brand(8))) return true;
+  for (let offset = 16; offset + 4 <= bytes.length; offset += 4) {
+    if (heifBrands.has(brand(offset))) return true;
+  }
+  return false;
+}
 const maxBytes = 5 * 1024 * 1024;
 const maxPhotos = 8;
 const photoFields = "position,alt_text";
@@ -57,7 +72,10 @@ async function uploadImage(config: MediaCredentials, file: File, publicId: strin
   for (const [key, value] of Object.entries(params)) form.set(key, value);
   form.set("file", file);
   const response = await fetch(mediaEndpoint(config, "upload"), { method: "POST", body: form });
-  if (!response.ok) throw new Error("Cloudinary image upload failed");
+  if (!response.ok) {
+    console.error("Cloudinary upload HTTP status:", response.status);
+    throw new Error("Cloudinary image upload failed");
+  }
   const result = await response.json();
   if (result.type !== "authenticated" || result.format !== "jpg" || result.public_id !== publicId) {
     throw new Error("Cloudinary image verification failed");
@@ -165,10 +183,11 @@ Deno.serve(async (request) => {
     const photo = form.get("photo");
     const alt = form.get("alt");
     if (!validId(id) || !(photo instanceof File) || typeof alt !== "string" ||
-        alt.trim().length > 300 || !imageTypes.has(photo.type)) {
+        alt.trim().length > 300) {
       return reply({ error: "Invalid photo", code: "photo_type" }, 400);
     }
     if (!photo.size || photo.size > maxBytes) return reply({ error: "Photo too large", code: "photo_size" }, 413);
+    if (!await supportedPhoto(photo)) return reply({ error: "Invalid photo", code: "photo_type" }, 400);
     const { data: post, error: readError } = await ownerDb.from("posts").select(editorFields)
       .eq("id", id).maybeSingle();
     if (readError) return reply({ error: "Could not read post" }, 500);
