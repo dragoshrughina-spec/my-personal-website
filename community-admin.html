@@ -32,6 +32,10 @@
       </section>
       <section aria-labelledby="accountsHeading">
         <h2 id="accountsHeading">Аккаунты</h2>
+        <form id="inviteAccount">
+          <label>Почта нового участника<input type="email" name="inviteEmail" maxlength="254" required autocomplete="off"></label>
+          <button class="again" type="submit">Пригласить и одобрить вручную</button>
+        </form>
         <p id="accountsStatus" role="status"></p>
         <ul id="accountsList" class="comment-list"></ul>
         <button class="again" id="moreAccounts" type="button" hidden>Показать ещё</button>
@@ -40,6 +44,6 @@
     </div>
   </main>
 </div>
-<script type="module" src="js/community-admin.js?v=moderation-2"></script>
+<script type="module" src="js/community-admin.js?v=accounts-1"></script>
 </body>
 </html>

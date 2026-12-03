@@ -14,6 +14,7 @@ const accounts = get('accountsList');
 const accountsStatus = get('accountsStatus');
 const profile = get('accountProfile');
 const more = get('moreAccounts');
+const inviteForm = get('inviteAccount');
 let user, nextPage, session = 0, profileRequest = 0;
 
 const make = (tag, text) => {
@@ -95,11 +96,50 @@ async function showProfile(id) {
     if (current !== session || activeProfile !== profileRequest) return;
     const info = make('dl');
     for (const [key, value] of [
-      ['Имя', account.display_name || '—'], ['Почта', account.email || '—'],
+      ['Имя', account.profile_name || account.display_name || '—'], ['Имя пользователя', account.username ? '@' + account.username : '—'],
+      ['Почта', account.email || '—'], ['Номер подтверждён по SMS', account.verified_phone || '—'],
+      ['Одобрен вручную', account.manual_approved ? 'Да' : 'Нет'],
+      ['Статус', account.suspended ? 'Заблокирован' : 'Активен'],
+      ['Сообщения', String(account.message_count ?? 0)],
       ['Регистрация', date(account.created_at)], ['Последний вход', date(account.last_sign_in_at)],
       ['Почта подтверждена', account.confirmed ? 'Да' : 'Нет'], ['Идентификатор', account.id],
     ]) info.append(make('dt', key), make('dd', value));
-    profile.replaceChildren(make('h3', 'Профиль пользователя'), info);
+    const feedback = make('p');
+    feedback.setAttribute('role', 'status');
+    const run = async (action, message) => {
+      for (const control of actions) control.disabled = true;
+      feedback.textContent = 'Сохранение…';
+      try {
+        await communityRequest('accounts', { user, id, action });
+        if (current !== session || activeProfile !== profileRequest) return;
+        if (action.type === 'delete') {
+          profile.hidden = true;
+          const row = [...accounts.children].find(el => el.dataset.accountId === id);
+          row?.remove();
+          accountsStatus.textContent = message;
+        } else {
+          await showProfile(id);
+        }
+      } catch (error) {
+        if (current === session && activeProfile === profileRequest) feedback.textContent = error.message;
+      } finally {
+        if (current === session && activeProfile === profileRequest) {
+          for (const control of actions) control.disabled = false;
+        }
+      }
+    };
+    const actions = [
+      button(account.suspended ? 'Восстановить доступ' : 'Заблокировать', () =>
+        run({ type: account.suspended ? 'restore' : 'suspend' })),
+      button(account.manual_approved ? 'Отозвать ручное одобрение' : 'Одобрить вручную', () =>
+        run({ type: 'manual-approval', enabled: !account.manual_approved })),
+      button('Удалить аккаунт', () => {
+        const expected = account.email || id;
+        if (prompt('Удаление необратимо. Для подтверждения введи ' + expected) !== expected) return;
+        run({ type: 'delete', confirm: expected }, 'Аккаунт удалён.');
+      }),
+    ];
+    profile.replaceChildren(make('h3', 'Профиль пользователя'), info, ...actions, feedback);
   } catch (error) {
     if (current === session && activeProfile === profileRequest) profile.replaceChildren(make('p', error.message));
   }
@@ -115,6 +155,7 @@ async function loadAccounts() {
     if (current !== session) return;
     for (const account of page) {
       const row = make('li');
+      row.dataset.accountId = account.id;
       const label = account.display_name || account.email || account.id;
       row.append(make('span', label), button('Профиль', () => showProfile(account.id)));
       accounts.append(row);
@@ -137,6 +178,31 @@ get('refreshModeration').onclick = () => loadQueue();
 nextComments.onclick = () => loadQueue({ append: true });
 toggleComments.onclick = () => { published = !published; loadQueue(); };
 more.onclick = loadAccounts;
+inviteForm.onsubmit = async event => {
+  event.preventDefault();
+  const current = session;
+  const email = inviteForm.elements.namedItem('inviteEmail').value.trim();
+  const submit = inviteForm.querySelector('button');
+  if (!user || submit.disabled || !email) return;
+  if (!confirm('Отправить приглашение на ' + email + '?')) return;
+  submit.disabled = true;
+  accountsStatus.textContent = 'Отправка приглашения…';
+  try {
+    const result = await communityRequest('accounts', { user, action: { type: 'invite', email } });
+    if (current !== session) return;
+    inviteForm.reset();
+    accounts.replaceChildren();
+    nextPage = 1;
+    await loadAccounts();
+    if (current === session) accountsStatus.textContent = result.approved
+      ? 'Приглашение отправлено. Аккаунт одобрен вручную.'
+      : 'Приглашение отправлено. Одобрение можно выдать в профиле.';
+  } catch {
+    if (current === session) accountsStatus.textContent = 'Приглашение не отправлено. Проверь настройки отправки писем в Supabase.';
+  } finally {
+    submit.disabled = false;
+  }
+};
 login.onsubmit = async event => {
   event.preventDefault();
   const { email, password } = login.elements;

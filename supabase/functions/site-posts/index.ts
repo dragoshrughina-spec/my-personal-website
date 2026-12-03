@@ -126,9 +126,10 @@ async function readJson(request: Request, maxLength: number) {
 }
 
 const accountSummary = (user: {id: string; email?: string; created_at: string; last_sign_in_at?: string;
-  email_confirmed_at?: string; user_metadata?: Record<string, unknown>}) => ({
+  email_confirmed_at?: string; banned_until?: string; user_metadata?: Record<string, unknown>}) => ({
   id: user.id, email: user.email ?? "", created_at: user.created_at,
   last_sign_in_at: user.last_sign_in_at ?? null, confirmed: Boolean(user.email_confirmed_at),
+  suspended: Boolean(user.banned_until && Date.parse(user.banned_until) > Date.now()),
   display_name: typeof user.user_metadata?.display_name === "string" ? user.user_metadata.display_name.slice(0, 80) : "",
 });
 
@@ -173,13 +174,59 @@ Deno.serve(async (request) => {
   if (mode === "moderation" || mode === "published-comments" || mode === "accounts") {
     if (!await isOwner(request)) return reply({ error: "Owner login required" }, 401);
     if (mode === "accounts") {
-      if (request.method !== "GET") return reply({ error: "Method not allowed" }, 405);
       const id = params.get("id");
+      if (request.method === "POST") {
+        const action = await readJson(request, 2000);
+        if (action?.type === "invite") {
+          const email = typeof action.email === "string" ? action.email.trim().toLowerCase() : "";
+          if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return reply({ error: "Invalid email" }, 400);
+          }
+          const redirectTo = Deno.env.get("COMMUNITY_INVITE_REDIRECT");
+          if (redirectTo !== "https://dragosvsegda.online/account.html") {
+            return reply({ error: "Invitations are not configured" }, 503);
+          }
+          const { data, error } = await ownerDb.auth.admin.inviteUserByEmail(email, { redirectTo });
+          if (error || !data.user) return reply({ error: "Could not send invite" }, 502);
+          const { error: approvalError } = await ownerDb.rpc("set_community_manual_approval", {
+            target_user: data.user.id, enabled: true,
+          });
+          return approvalError
+            ? reply({ invited: true, approved: false }, 201)
+            : reply({ invited: true, approved: true }, 201);
+        }
+        if (!validId(id)) return reply({ error: "Account not found" }, 404);
+        if (action?.type === "manual-approval" && typeof action.enabled === "boolean") {
+          const { error } = await ownerDb.rpc("set_community_manual_approval", {
+            target_user: id, enabled: action.enabled,
+          });
+          return error ? reply({ error: "Could not update approval" }, 502) : reply({ updated: true });
+        }
+        if (action?.type === "suspend" || action?.type === "restore") {
+          const { error } = await ownerDb.auth.admin.updateUserById(id, {
+            ban_duration: action.type === "suspend" ? "876000h" : "none",
+          });
+          return error ? reply({ error: "Could not update account" }, 502) : reply({ updated: true });
+        }
+        if (action?.type === "delete") {
+          const { data, error } = await ownerDb.auth.admin.getUserById(id);
+          if (error || !data.user) return reply({ error: "Account not found" }, 404);
+          // Require confirmation tied to the exact account, never just a click.
+          const expected = data.user.email || id;
+          if (action.confirm !== expected) return reply({ error: "Account confirmation does not match" }, 400);
+          const { error: removeError } = await ownerDb.auth.admin.deleteUser(id);
+          return removeError ? reply({ error: "Could not remove account" }, 502) : reply({ removed: true });
+        }
+        return reply({ error: "Invalid account action" }, 400);
+      }
+      if (request.method !== "GET") return reply({ error: "Method not allowed" }, 405);
       if (id !== null) {
         if (!validId(id)) return reply({ error: "Account not found" }, 404);
         const { data, error } = await ownerDb.auth.admin.getUserById(id);
         if (error || !data.user) return reply({ error: "Account not found" }, 404);
-        return reply({ account: accountSummary(data.user) });
+        const { data: review, error: reviewError } = await ownerDb.rpc("read_community_owner_profile", { target_user: id });
+        if (reviewError) return reply({ error: "Could not read account profile" }, 502);
+        return reply({ account: { ...accountSummary(data.user), ...review } });
       }
       const page = Math.min(10000, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
       const { data, error } = await ownerDb.auth.admin.listUsers({ page, perPage: 30 });
