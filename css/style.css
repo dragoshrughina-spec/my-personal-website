@@ -133,7 +133,7 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 @media (max-width: 480px) { .site-navigation nav { width:100%; } }
 
 #accountAuth, #newPassword { max-inline-size: 32rem; }
-.account-auth-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.account-auth-options { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 14px; }
 .account-auth-options .again[aria-pressed="true"] { background: var(--lemon); }
 .account-form label { display: grid; gap: 6px; margin: 12px 0; }
 .account-form [hidden] { display: none; }
