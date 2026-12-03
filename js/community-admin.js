@@ -1,0 +1,151 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { communityRequest } from './community-api.js';
+
+const auth = getAuth(initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'}, 'cms'));
+const ownerId = 'j8tdNlMHZjPpkNWJLch9F2l5TCw1';
+const get = id => document.getElementById(id);
+const login = get('communityLogin');
+const controls = get('communityOwner');
+const mainStatus = get('communityStatus');
+const queue = get('moderationList');
+const moderationStatus = get('moderationStatus');
+const accounts = get('accountsList');
+const accountsStatus = get('accountsStatus');
+const profile = get('accountProfile');
+const more = get('moreAccounts');
+let user, nextPage, session = 0, profileRequest = 0;
+
+const make = (tag, text) => {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  return node;
+};
+const date = time => time ? new Date(time).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
+function button(text, onClick) {
+  const el = make('button', text);
+  el.type = 'button';
+  el.className = 'again';
+  el.onclick = onClick;
+  return el;
+}
+
+async function loadQueue() {
+  const current = session;
+  moderationStatus.textContent = 'Загрузка…';
+  try {
+    const { comments } = await communityRequest('moderation', { user });
+    if (current !== session) return;
+    queue.replaceChildren();
+    moderationStatus.textContent = comments.length ? '' : 'Очередь пуста.';
+    for (const item of comments) {
+      const row = make('li');
+      const review = async approve => {
+        approveButton.disabled = true;
+        rejectButton.disabled = true;
+        try {
+          await communityRequest('moderation', { user, action: { id: item.id, approve } });
+          if (current === session) await loadQueue();
+        } catch (error) {
+          if (current !== session) return;
+          moderationStatus.textContent = error.message;
+          approveButton.disabled = false;
+          rejectButton.disabled = false;
+        }
+      };
+      const approveButton = button('Одобрить', () => review(true));
+      const rejectButton = button('Отклонить', () => review(false));
+      row.append(make('strong', item.display_name + ' · ' + date(item.created_at)),
+        make('p', item.posts?.title || 'Пост'), make('p', item.body), approveButton, rejectButton);
+      queue.append(row);
+    }
+  } catch (error) {
+    if (current === session) moderationStatus.textContent = error.message;
+  }
+}
+
+async function showProfile(id) {
+  const current = session;
+  const activeProfile = ++profileRequest;
+  profile.hidden = false;
+  profile.replaceChildren(make('p', 'Загрузка профиля…'));
+  try {
+    const { account } = await communityRequest('accounts', { user, id });
+    if (current !== session || activeProfile !== profileRequest) return;
+    const info = make('dl');
+    for (const [key, value] of [
+      ['Имя', account.display_name || '—'], ['Почта', account.email || '—'],
+      ['Регистрация', date(account.created_at)], ['Последний вход', date(account.last_sign_in_at)],
+      ['Почта подтверждена', account.confirmed ? 'Да' : 'Нет'], ['Идентификатор', account.id],
+    ]) info.append(make('dt', key), make('dd', value));
+    profile.replaceChildren(make('h3', 'Профиль пользователя'), info);
+  } catch (error) {
+    if (current === session && activeProfile === profileRequest) profile.replaceChildren(make('p', error.message));
+  }
+}
+
+async function loadAccounts() {
+  if (!user || !nextPage || more.disabled) return;
+  const current = session;
+  more.disabled = true;
+  accountsStatus.textContent = 'Загрузка…';
+  try {
+    const { accounts: page, next } = await communityRequest('accounts', { user, page: nextPage });
+    if (current !== session) return;
+    for (const account of page) {
+      const row = make('li');
+      const label = account.display_name || account.email || account.id;
+      row.append(make('span', label), button('Профиль', () => showProfile(account.id)));
+      accounts.append(row);
+    }
+    accountsStatus.textContent = accounts.children.length ? '' : 'Зарегистрированных аккаунтов пока нет.';
+    nextPage = next;
+    more.hidden = !next;
+    more.textContent = 'Показать ещё';
+  } catch (error) {
+    if (current !== session) return;
+    accountsStatus.textContent = error.message;
+    more.hidden = false;
+    more.textContent = 'Повторить';
+  } finally {
+    if (current === session) more.disabled = false;
+  }
+}
+
+get('refreshModeration').onclick = loadQueue;
+more.onclick = loadAccounts;
+login.onsubmit = async event => {
+  event.preventDefault();
+  const { email, password } = login.elements;
+  const submit = login.querySelector('button');
+  submit.disabled = true;
+  try {
+    await setPersistence(auth, browserSessionPersistence);
+    await signInWithEmailAndPassword(auth, email.value, password.value);
+  } catch {
+    mainStatus.textContent = 'Не удалось войти. Проверь почту и пароль админки.';
+  } finally {
+    password.value = '';
+    submit.disabled = false;
+  }
+};
+
+onAuthStateChanged(auth, account => {
+  session += 1;
+  user = account?.uid === ownerId ? account : null;
+  login.hidden = Boolean(user);
+  controls.hidden = !user;
+  accounts.replaceChildren();
+  queue.replaceChildren();
+  profile.replaceChildren();
+  profile.hidden = true;
+  more.hidden = true;
+  more.disabled = false;
+  mainStatus.textContent = account && !user ? 'Эта страница доступна владельцу сайта.' : '';
+  if (!user) return;
+  get('ownerProfile').textContent = 'Владелец сайта · ' + (user.email || '');
+  nextPage = 1;
+  loadQueue();
+  loadAccounts();
+});

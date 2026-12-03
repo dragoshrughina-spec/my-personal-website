@@ -98,3 +98,19 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 
 .post-photos { display: grid; gap: 12px; margin-top: 16px; }
 .post-photos img { display: block; max-width: 100%; max-height: 720px; border-radius: 14px; object-fit: contain; }
+
+.post-comments { margin-top: 20px; }
+.post-comments summary { cursor: pointer; font-weight: 700; }
+.post-comments label, .community-admin label { display: block; margin-top: 12px; }
+.post-comments input, .post-comments textarea, .community-admin input {
+  display: block; width: 100%; font: inherit; padding: 8px;
+  color: var(--ink); border: 2px solid var(--ink); border-radius: 10px;
+}
+.post-comments textarea { resize: vertical; }
+.comment-list { padding-left: 20px; }
+.comment-list li { margin: 12px 0; overflow-wrap: anywhere; }
+.comment-list p { margin: 4px 0; white-space: pre-wrap; }
+.community-admin section { margin-top: 24px; }
+.community-admin dt { font-weight: 700; }
+.community-admin dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+.community-admin .comment-list .again { margin: 4px 6px; padding: 4px 12px; }

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пользователи и комментарии — Админка</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=comments-1">
+</head>
+<body>
+<div class="wrap community-admin">
+  <p><a href="admin.html">← Админка сайта</a></p>
+  <main class="panel">
+    <h1>Пользователи и комментарии</h1>
+    <form id="communityLogin" hidden>
+      <label>Почта<input type="email" name="email" required autocomplete="username"></label>
+      <label>Пароль<input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="again" type="submit">Войти</button>
+    </form>
+    <p id="communityStatus" role="status">Проверка входа…</p>
+    <div id="communityOwner" hidden>
+      <p id="ownerProfile"></p>
+      <section aria-labelledby="moderationHeading">
+        <h2 id="moderationHeading">Комментарии на проверке</h2>
+        <p id="moderationStatus" role="status"></p>
+        <ul id="moderationList" class="comment-list"></ul>
+        <button class="again" id="refreshModeration" type="button">Обновить очередь</button>
+      </section>
+      <section aria-labelledby="accountsHeading">
+        <h2 id="accountsHeading">Аккаунты</h2>
+        <p id="accountsStatus" role="status"></p>
+        <ul id="accountsList" class="comment-list"></ul>
+        <button class="again" id="moreAccounts" type="button" hidden>Показать ещё</button>
+        <section id="accountProfile" aria-label="Профиль пользователя" hidden></section>
+      </section>
+    </div>
+  </main>
+</div>
+<script type="module" src="js/community-admin.js"></script>
+</body>
+</html>

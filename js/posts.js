@@ -1,4 +1,5 @@
 import { photoUrl, requestPosts } from './posts-api.js?v=photos-1';
+import { createCommentSection } from './post-comments.js';
 
 const status = document.getElementById('postsStatus');
 const list = document.getElementById('postList');
@@ -30,6 +31,7 @@ function createPost(post) {
     }
     article.append(photos);
   }
+  article.append(createCommentSection(post.id));
   return article;
 }
 

@@ -109,6 +109,29 @@ async function isOwner(request: Request) {
   }
 }
 
+const commentFields = "id,post_id,display_name,body,created_at";
+const moderationWords = /(?:^|[^\p{L}])(?:бля(?:д[ьи]|ть)?|пизд[\p{L}]*|ху[йеяю][\p{L}]*|мудак[\p{L}]*|нахуй|fuck[\p{L}]*|shit[\p{L}]*)(?=$|[^\p{L}])/iu;
+
+function commentNeedsReview(text: string) {
+  const normalized = text.normalize("NFKC").replace(/[\u200b-\u200f\u2060\ufeff]/g, "");
+  return moderationWords.test(normalized) || /(?:https?:\/\/|www\.|t\.me\/)/i.test(normalized);
+}
+
+async function readJson(request: Request, maxLength: number) {
+  if (!request.headers.get("Content-Type")?.startsWith("application/json")) return null;
+  if (Number(request.headers.get("Content-Length")) > maxLength * 4) return null;
+  const value = await request.text();
+  if (value.length > maxLength) return null;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+const accountSummary = (user: {id: string; email?: string; created_at: string; last_sign_in_at?: string;
+  email_confirmed_at?: string; user_metadata?: Record<string, unknown>}) => ({
+  id: user.id, email: user.email ?? "", created_at: user.created_at,
+  last_sign_in_at: user.last_sign_in_at ?? null, confirmed: Boolean(user.email_confirmed_at),
+  display_name: typeof user.user_metadata?.display_name === "string" ? user.user_metadata.display_name.slice(0, 80) : "",
+});
+
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin");
   const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
@@ -123,6 +146,59 @@ Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   const params = new URL(request.url).searchParams;
   const mode = params.get("mode");
+  if (mode === "comments") {
+    const post = params.get("id");
+    if (!validId(post)) return reply({ error: "Post not found" }, 404);
+    if (request.method === "GET") {
+      const page = Math.min(10000, Math.max(0, Math.floor(Number(params.get("page")) || 0)));
+      const { data, error } = await publicDb.from("post_comments").select(commentFields).eq("post_id", post)
+        .order("created_at", { ascending: false }).order("id").range(page * 20, page * 20 + 19);
+      return error ? reply({ error: "Could not read comments" }, 500) : reply({ comments: data });
+    }
+    if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+    const body = await readJson(request, 12500);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const text = typeof body?.text === "string" ? body.text.trim() : "";
+    if (!name || name.length > 80 || !text || text.length > 2000) return reply({ error: "Invalid comment" }, 400);
+    const { data, error } = await ownerDb.rpc("submit_post_comment", {
+      target_post: post, author_name: name, comment_body: text, queued: commentNeedsReview(name + " " + text),
+    });
+    if (error) return reply({ error: "Could not save comment" }, 500);
+    if (data === "not_found") return reply({ error: "Post not found" }, 404);
+    if (data === "rate_limited") return reply({ error: "Try again in a minute" }, 429);
+    if (data !== "approved" && data !== "pending") return reply({ error: "Could not save comment" }, 500);
+    return reply({ status: data }, 201);
+  }
+
+  if (mode === "moderation" || mode === "accounts") {
+    if (!await isOwner(request)) return reply({ error: "Owner login required" }, 401);
+    if (mode === "accounts") {
+      if (request.method !== "GET") return reply({ error: "Method not allowed" }, 405);
+      const id = params.get("id");
+      if (id !== null) {
+        if (!validId(id)) return reply({ error: "Account not found" }, 404);
+        const { data, error } = await ownerDb.auth.admin.getUserById(id);
+        if (error || !data.user) return reply({ error: "Account not found" }, 404);
+        return reply({ account: accountSummary(data.user) });
+      }
+      const page = Math.min(10000, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
+      const { data, error } = await ownerDb.auth.admin.listUsers({ page, perPage: 30 });
+      if (error) return reply({ error: "Could not read accounts" }, 500);
+      return reply({ accounts: data.users.map(accountSummary), next: data.users.length === 30 ? page + 1 : null });
+    }
+    if (request.method === "GET") {
+      const { data, error } = await ownerDb.from("post_comments").select(commentFields + ",posts(title)")
+        .eq("status", "pending").order("created_at").order("id").limit(30);
+      return error ? reply({ error: "Could not read moderation queue" }, 500) : reply({ comments: data });
+    }
+    if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+    const action = await readJson(request, 1000);
+    if (!validId(action?.id) || typeof action?.approve !== "boolean") return reply({ error: "Invalid review" }, 400);
+    const { data, error } = await ownerDb.rpc("review_post_comment", { comment_id: action.id, approve: action.approve });
+    return error ? reply({ error: "Could not review comment" }, 500)
+      : data ? reply({ reviewed: true }) : reply({ error: "Comment already reviewed" }, 409);
+  }
+
   if (request.method === "GET" && (mode === "photo" || mode === "editor-photo")) {
     const id = params.get("id");
     const index = params.get("position");
