@@ -1,248 +1,450 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { communityRequest } from './community-api.js';
+import { client } from './community-session.js?v=stage3-roles-1';
+import { communityRequest } from './community-api.js?v=stage3-roles-1';
 
 const auth = getAuth(initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'}, 'cms'));
 const ownerId = 'j8tdNlMHZjPpkNWJLch9F2l5TCw1';
-const get = id => document.getElementById(id);
-const login = get('communityLogin');
-const controls = get('communityOwner');
-const mainStatus = get('communityStatus');
-const queue = get('moderationList');
-const moderationStatus = get('moderationStatus');
-const accounts = get('accountsList');
-const accountsStatus = get('accountsStatus');
-const profile = get('accountProfile');
-const more = get('moreAccounts');
-const inviteForm = get('inviteAccount');
-let user, nextPage, session = 0, profileRequest = 0;
+const $ = id => document.getElementById(id);
+const make = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = String(text); return node; };
+const date = value => value ? new Date(value).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+const labelFor = values => values?.length ? values.join(', ') : '—';
+const state = { actor: null, owner: false, session: 0, roles: [], permissions: [], accountsPage: 1,
+  moderationPage: 1, supportPage: 1, auditPage: 1, published: false, query: {}, auditQuery: {} };
 
-const make = (tag, text) => {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  return node;
-};
-const date = time => time ? new Date(time).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+const login = $('communityLogin');
+const moderatorLogin = $('moderatorLogin');
+const moderatorToggle = $('moderatorLoginToggle');
+const controls = $('communityOwner');
+const accountList = $('accountsList');
+const profile = $('accountProfile');
 
-function button(text, onClick) {
-  const el = make('button', text);
-  el.type = 'button';
-  el.className = 'again';
-  el.onclick = onClick;
-  return el;
+function button(text, onClick, className = 'again') {
+  const item = make('button', text); item.type = 'button'; item.className = className; item.addEventListener('click', onClick); return item;
 }
 
-const moderationHeading = get('moderationHeading');
-const nextComments = get('moreModeration');
-const toggleComments = get('togglePublishedComments');
-let published = false;
-let moderationPage = 1;
-let queueRequest = 0;
-
-async function loadQueue({ append = false, notice = '' } = {}) {
-  if (!user) return;
-  const current = session;
-  const request = ++queueRequest;
-  const viewingPublished = published;
-  const mode = viewingPublished ? 'published-comments' : 'moderation';
-  const page = append ? moderationPage : 1;
-  moderationHeading.textContent = viewingPublished ? 'Опубликованные комментарии' : 'Комментарии на проверке';
-  toggleComments.textContent = viewingPublished ? 'К очереди проверки' : 'Опубликованные комментарии';
-  moderationStatus.textContent = 'Загрузка…';
-  nextComments.disabled = true;
-  if (!append) queue.replaceChildren();
-  try {
-    const { comments, next } = await communityRequest(mode, { user, page });
-    if (current !== session || request !== queueRequest) return;
-    moderationPage = next;
-    nextComments.hidden = !next;
-    moderationStatus.textContent = notice || (queue.children.length || comments.length ? ''
-      : viewingPublished ? 'Опубликованных комментариев пока нет.' : 'Очередь пуста.');
-    for (const item of comments) {
-      const row = make('li');
-      const review = async (action, message) => {
-        for (const control of actions) control.disabled = true;
-        try {
-          await communityRequest(mode, { user, action: { id: item.id, ...action } });
-          if (current === session && request === queueRequest) await loadQueue({ notice: message });
-        } catch (error) {
-          if (current !== session || request !== queueRequest) return;
-          moderationStatus.textContent = error.message;
-          for (const control of actions) control.disabled = false;
-        }
-      };
-      const actions = viewingPublished
-        ? [button('Убрать из обсуждения', () => review({ hide: true }, 'Комментарий убран из обсуждения.'))]
-        : [button('Одобрить', () => review({ approve: true }, 'Комментарий одобрен.')),
-           button('Отклонить', () => review({ approve: false }, 'Комментарий отклонён.'))];
-      row.append(make('strong', item.display_name + ' · ' + date(item.created_at)),
-        make('p', item.posts?.title || 'Пост'), make('p', item.body), ...actions);
-      queue.append(row);
-    }
-  } catch (error) {
-    if (current === session && request === queueRequest) moderationStatus.textContent = error.message;
-  } finally {
-    if (current === session && request === queueRequest) nextComments.disabled = false;
+async function loadMode() {
+  const current = state.session;
+  const { data } = await client.auth.getSession();
+  if (current !== state.session || state.owner || !data.session) return;
+  state.actor = { access_token: data.session.access_token, id: data.session.user.id };
+  const { data: perms } = await client.rpc('community_effective_permissions');
+  if (current !== state.session) return;
+  state.permissions = Array.isArray(perms) ? perms : [];
+  const canModerate = state.permissions.includes('comments.moderate');
+  const canDelete = state.permissions.includes('comments.delete_any');
+  controls.hidden = !(state.owner || canModerate || canDelete);
+  if (!state.owner) {
+    state.published = !canModerate && canDelete;
+    $('togglePublishedComments').hidden = !canDelete;
+    $('refreshModeration').hidden = !canModerate;
+    for (const panel of document.querySelectorAll('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== 'comments';
+    for (const nav of document.querySelectorAll('[data-admin-view]')) nav.hidden = nav.dataset.adminView !== 'comments';
+    $('moderatorSignOut').hidden = controls.hidden;
+    $('communityStatus').textContent = controls.hidden ? 'Нет разрешения на модерацию комментариев.' : 'Вход модератора выполнен.';
+    login.hidden = !controls.hidden; moderatorToggle.hidden = !controls.hidden;
+    if (controls.hidden) return;
+    else { showQueue(); void loadQueue(); }
   }
+}
+
+function switchView(view) {
+  if (!state.owner && view !== 'comments') return;
+  for (const item of document.querySelectorAll('[data-admin-view]')) item.setAttribute('aria-pressed', String(item.dataset.adminView === view));
+  for (const panel of document.querySelectorAll('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== view;
+  if (view === 'comments') { showQueue(); void loadQueue(); }
+  if (view === 'roles' || view === 'permissions') void loadRoles();
+  if (view === 'requests') void loadSupportRequests();
+  if (view === 'audit') void loadAudit();
+  if (view === 'support') void loadSupportMode();
+}
+
+for (const item of document.querySelectorAll('[data-admin-view]')) item.addEventListener('click', () => switchView(item.dataset.adminView));
+
+function renderRoleOptions() {
+  const select = $('accountFilters').elements.namedItem('role');
+  const selected = select.value;
+  select.replaceChildren(new Option('Все роли', ''));
+  for (const role of state.roles.filter(item => !item.archived)) select.add(new Option(role.label, role.id));
+  select.value = selected;
+}
+
+async function loadRoles() {
+  $('rolesStatus').textContent = 'Загрузка статусов…';
+  try {
+    const { roles, permissions } = await communityRequest('roles', { user: state.actor });
+    state.roles = roles || []; state.permissions = permissions || state.permissions;
+    renderRoleOptions(); renderRoles(); renderPermissions(); $('rolesStatus').textContent = '';
+  } catch (error) { $('rolesStatus').textContent = error.message; }
+}
+
+function renderPermissions() {
+  const list = $('permissionsList'); list.replaceChildren();
+  for (const permission of state.permissions) {
+    const row = make('li');
+    row.append(make('strong', permission.label), make('span', ' · ' + permission.id), make('p', permission.description),
+      make('span', permission.available ? 'Доступна' : 'Будущая функция — не активна'));
+    list.append(row);
+  }
+}
+
+function renderRoles() {
+  const root = $('rolesList'); root.replaceChildren();
+  for (const role of [...state.roles].sort((a, b) => a.position - b.position || a.label.localeCompare(b.label, 'ru'))) {
+    const card = make('article'); card.className = 'admin-role';
+    const name = document.createElement('input'); name.value = role.label; name.maxLength = 48; name.setAttribute('aria-label', 'Название статуса');
+    const color = document.createElement('input'); color.type = 'color'; color.value = /^#[0-9a-f]{6}$/i.test(role.color) ? role.color : '#c9b8ff'; color.setAttribute('aria-label', 'Цвет статуса');
+    const description = document.createElement('input'); description.value = role.description || ''; description.maxLength = 240; description.setAttribute('aria-label', 'Описание статуса');
+    const position = document.createElement('input'); position.type = 'number'; position.min = '0'; position.max = '10000'; position.value = String(role.position); position.setAttribute('aria-label', 'Порядок отображения');
+    const heading = make('h3', role.label); heading.style.borderInlineStart = '6px solid ' + color.value; heading.style.paddingInlineStart = '10px';
+    const status = make('p', role.system ? 'Системный статус' : role.archived ? 'Архивирован' : 'Пользовательский статус');
+    const fields = document.createElement('div'); fields.className = 'admin-role-fields';
+    for (const [label, input] of [['Название', name], ['Цвет', color], ['Описание', description], ['Порядок', position]]) {
+      const wrap = make('label', label); wrap.append(input); fields.append(wrap);
+    }
+    const checkboxes = document.createElement('fieldset');
+    const legend = make('legend', 'Привилегии статуса'); checkboxes.append(legend);
+    for (const permission of state.permissions) {
+      const label = make('label'); const input = document.createElement('input'); input.type = 'checkbox';
+      input.value = permission.id; input.checked = (role.permissions || []).includes(permission.id);
+      input.disabled = role.id === 'system.owner' || !permission.available;
+      label.append(input, document.createTextNode(' ' + permission.label + (permission.available ? '' : ' (пока выключена)')));
+      checkboxes.append(label);
+    }
+    const feedback = make('p', ''); feedback.setAttribute('role', 'status');
+    const save = button('Сохранить статус', async () => {
+      save.disabled = true; feedback.textContent = 'Сохранение…';
+      try {
+        const permissions = [...checkboxes.querySelectorAll('input:checked')].map(input => input.value);
+        await communityRequest('roles', { user: state.actor, action: { type: 'save', id: role.id,
+          label: name.value.trim(), color: color.value, description: description.value.trim(), position: Number(position.value), permissions } });
+        await loadRoles(); feedback.textContent = 'Изменения сохранены.';
+      } catch (error) { feedback.textContent = error.message; }
+      finally { save.disabled = false; }
+    });
+    card.append(heading, status, fields, checkboxes, save, feedback);
+    if (role.id === 'system.owner') { name.disabled = color.disabled = description.disabled = position.disabled = save.disabled = true; }
+    if (!role.system && !role.archived) card.append(button('Архивировать', async () => {
+      if (!confirm('Архивировать статус? Привилегии перестанут действовать для всех участников.')) return;
+      try { await communityRequest('roles', { user: state.actor, action: { type: 'save', id: role.id, label: name.value,
+        color: color.value, description: description.value, position: Number(position.value), archived: true } }); await loadRoles(); }
+      catch (error) { feedback.textContent = error.message; }
+    }));
+    root.append(card);
+  }
+}
+
+$('newRole').onsubmit = async event => {
+  event.preventDefault(); const form = event.currentTarget; const label = form.elements.namedItem('label').value.trim();
+  $('rolesStatus').textContent = 'Создание статуса…';
+  try { await communityRequest('roles', { user: state.actor, action: { type: 'save', label, color: form.elements.namedItem('color').value, description: '', position: state.roles.length * 10 } });
+    form.reset(); await loadRoles(); $('rolesStatus').textContent = 'Статус создан.';
+  } catch (error) { $('rolesStatus').textContent = error.message; }
+};
+
+function accountRow(account) {
+  const row = make('li'); row.dataset.accountId = account.id;
+  const identity = make('div'); identity.className = 'account-identity';
+  identity.append(make('span', account.avatar || '🐾'), make('strong', account.display_name || 'Без никнейма'),
+    make('span', account.username ? '@' + account.username : 'Username не задан'), make('span', account.email || 'Почта недоступна'));
+  const status = make('p', [account.email_confirmed ? 'Почта подтверждена' : 'Почта не подтверждена',
+    account.manual_approved ? 'одобрен вручную' : 'без ручного одобрения',
+    account.phone_verified ? 'телефон подтверждён' : 'без подтверждения телефона',
+    account.suspended || account.manual_blocked || account.auth_blocked ? 'заблокирован' : 'активен',
+    account.application === 'pending' ? 'заявка в чат ожидает' : account.application === 'approved' ? 'публичный чат открыт' : 'публичный чат закрыт',
+    (account.roles || []).map(role => role.label).join(', ') || (account.legacy_legend ? 'Легенда · старое членство' : 'обычный пользователь')].join(' · '));
+  row.append(identity, status, button('Открыть карточку', () => void showProfile(account.id)));
+  return row;
+}
+
+async function loadAccounts({ reset = false } = {}) {
+  if (!state.owner) return;
+  if (reset) { state.accountsPage = 1; accountList.replaceChildren(); profile.hidden = true; }
+  const more = $('moreAccounts'); more.disabled = true; $('accountsStatus').textContent = 'Загрузка…';
+  try {
+    const { accounts, next } = await communityRequest('accounts', { user: state.actor, page: state.accountsPage, params: state.query });
+    for (const account of accounts || []) accountList.append(accountRow(account));
+    state.accountsPage = next || state.accountsPage; more.hidden = !next;
+    $('accountsStatus').textContent = accountList.children.length ? '' : 'Пользователи не найдены.';
+  } catch (error) { $('accountsStatus').textContent = error.message; more.hidden = false; }
+  finally { more.disabled = false; }
+}
+
+function infoList(entries) {
+  const dl = document.createElement('dl');
+  for (const [key, value] of entries) dl.append(make('dt', key), make('dd', value ?? '—'));
+  return dl;
 }
 
 async function showProfile(id) {
-  const current = session;
-  const activeProfile = ++profileRequest;
-  profile.hidden = false;
-  profile.replaceChildren(make('p', 'Загрузка профиля…'));
+  profile.hidden = false; profile.replaceChildren(make('p', 'Загрузка профиля…'));
   try {
-    const { account } = await communityRequest('accounts', { user, id });
-    if (current !== session || activeProfile !== profileRequest) return;
-    const info = make('dl');
-    for (const [key, value] of [
-      ['Имя', account.profile_name || account.display_name || '—'], ['Имя пользователя', account.username ? '@' + account.username : '—'],
-      ['Почта', account.email || '—'], ['Номер подтверждён по SMS', account.verified_phone || '—'],
-      ['Одобрен вручную', account.manual_approved ? 'Да' : 'Нет'],
-      ['Статус', account.suspended ? 'Заблокирован' : 'Активен'],
-      ['Сообщения', String(account.message_count ?? 0)],
-      ['Заявка в чат', ({pending:'На проверке',approved:'Одобрена',rejected:'Отклонена',revoked:'Доступ отозван'})[account.chat?.application] || '—'],
-      ['Доступ к чату легенд', account.chat?.legend ? 'Есть' : 'Нет'],
-      ['Регистрация', date(account.created_at)], ['Последний вход', date(account.last_sign_in_at)],
-      ['Почта подтверждена', account.confirmed ? 'Да' : 'Нет'], ['Идентификатор', account.id],
-    ]) info.append(make('dt', key), make('dd', value));
-    const feedback = make('p');
-    feedback.setAttribute('role', 'status');
-    const run = async (action, message) => {
-      for (const control of actions) control.disabled = true;
-      feedback.textContent = 'Сохранение…';
-      try {
-        await communityRequest('accounts', { user, id, action });
-        if (current !== session || activeProfile !== profileRequest) return;
-        if (action.type === 'delete') {
-          profile.hidden = true;
-          const row = [...accounts.children].find(el => el.dataset.accountId === id);
-          row?.remove();
-          accountsStatus.textContent = message;
-        } else {
-          await showProfile(id);
-        }
-      } catch (error) {
-        if (current === session && activeProfile === profileRequest) feedback.textContent = error.message;
-      } finally {
-        if (current === session && activeProfile === profileRequest) {
-          for (const control of actions) control.disabled = false;
-        }
-      }
-    };
-    const actions = [
-      button(account.suspended ? 'Восстановить доступ' : 'Заблокировать', () =>
-        run({ type: account.suspended ? 'restore' : 'suspend' })),
-      button(account.manual_approved ? 'Отозвать ручное одобрение' : 'Одобрить вручную', () =>
-        run({ type: 'manual-approval', enabled: !account.manual_approved })),
-      button('Удалить аккаунт', () => {
-        const expected = account.email || id;
-        if (prompt('Удаление необратимо. Для подтверждения введи ' + expected) !== expected) return;
-        run({ type: 'delete', confirm: expected }, 'Аккаунт удалён.');
-      }),
-    ];
-    const chatAction = (label, change) => button(label, () => run({ type: 'chat-access', change }));
-    if (account.chat?.application === 'pending') actions.push(chatAction('Разрешить писать', 'approve'), chatAction('Отклонить заявку', 'reject'));
-    if (account.chat?.application === 'approved') actions.push(chatAction('Отозвать право писать', 'revoke'));
-    if (account.chat?.verified) actions.push(account.chat.legend
-      ? chatAction('Убрать доступ к легендам', 'legend-revoke') : chatAction('Добавить в легенды', 'legend-grant'));
-    profile.replaceChildren(make('h3', 'Профиль пользователя'), info, ...actions, feedback);
-  } catch (error) {
-    if (current === session && activeProfile === profileRequest) profile.replaceChildren(make('p', error.message));
-  }
-}
-
-async function loadAccounts() {
-  if (!user || !nextPage || more.disabled) return;
-  const current = session;
-  more.disabled = true;
-  accountsStatus.textContent = 'Загрузка…';
-  try {
-    const { accounts: page, next } = await communityRequest('accounts', { user, page: nextPage });
-    if (current !== session) return;
-    for (const account of page) {
-      const row = make('li');
-      row.dataset.accountId = account.id;
-      const label = account.display_name || account.email || account.id;
-      row.append(make('span', label), button('Профиль', () => showProfile(account.id)));
-      accounts.append(row);
+    const { account, history } = await communityRequest('accounts', { user: state.actor, id });
+    if (!account) throw new Error('Профиль недоступен.');
+    const roles = account.roles || []; const roleIds = new Set(roles.map(role => role.id));
+    const details = infoList([
+      ['Имя', account.display_name], ['Username', account.username ? '@' + account.username : '—'], ['Эмодзи', account.avatar || '🐾'],
+      ['Email', account.email], ['ID пользователя', account.id], ['Дата регистрации', date(account.created_at)],
+      ['Почта подтверждена', account.email_confirmed ? 'Да' : 'Нет'], ['Телефон подтверждён по SMS', account.phone_verified ? 'Да' : 'Нет'],
+      ['Телефон (маска)', account.masked_phone || 'Не указан'], ['Одобрение владельца', account.manual_approved ? 'Да' : 'Нет'],
+      ['Статус аккаунта', account.suspended || account.blocked ? 'Заблокирован' : 'Активен'], ['Причина блокировки', account.block_reason || '—'],
+      ['Публичный чат', account.chat?.application === 'approved' ? 'Разрешено писать' : account.chat?.application === 'pending' ? 'Заявка ожидает' : 'Нет разрешения'],
+      ['Чат легенд', account.chat?.legend || account.legend_access ? 'Есть доступ' : 'Нет доступа'],
+      ['Сообщения', String(account.message_count ?? 0)], ['Эффективные привилегии', labelFor(account.permissions)],
+    ]);
+    const heading = make('h3', 'Карточка пользователя');
+    const roleLine = make('p', 'Статусы: ' + (roles.map(role => role.label).join(', ') || 'Обычный пользователь'));
+    const roleActions = document.createElement('div'); roleActions.className = 'admin-inline-actions';
+    const assign = document.createElement('select'); assign.setAttribute('aria-label', 'Назначить статус'); assign.add(new Option('Выбрать статус', ''));
+    for (const role of state.roles.filter(item => item.assignable && !item.archived && item.id !== 'system.owner' && !roleIds.has(item.id))) assign.add(new Option(role.label, role.id));
+    const assignButton = button('Назначить', async () => {
+      if (!assign.value) return; assignButton.disabled = true;
+      try { await communityRequest('roles', { user: state.actor, action: { type: 'assign', user_id: id, role_id: assign.value } }); await loadAccounts({ reset: true }); await showProfile(id); }
+      catch (error) { feedback.textContent = error.message; } finally { assignButton.disabled = false; }
+    });
+    roleActions.append(assign, assignButton);
+    for (const role of roles) {
+      const remove = button('Снять «' + role.label + '»', async () => {
+        if (!confirm('Снять статус «' + role.label + '»? Его привилегии перестанут действовать.')) return;
+        try { await communityRequest('roles', { user: state.actor, action: { type: 'revoke', user_id: id, role_id: role.id } }); await loadAccounts({ reset: true }); await showProfile(id); }
+        catch (error) { feedback.textContent = error.message; }
+      }); roleActions.append(remove);
     }
-    accountsStatus.textContent = accounts.children.length ? '' : 'Зарегистрированных аккаунтов пока нет.';
-    nextPage = next;
-    more.hidden = !next;
-    more.textContent = 'Показать ещё';
-  } catch (error) {
-    if (current !== session) return;
-    accountsStatus.textContent = error.message;
-    more.hidden = false;
-    more.textContent = 'Повторить';
-  } finally {
-    if (current === session) more.disabled = false;
-  }
+    const feedback = make('p', ''); feedback.setAttribute('role', 'status');
+    const actions = document.createElement('div'); actions.className = 'admin-inline-actions';
+    if (!account.suspended && !account.blocked && !account.auth_blocked) actions.append(button('Заблокировать', async () => {
+      const reason = prompt('Укажи причину блокировки (до 500 знаков):'); if (!reason?.trim()) return;
+      if (!confirm('Заблокировать пользователя? Его право писать в чатах будет приостановлено.')) return;
+      await act({ type: 'block', reason: reason.trim() });
+    }));
+    else actions.append(button('Восстановить доступ', async () => {
+      if (confirm('Восстановить доступ пользователю?')) await act({ type: 'restore' });
+    }));
+    actions.append(button(account.manual_approved ? 'Отозвать ручное одобрение' : 'Одобрить вручную', async () => {
+      if (confirm(account.manual_approved ? 'Отозвать ручное одобрение? Подтверждение телефона не изменится.' : 'Одобрить аккаунт вручную? Телефон не будет отмечен подтверждённым.'))
+        await act({ type: 'manual-approval', enabled: !account.manual_approved });
+    }));
+    if (account.chat?.application === 'pending') {
+      actions.append(button('Одобрить заявку в чат', () => void act({ type: 'chat-access', change: 'approve' })),
+        button('Отклонить заявку', () => void act({ type: 'chat-access', change: 'reject' })));
+    }
+    if (account.chat?.application === 'approved') actions.append(button('Отозвать право писать в публичном чате', () => {
+      if (confirm('Отозвать разрешение писать в публичном чате?')) void act({ type: 'chat-access', change: 'revoke' });
+    }));
+    if (account.phone_verified || account.manual_approved) actions.append(button(account.chat?.legend ? 'Убрать доступ к чату легенд' : 'Добавить в легенды', () => {
+      void act({ type: 'chat-access', change: account.chat?.legend ? 'legend-revoke' : 'legend-grant' });
+    }));
+    async function act(action) {
+      try { await communityRequest('accounts', { user: state.actor, id, action }); await loadAccounts({ reset: true }); await showProfile(id); }
+      catch (error) { feedback.textContent = error.message; }
+    }
+    const support = document.createElement('fieldset'); support.className = 'admin-support-form';
+    support.append(make('legend', 'Запрос ограниченной поддержки'));
+    const readLabel = make('label'); const read = document.createElement('input'); read.type = 'checkbox'; read.checked = true; readLabel.append(read, document.createTextNode(' Читать имя, username и эмодзи'));
+    const updateLabel = make('label'); const update = document.createElement('input'); update.type = 'checkbox'; updateLabel.append(update, document.createTextNode(' Исправлять имя и эмодзи'));
+    const supportFeedback = make('p', ''); supportFeedback.setAttribute('role', 'status');
+    support.append(readLabel, updateLabel, button('Отправить запрос пользователю', async () => {
+      const scopes = [...(read.checked ? ['profile.read'] : []), ...(update.checked ? ['profile.update'] : [])];
+      if (!scopes.length) { supportFeedback.textContent = 'Выбери нужный объём доступа.'; return; }
+      try { await communityRequest('support', { user: state.actor, action: { type: 'request', user_id: id, scopes } }); supportFeedback.textContent = 'Запрос отправлен; доступ откроется только после согласия.'; }
+      catch (error) { supportFeedback.textContent = error.message; }
+    }), supportFeedback);
+    const historyList = document.createElement('ol'); historyList.className = 'admin-audit-list';
+    for (const entry of history || []) historyList.append(auditRow(entry));
+    const game = document.createElement('section'); game.className = 'game-stats-placeholder';
+    game.append(make('h4', 'Игровая статистика'), make('p', 'Пока не подключена. Место для статистики появится на этапе 4.'));
+    profile.replaceChildren(heading, details, roleLine, roleActions, actions, feedback, support, make('h4', 'История действий'), historyList, game);
+  } catch (error) { profile.replaceChildren(make('p', error.message)); }
 }
 
-get('refreshModeration').onclick = () => loadQueue();
-nextComments.onclick = () => loadQueue({ append: true });
-toggleComments.onclick = () => { published = !published; loadQueue(); };
-more.onclick = loadAccounts;
-inviteForm.onsubmit = async event => {
-  event.preventDefault();
-  const current = session;
-  const email = inviteForm.elements.namedItem('inviteEmail').value.trim();
-  const submit = inviteForm.querySelector('button');
-  if (!user || submit.disabled || !email) return;
+$('accountFilters').onsubmit = event => {
+  event.preventDefault(); const form = event.currentTarget;
+  state.query = { q: form.elements.namedItem('q').value.trim(), status: form.elements.namedItem('status').value,
+    role: form.elements.namedItem('role').value, sort: form.elements.namedItem('sort').value };
+  void loadAccounts({ reset: true });
+};
+$('moreAccounts').onclick = () => void loadAccounts();
+$('openPendingAccounts').onclick = () => {
+  $('accountFilters').elements.namedItem('status').value = 'chat-pending'; switchView('users');
+  state.query = { status: 'chat-pending' }; void loadAccounts({ reset: true });
+};
+
+$('inviteAccount').onsubmit = async event => {
+  event.preventDefault(); const form = event.currentTarget; const email = form.elements.namedItem('inviteEmail').value.trim();
   if (!confirm('Отправить приглашение на ' + email + '?')) return;
-  submit.disabled = true;
-  accountsStatus.textContent = 'Отправка приглашения…';
-  try {
-    const result = await communityRequest('accounts', { user, action: { type: 'invite', email } });
-    if (current !== session) return;
-    inviteForm.reset();
-    accounts.replaceChildren();
-    nextPage = 1;
-    await loadAccounts();
-    if (current === session) accountsStatus.textContent = result.approved
-      ? 'Приглашение отправлено. Аккаунт одобрен вручную.'
-      : 'Приглашение отправлено. Одобрение можно выдать в профиле.';
-  } catch {
-    if (current === session) accountsStatus.textContent = 'Приглашение не отправлено. Проверь настройки отправки писем в Supabase.';
-  } finally {
-    submit.disabled = false;
-  }
+  $('accountsStatus').textContent = 'Отправка приглашения…';
+  try { await communityRequest('accounts', { user: state.actor, action: { type: 'invite', email } }); form.reset(); $('accountsStatus').textContent = 'Приглашение отправлено.'; await loadAccounts({ reset: true }); }
+  catch (error) { $('accountsStatus').textContent = error.message; }
 };
+
+function showQueue() {
+  $('moderationHeading').textContent = state.published ? 'Опубликованные комментарии' : 'Комментарии на проверке';
+  $('togglePublishedComments').textContent = state.published ? 'К очереди проверки' : 'Опубликованные комментарии';
+}
+
+async function loadQueue({ append = false } = {}) {
+  const current = state.session; const page = append ? state.moderationPage : 1;
+  const list = $('moderationList'); const status = $('moderationStatus'); const more = $('moreModeration');
+  if (!append) list.replaceChildren();
+  showQueue(); status.textContent = 'Загрузка…'; more.disabled = true;
+  try {
+    const { comments, next } = await communityRequest(state.published ? 'published-comments' : 'moderation', { user: state.actor, page });
+    if (current !== state.session) return;
+    state.moderationPage = next || 1; more.hidden = !next;
+    status.textContent = comments?.length ? '' : state.published ? 'Одобренных комментариев пока нет.' : 'Очередь проверки пуста.';
+    for (const item of comments || []) {
+      const row = make('li'); row.append(make('strong', (item.display_name || 'Гость') + ' · ' + date(item.created_at)),
+        make('p', item.posts?.title || 'Комментарий'), make('p', item.body));
+      if (state.published) row.append(button('Убрать из обсуждения', async () => {
+        if (!confirm('Скрыть опубликованный комментарий?')) return;
+        try { await communityRequest('published-comments', { user: state.actor, action: { id: item.id, hide: true } }); await loadQueue(); }
+        catch (error) { status.textContent = error.message; }
+      }));
+      else for (const approve of [true, false]) row.append(button(approve ? 'Одобрить' : 'Отклонить', async () => {
+        try { await communityRequest('moderation', { user: state.actor, action: { id: item.id, approve } }); await loadQueue(); }
+        catch (error) { status.textContent = error.message; }
+      }));
+      list.append(row);
+    }
+  } catch (error) { status.textContent = error.message; }
+  finally { more.disabled = false; }
+}
+$('refreshModeration').onclick = () => void loadQueue();
+$('moreModeration').onclick = () => void loadQueue({ append: true });
+$('togglePublishedComments').onclick = () => {
+  if (!state.owner && !state.permissions.includes('comments.delete_any')) return;
+  state.published = !state.published; state.moderationPage = 1; void loadQueue();
+};
+
+async function loadSupportRequests(append = false) {
+  const page = append ? state.supportPage : 1; const list = $('supportList');
+  if (!append) list.replaceChildren(); $('supportStatus').textContent = 'Загрузка…';
+  try {
+    const { requests, next } = await communityRequest('support', { user: state.actor, page });
+    state.supportPage = next || 1; $('moreSupport').hidden = !next;
+    $('supportStatus').textContent = requests?.length ? '' : 'Запросов поддержки пока нет.';
+    for (const request of requests || []) {
+      const row = make('li'); row.append(make('strong', request.display_name || 'Пользователь'),
+        make('p', (request.username ? '@' + request.username + ' · ' : '') + request.email),
+        make('p', labelFor(request.requested_scopes) + ' · ' + request.status + ' · ' + date(request.created_at)));
+      if (request.status === 'approved') row.append(button('Завершить доступ', async () => {
+        try { await communityRequest('support', { user: state.actor, action: { type: 'complete', request_id: request.id } }); await loadSupportRequests(); }
+        catch (error) { $('supportStatus').textContent = error.message; }
+      }));
+      list.append(row);
+    }
+  } catch (error) { $('supportStatus').textContent = error.message; }
+}
+$('moreSupport').onclick = () => void loadSupportRequests(true);
+
+function auditRow(entry) {
+  const row = make('li'); row.append(make('strong', entry.action_key), make('p',
+    entry.actor_kind + ' · ' + entry.actor_id + ' · ' + entry.target_type + ' ' + (entry.target_id || '') + ' · ' + date(entry.created_at)));
+  if (entry.reason) row.append(make('p', 'Причина: ' + entry.reason));
+  const safeDetails = Object.entries(entry.details || {}).map(([key, value]) => key + ': ' + (Array.isArray(value) ? value.join(', ') : value)).join(' · ');
+  if (safeDetails) row.append(make('p', safeDetails));
+  return row;
+}
+async function loadAudit(append = false) {
+  const page = append ? state.auditPage : 1; const list = $('auditList'); if (!append) list.replaceChildren();
+  $('auditStatus').textContent = 'Загрузка…';
+  try {
+    const { entries, next } = await communityRequest('admin-audit', { user: state.actor, page, params: state.auditQuery });
+    state.auditPage = next || 1; $('moreAudit').hidden = !next;
+    $('auditStatus').textContent = entries?.length ? '' : 'Записей не найдено.';
+    for (const entry of entries || []) list.append(auditRow(entry));
+  } catch (error) { $('auditStatus').textContent = error.message; }
+}
+$('auditFilters').onsubmit = event => {
+  event.preventDefault(); const form = event.currentTarget;
+  state.auditQuery = { user: form.elements.namedItem('user').value.trim(), action: form.elements.namedItem('action').value };
+  void loadAudit();
+};
+$('moreAudit').onclick = () => void loadAudit(true);
+
+async function loadSupportMode() {
+  const list = $('supportModeList'); list.replaceChildren(); $('supportModeStatus').textContent = 'Загрузка…';
+  try {
+    const { requests } = await communityRequest('support', { user: state.actor });
+    $('supportModeStatus').textContent = requests?.length ? '' : 'Активных запросов нет.';
+    for (const request of requests || []) {
+      const row = make('li'); row.append(make('strong', request.display_name || 'Пользователь'), make('p', labelFor(request.requested_scopes)));
+      if (request.status === 'approved') {
+        row.append(button('Открыть разрешённый профиль', async () => {
+          try {
+            const profile = request.requested_scopes.includes('profile.read') ? (await communityRequest('support-account', { user: state.actor, id: request.id })).profile : null;
+            if (profile) row.append(infoList([['Имя', profile?.display_name], ['Username', profile?.username ? '@' + profile.username : '—'], ['Эмодзи', profile?.avatar]]));
+            if (request.requested_scopes.includes('profile.update')) {
+              const name = document.createElement('input'); name.value = profile?.display_name || ''; name.maxLength = 40; name.setAttribute('aria-label', 'Новое имя');
+              row.append(name, button('Сохранить имя', async () => {
+                try { await communityRequest('support-account', { user: state.actor, id: request.id, action: { display_name: name.value.trim() } }); $('supportModeStatus').textContent = 'Профиль сохранён.'; }
+                catch (error) { $('supportModeStatus').textContent = error.message; }
+              }));
+            }
+          } catch (error) { $('supportModeStatus').textContent = error.message; }
+        }));
+      }
+      if (request.status === 'approved') row.append(button('Завершить режим поддержки', async () => {
+        try { await communityRequest('support', { user: state.actor, action: { type: 'complete', request_id: request.id } }); await loadSupportMode(); }
+        catch (error) { $('supportModeStatus').textContent = error.message; }
+      }));
+      list.append(row);
+    }
+  } catch (error) { $('supportModeStatus').textContent = error.message; }
+}
+
 login.onsubmit = async event => {
-  event.preventDefault();
-  const { email, password } = login.elements;
-  const submit = login.querySelector('button');
-  submit.disabled = true;
-  try {
-    await setPersistence(auth, browserSessionPersistence);
-    await signInWithEmailAndPassword(auth, email.value, password.value);
-  } catch {
-    mainStatus.textContent = 'Не удалось войти. Проверь почту и пароль админки.';
-  } finally {
-    password.value = '';
-    submit.disabled = false;
-  }
+  event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('button'); submit.disabled = true;
+  try { await setPersistence(auth, browserSessionPersistence); await signInWithEmailAndPassword(auth,
+    form.elements.namedItem('email').value, form.elements.namedItem('password').value); }
+  catch { $('communityStatus').textContent = 'Не удалось войти. Проверь почту и пароль владельца.'; }
+  finally { form.elements.namedItem('password').value = ''; submit.disabled = false; }
 };
+moderatorToggle.onclick = () => { moderatorLogin.hidden = !moderatorLogin.hidden; moderatorToggle.setAttribute('aria-expanded', String(!moderatorLogin.hidden)); };
+moderatorLogin.onsubmit = async event => {
+  event.preventDefault(); const form = event.currentTarget; const submit = form.querySelector('button'); submit.disabled = true;
+  try { const { error } = await client.auth.signInWithPassword({ email: form.elements.namedItem('email').value, password: form.elements.namedItem('password').value });
+    if (error) throw error; }
+  catch { $('communityStatus').textContent = 'Не удалось войти как модератор.'; }
+  finally { form.elements.namedItem('password').value = ''; submit.disabled = false; }
+};
+$("moderatorSignOut").onclick = async () => {
+  await client.auth.signOut({ scope: 'local' });
+  $("moderatorSignOut").hidden = true; moderatorToggle.hidden = false; login.hidden = false;
+  controls.hidden = true; $('communityStatus').textContent = 'Ты вышел из режима модератора.';
+};
+
+client.auth.onAuthStateChange((_event, session) => {
+  if (!session?.user) {
+    if (!state.owner) { state.session++; state.actor = null; controls.hidden = true; $('moderatorSignOut').hidden = true; }
+    return;
+  }
+  if (state.owner) return;
+  state.session++;
+  state.actor = { access_token: session.access_token, id: session.user.id }; state.owner = false;
+  login.hidden = true; moderatorLogin.hidden = true; moderatorToggle.hidden = true;
+  setTimeout(loadMode, 0);
+});
 
 onAuthStateChanged(auth, account => {
-  session += 1;
-  user = account?.uid === ownerId ? account : null;
-  login.hidden = Boolean(user);
-  controls.hidden = !user;
-  accounts.replaceChildren();
-  queue.replaceChildren();
-  published = false;
-  nextComments.hidden = true;
-  profile.replaceChildren();
-  profile.hidden = true;
-  more.hidden = true;
-  more.disabled = false;
-  mainStatus.textContent = account && !user ? 'Эта страница доступна владельцу сайта.' : '';
-  if (!user) return;
-  get('ownerProfile').textContent = 'Владелец сайта · ' + (user.email || '');
-  nextPage = 1;
-  loadQueue();
-  loadAccounts();
+  state.session++;
+  const current = state.session;
+  state.owner = account?.uid === ownerId;
+  state.actor = state.owner ? account : null;
+  login.hidden = state.owner;
+  moderatorToggle.hidden = state.owner;
+  controls.hidden = !state.owner;
+  if (!state.owner) {
+    void loadMode();
+    $('communityStatus').textContent = account ? 'Эта страница доступна владельцу сайта или модератору.' : 'Войди как владелец или модератор.';
+    return;
+  }
+  for (const nav of document.querySelectorAll('[data-admin-view]')) nav.hidden = false;
+  $('refreshModeration').hidden = false; $('togglePublishedComments').hidden = false;
+  $('ownerProfile').textContent = 'Владелец сайта · ' + (account.email || '');
+  $('communityStatus').textContent = '';
+  for (const panel of document.querySelectorAll('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== 'users';
+  void loadRoles(); void loadAccounts({ reset: true });
+  state.published = false;
+  if (current !== state.session) return;
 });

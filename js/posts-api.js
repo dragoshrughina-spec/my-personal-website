@@ -1,3 +1,4 @@
+import { sendCommand } from './admin-transport.js';
 const endpoint = 'https://iekbkygmbhaogjlewnfk.supabase.co/functions/v1/site-posts';
 
 export async function requestPosts({ page = 0, user, action } = {}) {
@@ -10,7 +11,7 @@ export async function requestPosts({ page = 0, user, action } = {}) {
     url.searchParams.set('page', page);
   }
   if (action) headers.set('Content-Type', 'application/json');
-  const response = await fetch(url, {
+  const response = await (action ? sendCommand : fetch)(url, {
     method: action ? 'POST' : 'GET',
     headers,
     body: action ? JSON.stringify(action) : undefined
@@ -34,7 +35,7 @@ export async function attachPostPhoto(user, id, photo, alt) {
   form.set('id', id);
   form.set('photo', photo);
   form.set('alt', alt);
-  const response = await fetch(url, {
+  const response = await sendCommand(url, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + await user.getIdToken() },
     body: form

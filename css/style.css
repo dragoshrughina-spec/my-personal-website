@@ -131,3 +131,42 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 .chat-messages time { display:block; font-size:0.8em; }
 .chat-messages p { margin:6px 0 0; white-space:pre-wrap; }
 @media (max-width: 480px) { .site-navigation nav { width:100%; } }
+
+.community-admin.wrap{max-width:1180px}
+.admin-nav{display:flex;gap:8px;flex-wrap:wrap;border-block:2px solid var(--ink);padding:12px 0;margin:18px 0}
+.admin-nav .again{margin:0;padding:7px 14px}
+.admin-nav [aria-pressed="true"]{background:var(--mint)}
+.admin-filters,.admin-invite{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:end;margin:16px 0}
+.community-admin label{display:grid;gap:5px;min-width:0}
+.community-admin input,.community-admin select{min-width:0;max-width:100%;font:inherit;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:10px;padding:8px}
+.community-admin input[type="color"]{width:64px;min-height:42px;padding:4px}
+.community-admin .again{max-width:100%;min-height:42px;margin:4px 6px 4px 0;padding:7px 14px;overflow-wrap:anywhere}
+.community-admin .again:disabled{opacity:.55;cursor:wait}
+.admin-account-list{list-style:none;padding:0}
+.admin-account-list li,.admin-role,.admin-audit-list li{min-width:0;border:2px solid var(--ink);border-radius:14px;padding:14px;margin:12px 0;background:var(--paper);overflow-wrap:anywhere}
+.account-identity{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:center}
+.account-identity>*:first-child{grid-row:span 3;font-size:28px}
+.account-identity strong,.admin-detail dd,.admin-role h3{min-width:0;overflow-wrap:anywhere}
+.admin-detail{border-top:3px solid var(--ink);margin-top:24px;padding-top:14px}
+.admin-detail dl{display:grid;grid-template-columns:minmax(150px, .7fr) minmax(0,1.3fr);gap:6px 14px}
+.admin-detail dt{font-weight:700}.admin-detail dd{margin:0;white-space:pre-wrap}
+.admin-inline-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.admin-inline-actions select{max-width:100%;min-height:42px}
+.admin-role-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px}
+.admin-role fieldset,.admin-support-form{min-width:0;border:1px solid var(--ink);border-radius:12px;margin:16px 0;padding:12px}
+.admin-role fieldset label,.admin-support-form label{display:flex;align-items:flex-start;gap:8px;margin:8px 0;overflow-wrap:anywhere}
+.admin-role fieldset input,.admin-support-form input{width:20px;min-width:20px;min-height:20px;margin:2px 0}
+.admin-permissions{padding-left:20px}.admin-permissions li{margin:14px 0;overflow-wrap:anywhere}
+.admin-audit-list{padding-left:24px}.admin-audit-list p{margin:6px 0}
+.game-stats-placeholder{border-top:2px dashed var(--ink);margin-top:20px;padding-top:10px}
+.community-admin [role="status"]{overflow-wrap:anywhere;min-height:1.4em}
+.community-admin button:focus-visible,.community-admin input:focus-visible,.community-admin select:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+@media(max-width:600px){
+  .community-admin.wrap{padding:16px 12px 40px}
+  .community-admin .panel{padding:18px 14px}
+  .admin-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .admin-nav .again{min-height:44px;padding-inline:8px}
+  .admin-detail dl{grid-template-columns:minmax(0,1fr);gap:2px}
+  .admin-detail dd{margin-bottom:10px}
+  .admin-filters,.admin-invite{grid-template-columns:minmax(0,1fr)}
+}

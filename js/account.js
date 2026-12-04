@@ -86,11 +86,66 @@ async function showAccess(request) {
   }
 }
 
+const supportPanel = document.getElementById('accountSupport');
+const supportStatus = document.getElementById('supportRequestsStatus');
+const supportList = document.getElementById('supportRequestsList');
+
+const supportNames = { 'profile.read': 'Чтение имени, username и эмодзи', 'profile.update': 'Изменение имени и эмодзи' };
+
+async function loadSupportRequests(request) {
+  supportList.replaceChildren();
+  supportStatus.textContent = 'Загрузка запросов…';
+  try {
+    const { data, error } = await client.rpc('community_my_support_requests');
+    if (request !== accessRequest) return;
+    if (error) throw error;
+    const requests = Array.isArray(data) ? data : [];
+    supportStatus.textContent = requests.length ? '' : 'Активных запросов нет.';
+    for (const item of requests) {
+      const row = document.createElement('li');
+      const details = document.createElement('p');
+      details.textContent = (item.scopes || []).map(scope => supportNames[scope] || 'Ограниченное право').join(' · ') +
+        ' · ' + (item.status === 'approved' ? 'разрешение активно до ' + new Date(item.active_until).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+          : item.status === 'expired' ? 'срок запроса истёк' : 'ожидает решения');
+      row.append(details);
+      const act = async (rpc, args, message) => {
+        const buttons = row.querySelectorAll('button'); buttons.forEach(button => button.disabled = true);
+        try {
+          const { data: changed, error: updateError } = await client.rpc(rpc, args);
+          if (updateError) throw updateError;
+          if (!changed) throw new Error('Запрос уже недоступен или его срок истёк.');
+          await loadSupportRequests(request);
+          supportStatus.textContent = message;
+        } catch (error) {
+          if (request === accessRequest) supportStatus.textContent = error.message || 'Не удалось обновить разрешение.';
+          buttons.forEach(button => button.disabled = false);
+        }
+      };
+      if (item.status === 'pending') {
+        const accept = document.createElement('button'); accept.type = 'button'; accept.className = 'again'; accept.textContent = 'Разрешить на 30 минут';
+        accept.onclick = () => { if (confirm('Разрешить владельцу только указанные действия на 30 минут?')) void act('community_respond_support_request', { p_request_id: item.id, p_decision: 'approve' }, 'Ограниченное разрешение выдано.'); };
+        const deny = document.createElement('button'); deny.type = 'button'; deny.className = 'again'; deny.textContent = 'Отклонить';
+        deny.onclick = () => void act('community_respond_support_request', { p_request_id: item.id, p_decision: 'deny' }, 'Запрос отклонён.');
+        row.append(accept, deny);
+      } else if (item.status === 'approved') {
+        const revoke = document.createElement('button'); revoke.type = 'button'; revoke.className = 'again'; revoke.textContent = 'Отозвать сейчас';
+        revoke.onclick = () => { if (confirm('Немедленно отозвать доступ поддержки?')) void act('community_revoke_support_request', { p_request_id: item.id }, 'Доступ поддержки отозван.'); };
+        row.append(revoke);
+      }
+      supportList.append(row);
+    }
+  } catch {
+    if (request === accessRequest) supportStatus.textContent = 'Не удалось загрузить запросы поддержки.';
+  }
+}
+
 auth.onAuthStateChange((_event, session) => {
   const request = ++accessRequest;
   profileUser = session?.user;
   loadedProfile = false;
   profileForm.hidden = !session;
+  supportPanel.hidden = !session;
+  supportList.replaceChildren();
   profileSubmit.disabled = true;
   access.hidden = !session;
   access.textContent = '';
@@ -99,7 +154,7 @@ auth.onAuthStateChange((_event, session) => {
   status.textContent = session
     ? 'Вход выполнен. ' + (session.user.email || '')
     : callbackFailed ? 'Не удалось завершить вход через Google. Попробуй ещё раз.' : '';
-  if (session) setTimeout(() => { showAccess(request); loadProfile(request, session.user); }, 0);
+  if (session) setTimeout(() => { showAccess(request); loadProfile(request, session.user); void loadSupportRequests(request); }, 0);
 });
 
 signIn.onclick = async () => {

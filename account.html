@@ -35,12 +35,18 @@
     <button class="again" type="submit">Сохранить профиль</button>
     <p id="profileStatus" role="status"></p>
   </form>
+  <section id="accountSupport" aria-labelledby="supportRequestsHeading" hidden>
+    <h2 id="supportRequestsHeading">Запросы поддержки</h2>
+    <p>Поддержка доступна только по твоему согласию. Разрешение действует 30 минут; его можно отозвать сразу.</p>
+    <p id="supportRequestsStatus" role="status" aria-live="polite"></p>
+    <ul id="supportRequestsList"></ul>
+  </section>
   <button class="again" id="accountSignOut" type="button" hidden>Выйти</button>
 </main>
 
 <footer>© 2026 — Драгош. Сделано от скуки.</footer>
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
-<script type="module" src="js/account.js?v=profile-1"></script>
+<script type="module" src="js/account.js?v=stage3-release-1"></script>
 </body>
 </html>

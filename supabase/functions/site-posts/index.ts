@@ -1,15 +1,21 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6";
 
-const firebaseProject = "ndnmdnm-4a4da";
-const owner = "j8tdNlMHZjPpkNWJLch9F2l5TCw1";
 const keys = createRemoteJWKSet(new URL(
   "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
 ));
-const url = Deno.env.get("SUPABASE_URL")!;
-const publicDb = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!);
-const ownerDb = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-const allowedOrigins = new Set(["https://dragosvsegda.online", "https://www.dragosvsegda.online", "http://localhost:8765"]);
+const requiredEnv = (name: string): string => {
+  const value = Deno.env.get(name);
+  if (!value) throw new Error("Missing required server configuration: " + name);
+  return value;
+};
+const url = requiredEnv("SUPABASE_URL");
+const firebaseProject = "ndnmdnm-4a4da";
+const owner = "j8tdNlMHZjPpkNWJLch9F2l5TCw1";
+const inviteCallback = "https://dragosvsegda.online/account.html";
+const publicDb = createClient(url, requiredEnv("SUPABASE_ANON_KEY"));
+const ownerDb = createClient(url, requiredEnv("SUPABASE_SERVICE_ROLE_KEY"));
+const allowedOrigins = new Set(["https://dragosvsegda.online", "https://www.dragosvsegda.online"]);
 const fields = "id,title,body,created_at,published_at,archived_at";
 
 const imageTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -31,7 +37,7 @@ async function supportedPhoto(file: File) {
 const maxBytes = 5 * 1024 * 1024;
 const maxPhotos = 8;
 const photoFields = "position,alt_text";
-const editorFields = fields + ",post_photos(" + photoFields + ")";
+const editorFields = `${fields},post_photos(${photoFields})` as const;
 const validId = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 
@@ -82,17 +88,40 @@ async function uploadImage(config: MediaCredentials, file: File, publicId: strin
   }
 }
 
-async function destroyImage(config: MediaCredentials, publicId: string) {
-  const params = await signedMediaParams(config, {
-    type: "authenticated", public_id: publicId, timestamp: String(Math.floor(Date.now() / 1000)),
-  });
-  const response = await fetch(mediaEndpoint(config, "destroy"), { method: "POST", body: new URLSearchParams(params) });
-  if (!response.ok) throw new Error("Cloudinary cleanup failed");
+type Delivery = { key:string; op:string; status:string; payload: {email?:string;photo_bytes?:string;mime?:string} };
+async function deliver(job:Delivery) {
+  let accountId:string|null=null;
+  if(job.op==="account.invite_requested" && job.status==="sending"){
+    // An accepted Auth invitation can be reconciled without sending another email.
+    return ownerDb.rpc("admin_finish_delivery",{k:job.key,account_id:null});
+  }
+  const redirectTo=Deno.env.get("COMMUNITY_INVITE_REDIRECT");
+  const cloud=mediaCredentials();
+  if(job.op==="account.invite_requested" && redirectTo!==inviteCallback) throw Error("Invite configuration unavailable");
+  if(job.op==="post.photo.requested" && !cloud) throw Error("Media configuration unavailable");
+  const claim=await ownerDb.rpc("admin_claim_delivery",{k:job.key});
+  if(claim.data!==true) throw Error("Delivery already claimed");
+  if(job.op==="account.invite_requested"){
+    const sent=await ownerDb.auth.admin.inviteUserByEmail(job.payload.email!,{redirectTo});
+    if(sent.error || !sent.data.user) throw Error("Invitation delivery unconfirmed");
+    accountId=sent.data.user.id;
+  } else {
+    const bytes=Uint8Array.from(atob(job.payload.photo_bytes!),c=>c.charCodeAt(0));
+    await uploadImage(cloud!,new File([bytes],"photo",{type:job.payload.mime}),"site-posts/"+job.key);
+  }
+  return ownerDb.rpc("admin_finish_delivery",{k:job.key,account_id:accountId});
 }
 
-async function isOwner(request: Request) {
+async function resumeDelivery(){
+  const {data,error}=await ownerDb.rpc("admin_pending_delivery");
+  if(error) throw error;
+  if(data){ const finish=await deliver(data); if(finish.error) throw finish.error; }
+}
+
+async function verifiedOwnerUid(request: Request): Promise<string | null> {
+  if (!owner || !firebaseProject) return null;
   const token = request.headers.get("Authorization")?.match(/^Bearer ([^ ]+)$/i)?.[1];
-  if (!token) return false;
+  if (!token) return null;
   try {
     const { payload, protectedHeader } = await jwtVerify(token, keys, {
       algorithms: ["RS256"],
@@ -103,10 +132,35 @@ async function isOwner(request: Request) {
     const now = Date.now() / 1000;
     return typeof protectedHeader.kid === "string" && payload.aud === firebaseProject &&
       payload.sub === owner && typeof payload.iat === "number" && payload.iat <= now &&
-      typeof payload.auth_time === "number" && payload.auth_time <= now;
+      typeof payload.auth_time === "number" && payload.auth_time <= now ? payload.sub : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function isOwner(request: Request) {
+  return (await verifiedOwnerUid(request)) !== null;
+}
+
+const actorToken = (request: Request) => request.headers.get("Authorization")?.match(/^Bearer ([^ ]+)$/i)?.[1] ?? null;
+const unsafeAuditReason = (value: unknown) => typeof value === "string" &&
+  (value.length > 500 || /(?:\+?\d[\d\s().-]{5,}\d|password|token|sms\s*code|secret)/i.test(value));
+
+async function moderationActor(request: Request, permission: string) {
+  if (await isOwner(request)) return { id: owner, kind: "firebase_owner" as const };
+  const token = actorToken(request);
+  if (!token) return null;
+  const { data, error } = await ownerDb.auth.getUser(token);
+  if (error || !data.user) return null;
+  const { data: allowed, error: permissionError } = await ownerDb.rpc("admin_has_permission", {
+    p_user_id: data.user.id, p_permission: permission,
+  });
+  return permissionError || allowed !== true ? null : { id: data.user.id, kind: "supabase_user" as const };
+}
+
+async function ownerActor(request: Request) {
+  const uid = await verifiedOwnerUid(request);
+  return uid ? { id: uid, kind: "firebase_owner" as const } : null;
 }
 
 const commentFields = "id,post_id,display_name,body,created_at";
@@ -139,14 +193,116 @@ Deno.serve(async (request) => {
   if (origin && allowedOrigins.has(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "authorization, content-type");
+    headers.set("Access-Control-Allow-Headers", "authorization, content-type, idempotency-key");
   }
   const reply = (data: unknown, status = 200) => Response.json(data, { status, headers });
 
   if (origin && !allowedOrigins.has(origin)) return reply({ error: "Origin denied" }, 403);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+  const key = request.headers.get("Idempotency-Key") ?? "";
+  const command = (actor: {id:string;kind:string}, op:string, args:Record<string,unknown>) =>
+    ownerDb.rpc("admin_command", {k:key,actor:actor.id,kind:actor.kind,op,args});
+  const ownerIdentity = {id:owner,kind:"firebase_owner"};
+  const readPost = async (id:string) => {
+    const {data,error} = await ownerDb.from("posts").select(editorFields).eq("id",id).single();
+    return error ? reply({error:"Could not read post"},502) : reply({post:data});
+  };
   const params = new URL(request.url).searchParams;
   const mode = params.get("mode");
+  if (mode === "roles" || mode === "admin-audit" || mode === "support" || mode === "support-account") {
+    const actor = await ownerActor(request);
+    if (!actor) return reply({ error: "Owner login required" }, 401);
+    if (mode === "roles") {
+      if (request.method === "GET") {
+        const { data, error } = await ownerDb.rpc("admin_roles_catalog");
+        return error ? reply({ error: "Could not read roles" }, 500) : reply(data);
+      }
+      if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+      const action = await readJson(request, 5000);
+      if (action?.type === "save") {
+        if (action.id === "system.owner") return reply({error:"Protected owner"},403);
+        const {data:id,error}=await command(actor,action.archived ? "role.archived":"role.saved",action);
+        return error ? reply({error:"Could not save role"},409) : reply({saved:true,id});
+      }
+      if (action?.type === "permissions") {
+        if (typeof action.role_id !== "string" || action.role_id === "system.owner" ||
+            !Array.isArray(action.permissions) || action.permissions.length > 40 ||
+            action.permissions.some((item: unknown) => typeof item !== "string")) {
+          return reply({ error: "Invalid status permissions" }, 400);
+        }
+        const {error}=await command(actor,"role.permissions.changed",{id:action.role_id,permissions:action.permissions});
+        return error ? reply({error:"Could not change permissions"},409) : reply({updated:true});
+      }
+      if (action?.type === "assign" || action?.type === "revoke") {
+        if (!validId(action.user_id) || typeof action.role_id !== "string" || action.role_id === "system.owner") {
+          return reply({ error: "The owner status cannot be assigned" }, 403);
+        }
+        if (unsafeAuditReason(action.reason)) return reply({ error: "The reason contains sensitive data or is too long" }, 400);
+        const {error}=await command(actor,action.type === "assign" ? "role.assigned":"role.revoked",{id:action.user_id,role_id:action.role_id,reason:action.reason});
+        return error ? reply({error:"Could not change role"},409) : reply({updated:true});
+      }
+      return reply({ error: "Invalid status action" }, 400);
+    }
+    if (mode === "admin-audit") {
+      if (request.method !== "GET") return reply({ error: "Method not allowed" }, 405);
+      const page = Math.min(10000, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
+      const target = params.get("user")?.slice(0, 128) ?? null;
+      const action = params.get("action")?.slice(0, 64) ?? null;
+      const { data, error } = await ownerDb.rpc("admin_read_audit", { p_user_id: target, p_action: action, p_page: page });
+      if (error) return reply({ error: "Could not read action history" }, 500);
+      const rows = Array.isArray(data) ? data : [];
+      return reply({ entries: rows.slice(0, 30), next: rows.length > 30 ? page + 1 : null });
+    }
+    if (mode === "support") {
+      await ownerDb.rpc("admin_expire_support_requests");
+      if (request.method === "GET") {
+        const page = Math.min(10000, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
+        const { data, error } = await ownerDb.rpc("admin_support_requests", { p_page: page });
+        if (error) return reply({ error: "Could not read support requests" }, 500);
+        const rows = Array.isArray(data) ? data : [];
+        return reply({ requests: rows.slice(0, 30), next: rows.length > 30 ? page + 1 : null });
+      }
+      if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+      const action = await readJson(request, 2000);
+      if (action?.type === "request") {
+        if (!validId(action.user_id) || !Array.isArray(action.scopes) || action.scopes.length < 1 || action.scopes.length > 2 ||
+            action.scopes.some((scope: unknown) => !["profile.read", "profile.update"].includes(scope as string)) ||
+            new Set(action.scopes).size !== action.scopes.length) return reply({ error: "Invalid support request" }, 400);
+        const {data:id,error}=await command(actor,"support.requested",{id:action.user_id,scopes:action.scopes});
+        return error ? reply({error:"Could not request support"},409) : reply({created:true,id},201);
+      }
+      if(action?.type==="complete" && validId(action.request_id)){
+        const {error}=await command(actor,"support.completed",{id:action.request_id});
+        return error ? reply({error:"Could not complete support"},409) : reply({completed:true});
+      }
+      return reply({ error: "Invalid support action" }, 400);
+    }
+    if (mode === "support-account") {
+      await ownerDb.rpc("admin_expire_support_requests");
+      const requestId = params.get("id");
+      if (!validId(requestId)) return reply({ error: "Support permission not found" }, 404);
+      const { data: grant, error: grantError } = await ownerDb.rpc("admin_get_support_request", { p_request_id: requestId });
+      if (grantError || !grant || grant.status !== "approved" || grant.requested_by !== actor.id ||
+          !grant.active_until || Date.parse(grant.active_until) <= Date.now()) return reply({ error: "Support permission expired or revoked" }, 403);
+      if (request.method === "GET") {
+        if (!grant.requested_scopes.includes("profile.read")) return reply({ error: "Profile reading was not approved" }, 403);
+        const { data: profile, error } = await ownerDb.rpc("admin_read_supported_profile", { p_request_id: requestId, p_actor: actor.id });
+        return error ? reply({ error: "Could not read the approved profile fields" }, 500) : profile ? reply({ profile }) : reply({ error: "Support access ended" }, 403);
+      }
+      if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+      if (!grant.requested_scopes.includes("profile.update")) return reply({ error: "Profile changes were not approved" }, 403);
+      const action = await readJson(request, 1000);
+      const values: Record<string, string> = {};
+      if (typeof action?.display_name === "string") values.display_name = action.display_name.trim();
+      if (typeof action?.avatar === "string") values.avatar = action.avatar;
+      if (!Object.keys(values).length || Object.keys(action).some(key => !["display_name", "avatar"].includes(key))) {
+        return reply({ error: "Only the approved nickname and avatar fields can be changed" }, 400);
+      }
+      const { data, error } = await command(actor,"support.profile.updated",{id:requestId,values});
+      if (error || !data) return reply({ error: "Could not update the approved profile fields" }, 400);
+      return reply({ profile: data });
+    }
+  }
   if (mode === "chat") {
     const room = params.get("room");
     if (room === "public" && request.method === "GET") {
@@ -216,8 +372,11 @@ Deno.serve(async (request) => {
   }
 
   if (mode === "moderation" || mode === "published-comments" || mode === "accounts") {
-    if (!await isOwner(request)) return reply({ error: "Owner login required" }, 401);
+    const actor = mode === "accounts" ? await ownerActor(request)
+      : await moderationActor(request, mode === "published-comments" ? "comments.delete_any" : "comments.moderate");
+    if (!actor) return reply({ error: "Required administrative permission is missing" }, 401);
     if (mode === "accounts") {
+      if(request.method==="GET") { try { await resumeDelivery(); } catch { console.error("Administrative delivery pending"); } }
       const id = params.get("id");
       if (request.method === "POST") {
         const action = await readJson(request, 2000);
@@ -227,65 +386,67 @@ Deno.serve(async (request) => {
             return reply({ error: "Invalid email" }, 400);
           }
           const redirectTo = Deno.env.get("COMMUNITY_INVITE_REDIRECT");
-          if (redirectTo !== "https://dragosvsegda.online/account.html") {
+          if (redirectTo !== inviteCallback) {
             return reply({ error: "Invitations are not configured" }, 503);
           }
-          const { data, error } = await ownerDb.auth.admin.inviteUserByEmail(email, { redirectTo });
-          if (error || !data.user) return reply({ error: "Could not send invite" }, 502);
-          const { error: approvalError } = await ownerDb.rpc("set_community_manual_approval", {
-            target_user: data.user.id, enabled: true,
-          });
-          return approvalError
-            ? reply({ invited: true, approved: false }, 201)
-            : reply({ invited: true, approved: true }, 201);
+          const queued=await command(actor,"account.invite_requested",{email});
+          if(queued.error) return reply({error:"Could not queue invitation"},409);
+          if(queued.data?.done) return reply({invited:true,approved:true});
+          let finish;
+          try { finish=await deliver({key,op:"account.invite_requested",status:"pending",payload:{email}}); }
+          catch { return reply({error:"Invitation pending reconciliation"},502); }
+          return finish.error ? reply({error:"Invitation pending reconciliation"},502) : reply({invited:true,approved:true},201);
         }
         if (!validId(id)) return reply({ error: "Account not found" }, 404);
         if (action?.type === "chat-access") {
           if (!["approve", "reject", "revoke", "legend-grant", "legend-revoke"].includes(action.change)) {
             return reply({ error: "Invalid chat action" }, 400);
           }
-          const { data, error } = await ownerDb.rpc("manage_community_chat_access", { account_id: id, change: action.change });
-          return error ? reply({ error: "Could not update chat access" }, 502)
-            : data ? reply({ updated: true }) : reply({ error: "Chat access unavailable" }, 409);
+          if (unsafeAuditReason(action.reason)) return reply({ error: "The reason contains sensitive data or is too long" }, 400);
+          const {error}=await command(actor,"chat.access.changed",{id,change:action.change,reason:action.reason});
+          return error ? reply({error:"Could not update chat"},409) : reply({updated:true});
         }
-        if (action?.type === "manual-approval" && typeof action.enabled === "boolean") {
-          const { error } = await ownerDb.rpc("set_community_manual_approval", {
-            target_user: id, enabled: action.enabled,
-          });
-          return error ? reply({ error: "Could not update approval" }, 502) : reply({ updated: true });
+        if(action?.type==="manual-approval" && typeof action.enabled==="boolean"){
+          const {error}=await command(actor,action.enabled?"account.manually_approved":"account.manual_approval_revoked",{id});
+          return error ? reply({error:"Could not change approval"},409) : reply({updated:true});
         }
-        if (action?.type === "suspend" || action?.type === "restore") {
-          const { error } = await ownerDb.auth.admin.updateUserById(id, {
-            ban_duration: action.type === "suspend" ? "876000h" : "none",
-          });
-          return error ? reply({ error: "Could not update account" }, 502) : reply({ updated: true });
+        if (action?.type === "block" || action?.type === "restore") {
+          if (action.type === "block" && (typeof action.reason !== "string" || !action.reason.trim() || unsafeAuditReason(action.reason))) {
+            return reply({ error: "A reason of up to 500 characters is required" }, 400);
+          }
+          const blocked = action.type === "block";
+          const {error}=await command(actor,blocked?"account.blocked":"account.restored",{id,reason:blocked?action.reason.trim():null});
+          return error ? reply({error:"Could not change block"},409) : reply({updated:true});
         }
         if (action?.type === "delete") {
-          const { data, error } = await ownerDb.auth.admin.getUserById(id);
-          if (error || !data.user) return reply({ error: "Account not found" }, 404);
-          // Require confirmation tied to the exact account, never just a click.
-          const expected = data.user.email || id;
-          if (action.confirm !== expected) return reply({ error: "Account confirmation does not match" }, 400);
-          const { error: removeError } = await ownerDb.auth.admin.deleteUser(id);
-          return removeError ? reply({ error: "Could not remove account" }, 502) : reply({ removed: true });
+          return reply({ error: "Account deletion is disabled until the separate data-retention flow is implemented" }, 409);
         }
         return reply({ error: "Invalid account action" }, 400);
       }
       if (request.method !== "GET") return reply({ error: "Method not allowed" }, 405);
       if (id !== null) {
         if (!validId(id)) return reply({ error: "Account not found" }, 404);
-        const { data, error } = await ownerDb.auth.admin.getUserById(id);
-        if (error || !data.user) return reply({ error: "Account not found" }, 404);
-        const { data: review, error: reviewError } = await ownerDb.rpc("read_community_owner_profile", { target_user: id });
-        if (reviewError) return reply({ error: "Could not read account profile" }, 502);
+        const { data: account, error: detailError } = await ownerDb.rpc("admin_community_user_detail", { p_user_id: id });
+        if (detailError || !account) return reply({ error: "Could not read account profile" }, 502);
+        const { data: history, error: historyError } = await ownerDb.rpc("admin_read_audit", {
+          p_user_id: id, p_action: null, p_page: 1,
+        });
+        if (historyError) return reply({ error: "Could not read account history" }, 502);
         const { data: chat, error: chatError } = await ownerDb.rpc("community_chat_permissions", { account_id: id });
         if (chatError) return reply({ error: "Could not read chat access" }, 502);
-        return reply({ account: { ...accountSummary(data.user), ...review, chat } });
+        return reply({ account: { ...account, suspended: account.auth_blocked || account.blocked, chat }, history: (history || []).slice(0, 30) });
       }
       const page = Math.min(10000, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
-      const { data, error } = await ownerDb.auth.admin.listUsers({ page, perPage: 30 });
+      const query = params.get("q")?.trim().slice(0, 80) || null;
+      const role = params.get("role")?.trim().slice(0, 64) || null;
+      const status = params.get("status")?.trim().slice(0, 32) || "all";
+      const sort = params.get("sort")?.trim().slice(0, 32) || "created_desc";
+      const { data, error } = await ownerDb.rpc("admin_list_community_users", {
+        p_query: query, p_role: role, p_status: status, p_sort: sort, p_page: page,
+      });
       if (error) return reply({ error: "Could not read accounts" }, 500);
-      return reply({ accounts: data.users.map(accountSummary), next: data.users.length === 30 ? page + 1 : null });
+      const rows = Array.isArray(data) ? data : [];
+      return reply({ accounts: rows.slice(0, 30), next: rows.length > 30 ? page + 1 : null });
     }
     const publishedComments = mode === "published-comments";
     if (request.method === "GET") {
@@ -301,15 +462,12 @@ Deno.serve(async (request) => {
     const action = await readJson(request, 1000);
     if (publishedComments) {
       if (!validId(action?.id) || action?.hide !== true) return reply({ error: "Invalid comment" }, 400);
-      const { data, error } = await ownerDb.from("post_comments").update({ status: "rejected" })
-        .eq("id", action.id).eq("status", "approved").select("id").maybeSingle();
-      return error ? reply({ error: "Could not remove comment" }, 500)
-        : data ? reply({ removed: true }) : reply({ error: "Comment already removed" }, 409);
+      const {error}=await command(actor,"comment.hidden",{id:action.id});
+      return error ? reply({error:"Could not hide comment"},409) : reply({removed:true});
     }
-    if (!validId(action?.id) || typeof action?.approve !== "boolean") return reply({ error: "Invalid review" }, 400);
-    const { data, error } = await ownerDb.rpc("review_post_comment", { comment_id: action.id, approve: action.approve });
-    return error ? reply({ error: "Could not review comment" }, 500)
-      : data ? reply({ reviewed: true }) : reply({ error: "Comment already reviewed" }, 409);
+    if (!validId(action?.id) || typeof action.approve!=="boolean") return reply({error:"Invalid review"},400);
+    const {error}=await command(actor,action.approve?"comment.approved":"comment.rejected",{id:action.id});
+    return error ? reply({error:"Could not review comment"},409) : reply({reviewed:true});
   }
 
   if (request.method === "GET" && (mode === "photo" || mode === "editor-photo")) {
@@ -381,38 +539,22 @@ Deno.serve(async (request) => {
       .eq("id", id).maybeSingle();
     if (readError) return reply({ error: "Could not read post" }, 500);
     if (!post) return reply({ error: "Post not found" }, 404);
-    const used = new Set(post.post_photos.map(photo => photo.position));
-    if (used.size >= maxPhotos) return reply({ error: "Photo limit reached", code: "photo_limit" }, 409);
     const cloud = mediaCredentials();
     if (!cloud) return reply({ error: "Photo storage unavailable", code: "photo_storage" }, 503);
 
-    const publicId = "site-posts/" + crypto.randomUUID();
-    try {
-      await uploadImage(cloud, photo, publicId);
-    } catch {
-      console.error("Cloudinary image upload failed");
-      return reply({ error: "Photo storage unavailable", code: "photo_storage" }, 502);
-    }
-
-    for (let position = 0; position < maxPhotos; position++) {
-      if (used.has(position)) continue;
-      const { data: attached, error } = await ownerDb.from("post_photos").insert({
-        post_id: id, position, cloudinary_public_id: publicId, alt_text: alt.trim(),
-      }).select(photoFields).single();
-      if (attached) {
-        post.post_photos.push(attached);
-        return reply({ post });
-      }
-      if (error?.code !== "23505") {
-        // The request may have committed despite a dropped connection.
-        // Keep the media so a committed attachment remains readable.
-        console.error("Could not confirm photo association");
-        return reply({ error: "Could not confirm photo association", code: "photo_storage" }, 502);
-      }
-    }
-    try { await destroyImage(cloud, publicId); }
-    catch { console.error("Could not clean up unattached photo"); }
-    return reply({ error: "Photo limit reached", code: "photo_limit" }, 409);
+    const digest=await crypto.subtle.digest("SHA-256",await photo.arrayBuffer());
+    const hash=Array.from(new Uint8Array(digest), b=>b.toString(16).padStart(2,"0")).join("");
+    const bytes=new Uint8Array(await photo.arrayBuffer());
+    let binary="";
+    for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    const payload={id,alt:alt.trim(),hash,photo_bytes:btoa(binary),mime:photo.type};
+    const queued=await command(ownerIdentity,"post.photo.requested",payload);
+    if(queued.error) return reply({error:"Could not queue photo"},409);
+    if(queued.data?.done) return readPost(id);
+    let finish;
+    try { finish=await deliver({key,op:"post.photo.requested",status:"pending",payload}); }
+    catch { return reply({error:"Photo pending reconciliation"},502); }
+    return finish.error ? reply({error:"Photo pending reconciliation"},502) : readPost(id);
   }
 
   if (!request.headers.get("Content-Type")?.startsWith("application/json")) return reply({ error: "Use JSON" }, 415);
@@ -426,27 +568,14 @@ Deno.serve(async (request) => {
   }
   if (action === "archive" || action === "restore") {
     if (!id) return reply({ error: "Invalid post" }, 400);
-    const { data, error } = await ownerDb.from("posts")
-      .update({ archived_at: action === "archive" ? new Date().toISOString() : null })
-      .eq("id", id).not("published_at", "is", null).select(editorFields).maybeSingle();
-    return error ? reply({ error: "Could not update archive" }, 500)
-      : data ? reply({ post: data }) : reply({ error: "Published post not found" }, 404);
+    const {error}=await command(ownerIdentity,action==="archive"?"post.archived":"post.restored",{id});
+    return error ? reply({error:"Could not update post"},409) : readPost(id);
   }
   if ((action !== "save" && action !== "publish") ||
       typeof title !== "string" || !title.trim() || title.trim().length > 200 ||
       typeof text !== "string" || !text.trim() || text.trim().length > 20000) {
     return reply({ error: "Invalid title or text" }, 400);
   }
-  const values: {title: string; body: string; published_at?: string} = { title: title.trim(), body: text.trim() };
-  if (action === "publish" && id) {
-    const { data, error } = await ownerDb.from("posts").select("published_at").eq("id", id).maybeSingle();
-    if (error) return reply({ error: "Could not read post" }, 500);
-    if (!data) return reply({ error: "Post not found" }, 404);
-    if (!data.published_at) values.published_at = new Date().toISOString();
-  }
-  if (action === "publish" && !id) values.published_at = new Date().toISOString();
-  const change = id ? ownerDb.from("posts").update(values).eq("id", id) : ownerDb.from("posts").insert(values);
-  const { data, error } = await change.select(editorFields).maybeSingle();
-  return error ? reply({ error: "Could not save post" }, 500)
-    : data ? reply({ post: data }) : reply({ error: "Post not found" }, 404);
+  const {data,error}=await command(ownerIdentity,action==="publish"?"post.published":"post.saved",{id,title:title.trim(),body:text.trim()});
+  return error ? reply({error:"Could not save post"},409) : readPost(data);
 });

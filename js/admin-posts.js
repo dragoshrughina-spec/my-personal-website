@@ -1,4 +1,4 @@
-import { attachPostPhoto, previewPostPhoto, requestPosts } from './posts-api.js?v=photos-1';
+import { attachPostPhoto, previewPostPhoto, requestPosts } from './posts-api.js?v=stage3-release-1';
 
 export function connectPostsEditor() {
   const get = id => document.getElementById(id);
