@@ -1,111 +1,50 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Админка</title><style>
-:root{
-  --ink:#1e1b2e; --paper:#fffdf7; --lilac:#c9b8ff;
-  --lemon:#ffe45c; --pink:#ff7aa2; --mint:#8cf0c4;
-}
-*{box-sizing:border-box}
-body{
-  margin:0; min-height:100vh; background:var(--lilac); color:var(--ink);
-  font-family:'Rubik',system-ui,sans-serif; font-size:18px; line-height:1.5;
-  background-image:radial-gradient(var(--ink) 1.2px, transparent 1.2px);
-  background-size:26px 26px; background-position:0 0;
-}
-body::before{content:"";position:fixed;inset:0;background:var(--lilac);opacity:.88;z-index:-1}
-.wrap{max-width:720px;margin:0 auto;padding:28px 18px 60px}
-h1,h2{font-family:'Rubik Mono One','Rubik',sans-serif;font-weight:400;line-height:1.05;margin:0}
-h1{font-size:clamp(34px,9vw,60px)}
-h2{font-size:clamp(22px,5vw,30px)}
-
-/* Tabs */
-nav{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:26px}
-nav button{
-  font:inherit;font-weight:700;cursor:pointer;color:var(--ink);
-  background:var(--paper);border:3px solid var(--ink);border-radius:999px;
-  padding:8px 20px;box-shadow:4px 4px 0 var(--ink);
-  transition:transform .08s, box-shadow .08s;
-}
-nav button:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--ink)}
-nav button:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
-nav button[aria-selected="true"]{background:var(--lemon);transform:rotate(-2deg)}
-:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
-
-.panel{
-  display:none;background:var(--paper);border:3px solid var(--ink);
-  border-radius:22px;box-shadow:8px 8px 0 var(--ink);padding:28px;
-}
-.panel.on{display:block}
-
-/* Hello */
-.hello .sticker{
-  display:inline-block;background:var(--pink);border:3px solid var(--ink);
-  border-radius:12px;padding:2px 12px;font-weight:700;transform:rotate(-3deg);margin-bottom:16px;
-}
-.hello p{max-width:46ch;margin:18px 0 0}
-.wave{display:inline-block;animation:wave 1.4s ease-in-out 2 .4s;transform-origin:70% 80%}
-@keyframes wave{0%,100%{transform:rotate(0)}25%{transform:rotate(18deg)}75%{transform:rotate(-12deg)}}
-
-/* Links */
-.links{display:grid;gap:16px;margin-top:20px}
-.link{
-  display:flex;align-items:center;gap:16px;text-decoration:none;color:var(--ink);
-  border:3px solid var(--ink);border-radius:16px;padding:14px 18px;
-  box-shadow:5px 5px 0 var(--ink);transition:transform .08s, box-shadow .08s;
-}
-.link:hover{transform:translate(-2px,-2px);box-shadow:7px 7px 0 var(--ink)}
-.link:active{transform:translate(5px,5px);box-shadow:0 0 0 var(--ink)}
-.link .ico{font-size:32px;width:44px;text-align:center}
-.link b{display:block;font-size:20px}
-.link span{font-size:15px;opacity:.8}
-.steam{background:var(--lilac)} .tg{background:var(--mint)}
-.ig{background:var(--pink)} .chess{background:var(--lemon)}
-
-/* Game */
-.score{display:flex;gap:10px;margin:16px 0}
-.score div{flex:1;border:3px solid var(--ink);border-radius:12px;text-align:center;padding:6px;font-weight:700}
-.score div:nth-child(1){background:var(--mint)}
-.score div:nth-child(2){background:var(--paper)}
-.score div:nth-child(3){background:var(--pink)}
-.score em{display:block;font-family:'Rubik Mono One';font-style:normal;font-size:26px}
-#status{font-weight:700;min-height:1.6em;margin:0 0 14px}
-#board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px}
-.cell{
-  aspect-ratio:1;font-family:'Rubik Mono One';font-size:clamp(36px,12vw,64px);
-  background:var(--lilac);border:3px solid var(--ink);border-radius:14px;cursor:pointer;
-  box-shadow:4px 4px 0 var(--ink);color:var(--ink);padding:0;
-  transition:transform .08s, box-shadow .08s;
-}
-.cell:hover:not(:disabled){transform:translate(-1px,-1px)}
-.cell:active:not(:disabled){transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
-.cell:disabled{cursor:default}
-.cell.x{background:var(--lemon)} .cell.o{background:var(--pink)}
-.cell.win{background:var(--mint);animation:pop .4s ease 2}
-@keyframes pop{50%{transform:scale(1.1) rotate(-4deg)}}
-.again{
-  font:inherit;font-weight:700;margin-top:18px;cursor:pointer;color:var(--ink);
-  background:var(--lemon);border:3px solid var(--ink);border-radius:999px;padding:8px 22px;
-  box-shadow:4px 4px 0 var(--ink);
-}
-.again:active{transform:translate(4px,4px);box-shadow:none}
-footer{margin-top:26px;font-size:14px;font-weight:500}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.online-controls{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.online-controls .again{margin:0}.online-controls input{font:inherit;width:150px;border:3px solid var(--ink);border-radius:12px;padding:8px}.online-controls button:disabled{opacity:.5;cursor:default}[hidden]{display:none!important}
- .panel{display:block} [hidden]{display:none!important} label{display:block;margin-top:14px} input:not([type=color]),textarea{width:100%;font:inherit;padding:10px;border:2px solid var(--ink);border-radius:10px} textarea{min-height:180px} button:disabled{opacity:.5} 
-#linksEditor { margin-top: 26px }
-#linksEditor fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
-#linksEditor button { padding: 6px 12px; margin: 4px 6px 4px 0 }
-#linksList { padding-left: 24px; overflow-wrap: anywhere }
-#linksList li { margin: 12px 0 }
-#linksList .link-swatch { display: inline-block; width: 16px; height: 16px; margin-right: 8px; border: 2px solid var(--ink); border-radius: 50%; vertical-align: middle; }
-
-#postsEditor { margin-top: 26px }
-#postEditorFields { border: 0; padding: 0; margin: 0; min-width: 0 }
-#adminPosts li { margin: 8px 0; overflow-wrap: anywhere }
-#adminPosts .again { padding: 6px 12px; margin: 4px 6px 4px 0 }
-
-#postPhotoList { padding-left: 24px }
-#postPhotoPreview { display: block; max-width: 100%; max-height: 400px; margin-top: 12px; }
-</style></head><body><main class="wrap"><section class="panel"><h2>Админка 🐾</h2><p><a href="index.html">← На сайт</a> · <a href="community-admin.html">Пользователи и комментарии</a></p><form id="login"><label>Почта<input id="email" type="email" required autocomplete="username"></label><label>Пароль<input id="password" type="password" required autocomplete="current-password"></label><button class="again">Войти</button></form><form id="editor" hidden><label>Заголовок<input id="title" maxlength="100" required></label><label>Текст<textarea id="description" maxlength="5000" required></textarea></label><label>Цвет фона <input id="color" type="color"></label><button class="again" id="save" disabled>Сохранить и опубликовать</button> <button class="again" type="button" id="logout">Выйти</button></form><p id="message" role="status"></p></section>
-<section class="panel" id="linksEditor" hidden>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Админка DRAGOSVSEGDA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=ux31">
+<link rel="stylesheet" href="css/admin.css?v=ux31">
+</head>
+<body>
+<div class="wrap community-admin">
+  <p><a href="index.html">← На сайт</a></p>
+  <main class="panel">
+    <h1>Админка 🐾</h1>
+    <form id="communityLogin" method="post" hidden>
+      <label>Почта<input type="email" name="email" required autocomplete="username"></label>
+      <label>Пароль<input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="again" type="submit">Войти</button>
+    </form>
+    <button class="again" id="moderatorLoginToggle" type="button" aria-expanded="false">Войти как модератор</button>
+    <form id="moderatorLogin" method="post" hidden>
+      <label>Почта<input type="email" name="email" required autocomplete="username"></label>
+      <label>Пароль<input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="again" type="submit">Войти с правами статуса</button>
+    </form>
+    <button class="again" id="moderatorSignOut" type="button" hidden>Выйти как модератор</button>
+    <p id="communityStatus" role="status">Проверка входа…</p>
+    <div id="communityOwner" hidden>
+      <div class="admin-layout">
+<aside class="admin-sidebar"><button type="button" id="menuToggle" aria-controls="adminNav" aria-expanded="false">Разделы</button><nav id="adminNav" aria-label="Разделы управления"><button type="button" data-admin-view="overview" aria-pressed="false">Обзор</button>
+<button type="button" data-admin-view="appearance" aria-pressed="false">Оформление сайта</button>
+<button type="button" data-admin-view="links" aria-pressed="false">Ссылки</button>
+<button type="button" data-admin-view="posts" aria-pressed="false">Посты</button>
+<button type="button" data-admin-view="comments" aria-pressed="false">Комментарии</button>
+<button type="button" data-admin-view="users" aria-pressed="false">Пользователи</button>
+<button type="button" data-admin-view="roles" aria-pressed="false">Роли и права</button>
+<button type="button" data-admin-view="requests" aria-pressed="false">Заявки</button>
+<button type="button" data-admin-view="support" aria-pressed="false">Поддержка</button>
+<button type="button" data-admin-view="audit" aria-pressed="false">Журнал аудита</button></nav></aside>
+<div class="admin-content">
+<section data-view-panel="overview" hidden><h2>Обзор</h2><p id="ownerProfile"></p><fieldset><legend>Профиль владельца</legend><p>Для привязки войди также в свой <a href="account.html" target="_blank" rel="noopener">аккаунт сообщества</a>.</p><button type="button" id="linkProfile">Привязать текущий профиль</button> <button type="button" id="unlinkProfile">Отключить привязку</button><p id="linkStatus" role="status"></p></fieldset><button class="again" type="button" id="logout">Выйти</button></section>
+<!-- site editors -->
+<section data-view-panel="appearance" hidden><h2>Оформление сайта</h2><form id="editor" hidden><label>Заголовок<input id="title" maxlength="100" required></label><label>Текст<textarea id="description" maxlength="5000" required></textarea></label><label>Цвет фона <input id="color" type="color"></label><button class="again" id="save" disabled>Сохранить и опубликовать</button> </form><p id="message" role="status"></p></section>
+<div data-view-panel="links" hidden><section class="panel" id="linksEditor" hidden>
   <h2>Мои ссылки</h2>
   <p id="linksStatus" role="status"></p>
   <ol id="linksList"></ol>
@@ -123,7 +62,8 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
       <button class="again" id="cancelLink" type="button">Отмена</button>
     </fieldset>
   </form>
-</section><section class="panel" id="postsEditor" hidden>
+</section></div>
+<div data-view-panel="posts" hidden><section class="panel" id="postsEditor" hidden>
   <h2>Посты</h2>
   <p><a href="posts.html">К постам на сайте</a></p>
   <p id="postEditorStatus" role="status"></p>
@@ -151,14 +91,97 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
       <p id="postPhotoStatus" role="status"></p>
     </fieldset>
   </form>
-</section></main><script type="module">import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import {getDatabase,ref,onValue,set} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
-const app=initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'},'cms'); const site=ref(getDatabase(app),'site');
-import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { connectLinksEditor } from './js/admin-links.js';
-import { connectPostsEditor } from './js/admin-posts.js?v=stage3-release-1';
-const auth=getAuth(app), $=id=>document.getElementById(id), msg=t=>$('message').textContent=t; const owner='j8tdNlMHZjPpkNWJLch9F2l5TCw1'; const showLinksEditor=connectLinksEditor(getDatabase(app)); const showPostsEditor=connectPostsEditor(); let stop; const defaults={title:'Я ДРАГОШ',description:"Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.\n\nСо временем, в течение года, я превращу этот сайт в какой-то лютый бред.\n\nЧто здесь будет дальше? Я и сам не знаю.\n\nКороче, добро пожаловать. Мяу.",color:'#c9b8ff'};
-$('login').onsubmit=async e=>{e.preventDefault();try{await setPersistence(auth,browserSessionPersistence);await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(e){msg('Ошибка входа: '+e.code);}finally{$('password').value='';}};
-onAuthStateChanged(auth,u=>{if(stop)stop();$('save').disabled=true;const ok=u?.uid===owner;showLinksEditor(ok);showPostsEditor(ok?u:null);$('login').hidden=ok;$('editor').hidden=!ok;if(u&&!ok){msg('Нет прав администратора');signOut(auth);return;}if(ok){msg('Загрузка…');stop=onValue(site,s=>{const v=s.val()||defaults;for(const k of ['title','description','color'])$(k).value=v[k];$('save').disabled=false;msg('Можно редактировать');},e=>msg('Ошибка чтения: '+e.code),{onlyOnce:true});}});
-$('editor').onsubmit=async e=>{e.preventDefault();$('save').disabled=true;try{await set(site,{title:$('title').value,description:$('description').value,color:$('color').value});msg('Опубликовано!');}catch(e){msg('Ошибка сохранения: '+e.code);}finally{$('save').disabled=false;}};$('logout').onclick=async()=>{await signOut(auth);msg('Вы вышли');};
-</script></body></html>
+</section></div>
+<!-- end site editors -->
+      <section id="view-users" data-view-panel="users" aria-labelledby="accountsHeading">
+        <h2 id="accountsHeading">Пользователи</h2>
+        <form id="accountFilters" class="admin-filters">
+          <label>Поиск по имени, username или почте<input name="q" type="search" maxlength="80" autocomplete="off"></label>
+          <label>Статус или роль<select name="status">
+            <option value="all">Все пользователи</option><option value="blocked">Заблокированные</option>
+            <option value="confirmed">Почта подтверждена</option><option value="unconfirmed">Почта не подтверждена</option>
+            <option value="approved">Вручную одобрены</option><option value="awaiting-approval">Без ручного одобрения</option>
+            <option value="chat-pending">Заявка в чат на проверке</option><option value="chat-approved">Допущены в публичный чат</option>
+          </select></label>
+          <label>Роль<select name="role"><option value="">Все роли</option></select></label>
+          <label>Сортировка<select name="sort"><option value="created_desc">Сначала новые</option>
+            <option value="created_asc">Сначала старые</option><option value="name_asc">Имя: А—Я</option><option value="name_desc">Имя: Я—А</option></select></label>
+          <button class="again" type="submit">Найти</button>
+        </form>
+        <form id="inviteAccount" class="admin-invite">
+          <label>Пригласить по почте<input type="email" name="inviteEmail" maxlength="254" required autocomplete="off"></label>
+          <button class="again" type="submit">Пригласить</button>
+        </form>
+        <p id="accountsStatus" role="status" aria-live="polite"></p>
+        <ul id="accountsList" class="comment-list admin-account-list"></ul>
+        <button class="again" id="moreAccounts" type="button" hidden>Показать ещё</button>
+        <section id="accountProfile" class="admin-detail" aria-label="Карточка пользователя" hidden></section>
+      </section>
+
+      <section id="view-roles" data-view-panel="roles" aria-labelledby="rolesHeading" hidden>
+        <h2 id="rolesHeading">Статусы и роли</h2>
+        <p>Название и цвет задают отображение. Доступ проверяется отдельными серверными привилегиями.</p>
+        <form id="newRole" class="admin-filters">
+          <label>Название статуса<input name="label" maxlength="48" required></label>
+          <label>Цвет<input name="color" type="color" value="#c9b8ff"></label>
+          <button class="again" type="submit">Создать статус</button>
+        </form>
+        <p id="rolesStatus" role="status" aria-live="polite"></p>
+        <div id="rolesList" class="admin-roles"></div>
+      </section>
+
+      <section id="view-permissions" data-view-panel="roles" aria-labelledby="permissionsHeading" hidden>
+        <h2 id="permissionsHeading">Каталог привилегий</h2>
+        <p>Будущие игры и ещё не подключённые действия отмечены как недоступные.</p>
+        <ul id="permissionsList" class="admin-permissions"></ul>
+      </section>
+
+      <section id="view-requests" data-view-panel="requests" aria-labelledby="requestsHeading" hidden>
+        <h2 id="requestsHeading">Заявки в чат</h2>
+        <p>Выбери фильтр «Заявка в чат на проверке», чтобы открыть нужный профиль и обработать заявку.</p>
+        <button class="again" id="openPendingAccounts" type="button">Показать ожидающие заявки</button>
+      </section>
+
+      <section id="view-audit" data-view-panel="audit" aria-labelledby="auditHeading" hidden>
+        <h2 id="auditHeading">Журнал действий</h2>
+        <form id="auditFilters" class="admin-filters">
+          <label>ID пользователя или исполнителя<input name="user" maxlength="128"></label>
+          <label>Тип действия<select name="action"><option value="">Все действия</option>
+            <option value="account.">Аккаунт</option><option value="role.">Статусы</option>
+            <option value="chat.">Чаты</option><option value="comment.">Комментарии</option>
+            <option value="support.">Поддержка</option></select></label>
+          <button class="again" type="submit">Фильтровать</button>
+        </form>
+        <p id="auditStatus" role="status" aria-live="polite"></p>
+        <ol id="auditList" class="admin-audit-list"></ol>
+        <button class="again" id="moreAudit" type="button" hidden>Показать ещё</button>
+      </section>
+
+      <section id="view-support" data-view-panel="support" aria-labelledby="supportHeading" hidden>
+        <h2 id="supportHeading">Поддержка аккаунтов</h2>
+        <p>Доступ возникает только после согласия пользователя, действует 30 минут и открывает только выбранные поля профиля.</p>
+        <p id="supportModeStatus" role="status" aria-live="polite"></p>
+        <ul id="supportModeList" class="comment-list"></ul>
+        <h3>Заявки на поддержку аккаунта</h3>
+        <p id="supportStatus" role="status" aria-live="polite"></p>
+        <ul id="supportList" class="comment-list"></ul>
+        <button class="again" id="moreSupport" type="button" hidden>Показать ещё</button>
+
+      </section>
+
+      <section id="view-comments" data-view-panel="comments" aria-labelledby="moderationHeading" hidden>
+        <h2 id="moderationHeading">Комментарии на проверке</h2>
+        <button class="again" id="togglePublishedComments" type="button">Опубликованные комментарии</button>
+        <p id="moderationStatus" role="status" aria-live="polite"></p>
+        <ul id="moderationList" class="comment-list"></ul>
+        <button class="again" id="refreshModeration" type="button">Обновить</button>
+        <button class="again" id="moreModeration" type="button" hidden>Показать ещё</button>
+      </section>
+      </div></div>
+    </div>
+  </main>
+</div>
+<script type="module" src="js/community-admin.js?v=ux31"></script>
+<script type="module" src="js/admin-site.js?v=ux31"></script>
+</body>
+</html>

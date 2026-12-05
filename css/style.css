@@ -3,6 +3,7 @@
   --ink:#1e1b2e; --paper:#fffdf7; --lilac:#c9b8ff;
   --lemon:#ffe45c; --pink:#ff7aa2; --mint:#8cf0c4;
 }
+html,body{overflow-x:clip}
 *{box-sizing:border-box}
 body{
   margin:0; min-height:100vh; background:var(--lilac); color:var(--ink);
@@ -117,8 +118,26 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 
 .site-navigation { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:26px; }
 .site-navigation nav { margin-bottom:0; }
-.site-navigation .account-entry { background:var(--mint); margin-right:6px; }
-.site-navigation .account-entry[aria-current="page"] { background:var(--lemon); }
+.site-navigation .account-entry {
+  display:inline-flex; align-items:center; gap:8px; max-width:100%;
+  background:var(--paper); margin-right:6px; overflow-wrap:anywhere;
+}
+.site-navigation .account-entry[aria-current="page"] { transform:none; }
+.account-entry[data-account-state="signed-in"]::before {
+  content:""; flex:0 0 10px; height:10px; border:1px solid var(--ink);
+  border-radius:50%; background:var(--mint);
+}
+.avatar-picker { min-width:0; margin:18px 0; padding:0; border:0; }
+.avatar-picker legend { font-weight:700; }
+.avatar-picker h3 { margin:14px 0 6px; font:inherit; font-weight:500; }
+.avatar-preview { background:var(--lilac); border-radius:10px; padding:8px 12px; overflow-wrap:anywhere; }
+.avatar-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(44px,1fr)); gap:6px; }
+.avatar-grid button {
+  min-height:44px; padding:4px; font:inherit; font-size:1.25rem; cursor:pointer;
+  border:2px solid var(--ink); border-radius:10px; background:var(--paper);
+}
+.avatar-grid button[aria-pressed="true"] { background:var(--mint); box-shadow:inset 0 0 0 1px var(--ink); }
+.avatar-grid button:focus-visible,.account-entry:focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
 #communityProfile label, #chatSend label { display:block; margin:12px 0; }
 #communityProfile input, #communityProfile select, #chatSend textarea {
   display:block; width:100%; padding:8px; font:inherit; color:var(--ink);
@@ -131,6 +150,36 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
 .chat-messages time { display:block; font-size:0.8em; }
 .chat-messages p { margin:6px 0 0; white-space:pre-wrap; }
 @media (max-width: 480px) { .site-navigation nav { width:100%; } }
+
+#accountAuth, #newPassword { max-inline-size: 32rem; }
+.account-auth-options { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 14px; }
+.account-auth-options .again[aria-pressed="true"] { background: var(--lemon); }
+.account-form label { display: grid; gap: 6px; margin: 12px 0; }
+.account-form [hidden] { display: none; }
+.account-form input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  box-sizing: border-box;
+  padding: 10px;
+  border: 2px solid currentColor;
+  border-radius: 8px;
+  font: inherit;
+}
+#googleSignIn { margin-top: 12px; }
+#account button:focus-visible, .account-form input:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .account-auth-options { display: grid; grid-template-columns: minmax(0, 1fr); }
+  #accountAuth .again, #newPassword .again, #communityProfile .again, #accountSignOut { min-height: 44px; }
+  #communityProfile .again, #accountSignOut { display: block; margin: 12px 0; }
+  #communityProfile input, #communityProfile select { font-size: max(1rem, 16px); }
+  .account-form input { font-size: max(1rem, 16px); }
+}
+
+#account [role="status"] { overflow-wrap: anywhere; }
 
 .community-admin.wrap{max-width:1180px}
 .admin-nav{display:flex;gap:8px;flex-wrap:wrap;border-block:2px solid var(--ink);padding:12px 0;margin:18px 0}

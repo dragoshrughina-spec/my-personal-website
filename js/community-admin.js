@@ -1,10 +1,11 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { client } from './community-session.js?v=stage3-roles-1';
+import { client } from './community-session.js';
 import { communityRequest } from './community-api.js?v=stage3-roles-1';
 
 const auth = getAuth(initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'}, 'cms'));
 const ownerId = 'j8tdNlMHZjPpkNWJLch9F2l5TCw1';
+export { auth, ownerId };
 const $ = id => document.getElementById(id);
 const make = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = String(text); return node; };
 const date = value => value ? new Date(value).toLocaleString('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
@@ -38,28 +39,38 @@ async function loadMode() {
     state.published = !canModerate && canDelete;
     $('togglePublishedComments').hidden = !canDelete;
     $('refreshModeration').hidden = !canModerate;
-    for (const panel of document.querySelectorAll('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== 'comments';
     for (const nav of document.querySelectorAll('[data-admin-view]')) nav.hidden = nav.dataset.adminView !== 'comments';
     $('moderatorSignOut').hidden = controls.hidden;
     $('communityStatus').textContent = controls.hidden ? 'Нет разрешения на модерацию комментариев.' : 'Вход модератора выполнен.';
     login.hidden = !controls.hidden; moderatorToggle.hidden = !controls.hidden;
     if (controls.hidden) return;
-    else { showQueue(); void loadQueue(); }
+    switchView('comments');
   }
 }
 
-function switchView(view) {
+const menuToggle = $('menuToggle');
+const sections = [...document.querySelectorAll('[data-admin-view]')];
+
+menuToggle.onclick = () => menuToggle.setAttribute('aria-expanded', String(menuToggle.getAttribute('aria-expanded') !== 'true'));
+
+function switchView(view, focus = false) {
   if (!state.owner && view !== 'comments') return;
+  if (!sections.some(item => !item.hidden && item.dataset.adminView === view)) return;
+  menuToggle.setAttribute('aria-expanded', 'false');
   for (const item of document.querySelectorAll('[data-admin-view]')) item.setAttribute('aria-pressed', String(item.dataset.adminView === view));
   for (const panel of document.querySelectorAll('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== view;
+  if (focus) {
+    const heading = document.querySelector('[data-view-panel="' + view + '"]:not([hidden]) h2');
+    if (heading) { heading.tabIndex = -1; heading.focus(); }
+  }
   if (view === 'comments') { showQueue(); void loadQueue(); }
-  if (view === 'roles' || view === 'permissions') void loadRoles();
-  if (view === 'requests') void loadSupportRequests();
+  if (view === 'roles') void loadRoles();
+  if (view === 'users') { void loadRoles(); void loadAccounts({ reset: true }); }
   if (view === 'audit') void loadAudit();
-  if (view === 'support') void loadSupportMode();
+  if (view === 'support') { void loadSupportRequests(); void loadSupportMode(); }
 }
 
-for (const item of document.querySelectorAll('[data-admin-view]')) item.addEventListener('click', () => switchView(item.dataset.adminView));
+for (const item of document.querySelectorAll('[data-admin-view]')) item.addEventListener('click', () => switchView(item.dataset.adminView, true));
 
 function renderRoleOptions() {
   const select = $('accountFilters').elements.namedItem('role');
@@ -265,8 +276,8 @@ $('accountFilters').onsubmit = event => {
 };
 $('moreAccounts').onclick = () => void loadAccounts();
 $('openPendingAccounts').onclick = () => {
-  $('accountFilters').elements.namedItem('status').value = 'chat-pending'; switchView('users');
-  state.query = { status: 'chat-pending' }; void loadAccounts({ reset: true });
+  $('accountFilters').elements.namedItem('status').value = 'chat-pending';
+  state.query = { status: 'chat-pending' }; switchView('users', true);
 };
 
 $('inviteAccount').onsubmit = async event => {
@@ -293,7 +304,7 @@ async function loadQueue({ append = false } = {}) {
     state.moderationPage = next || 1; more.hidden = !next;
     status.textContent = comments?.length ? '' : state.published ? 'Одобренных комментариев пока нет.' : 'Очередь проверки пуста.';
     for (const item of comments || []) {
-      const row = make('li'); row.append(make('strong', (item.display_name || 'Гость') + ' · ' + date(item.created_at)),
+      const row = make('li'); row.append(make('strong', (item.profile_username ? item.profile_avatar + ' @' + item.profile_username : item.display_name || 'Гость') + (item.site_owner ? ' 👑 Владелец сайта' : '') + ' · ' + date(item.created_at)),
         make('p', item.posts?.title || 'Комментарий'), make('p', item.body));
       if (state.published) row.append(button('Убрать из обсуждения', async () => {
         if (!confirm('Скрыть опубликованный комментарий?')) return;
@@ -416,7 +427,10 @@ $("moderatorSignOut").onclick = async () => {
 
 client.auth.onAuthStateChange((_event, session) => {
   if (!session?.user) {
-    if (!state.owner) { state.session++; state.actor = null; controls.hidden = true; $('moderatorSignOut').hidden = true; }
+    if (!state.owner) {
+      state.session++; state.actor = null; controls.hidden = true;
+      $('moderatorSignOut').hidden = true; login.hidden = false; moderatorToggle.hidden = false;
+    }
     return;
   }
   if (state.owner) return;
@@ -428,10 +442,11 @@ client.auth.onAuthStateChange((_event, session) => {
 
 onAuthStateChanged(auth, account => {
   state.session++;
-  const current = state.session;
   state.owner = account?.uid === ownerId;
   state.actor = state.owner ? account : null;
   login.hidden = state.owner;
+  moderatorLogin.hidden = true;
+  $('moderatorSignOut').hidden = true;
   moderatorToggle.hidden = state.owner;
   controls.hidden = !state.owner;
   if (!state.owner) {
@@ -443,8 +458,31 @@ onAuthStateChanged(auth, account => {
   $('refreshModeration').hidden = false; $('togglePublishedComments').hidden = false;
   $('ownerProfile').textContent = 'Владелец сайта · ' + (account.email || '');
   $('communityStatus').textContent = '';
-  for (const panel of document.querySelectorAll('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== 'users';
-  void loadRoles(); void loadAccounts({ reset: true });
   state.published = false;
-  if (current !== state.session) return;
+  const requested = location.hash.slice(1);
+  switchView(sections.some(item => item.dataset.adminView === requested) ? requested : sections[0].dataset.adminView);
 });
+
+for (const [id, operation] of [['linkProfile','link'], ['unlinkProfile','unlink']]) {
+  const control = $(id);
+  if (!control) continue;
+  control.onclick = async () => {
+    const actor = auth.currentUser;
+    if (!actor || actor.uid !== ownerId || control.disabled) return;
+    const status = $('linkStatus');
+    control.disabled = true;
+    try {
+      let session;
+      if (operation === 'link') {
+        session = (await client.auth.getSession()).data.session;
+        if (!session) throw Error('Сначала войди в аккаунт сообщества.');
+        const {data,error} = await client.from('community_profiles').select('username').eq('user_id', session.user.id).maybeSingle();
+        if (error || !data?.username) throw Error('Заверши регистрацию профиля.');
+        if (!confirm('Привязать @' + data.username + ' к владельцу сайта?')) return;
+      } else if (!confirm('Отключить профиль владельца и убрать его знак?')) return;
+      await communityRequest('owner-profile',{user:actor,profileSession:session,action:{operation,profile_id:session?.user.id}});
+      status.textContent = operation === 'link' ? 'Профиль привязан.' : 'Привязка отключена.';
+    } catch (error) { status.textContent = error.message; }
+    finally { control.disabled = false; }
+  };
+}

@@ -1,7 +1,7 @@
 import { sendCommand } from './admin-transport.js';
 const endpoint = 'https://iekbkygmbhaogjlewnfk.supabase.co/functions/v1/site-posts';
 
-export async function communityRequest(mode, { id, page, user, action, params } = {}) {
+export async function communityRequest(mode, { id, page, user, action, params, profileSession } = {}) {
   const url = new URL(endpoint);
   url.searchParams.set('mode', mode);
   if (id) url.searchParams.set('id', id);
@@ -11,8 +11,9 @@ export async function communityRequest(mode, { id, page, user, action, params } 
   }
   const headers = new Headers();
   if (user) headers.set('Authorization', 'Bearer ' + (typeof user.getIdToken === 'function' ? await user.getIdToken() : user.access_token));
+  if (mode === 'owner-profile' && profileSession) headers.set('X-Profile-Token', profileSession.access_token);
   if (action) headers.set('Content-Type', 'application/json');
-  const response = await (action && user && mode !== 'comments' ? sendCommand : fetch)(url, {
+  const response = await (action && user && !['comments','owner-profile'].includes(mode) ? sendCommand : fetch)(url, {
     method: action ? 'POST' : 'GET', headers,
     body: action ? JSON.stringify(action) : undefined,
   });

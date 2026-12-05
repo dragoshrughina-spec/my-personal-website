@@ -163,7 +163,7 @@ async function ownerActor(request: Request) {
   return uid ? { id: uid, kind: "firebase_owner" as const } : null;
 }
 
-const commentFields = "id,post_id,display_name,body,created_at";
+const commentFields = "id,post_id,display_name,body,created_at,profile_username,profile_avatar";
 const moderationWords = /(?:^|[^\p{L}])(?:бля(?:д[ьи]|ть)?|пизд[\p{L}]*|ху[йеяю][\p{L}]*|мудак[\p{L}]*|г[ао]ндон[\p{L}]*|п[иі]д(?:[ао]р|ор|ер)[\p{L}]*|[её]б(?:а|л|н|у)[\p{L}]*|нахуй|fuck[\p{L}]*|shit[\p{L}]*)(?=$|[^\p{L}])/iu;
 
 function commentNeedsReview(text: string) {
@@ -193,7 +193,7 @@ Deno.serve(async (request) => {
   if (origin && allowedOrigins.has(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "authorization, content-type, idempotency-key");
+    headers.set("Access-Control-Allow-Headers", "authorization, content-type, idempotency-key, x-profile-token");
   }
   const reply = (data: unknown, status = 200) => Response.json(data, { status, headers });
 
@@ -209,6 +209,24 @@ Deno.serve(async (request) => {
   };
   const params = new URL(request.url).searchParams;
   const mode = params.get("mode");
+  if (mode === "owner-profile") {
+    const uid = await verifiedOwnerUid(request);
+    if (!uid) return reply({error:"Owner required"},403);
+    if (request.method !== "POST") return reply({error:"Method not allowed"},405);
+    const body = await readJson(request,1024);
+    if (body?.operation !== "link" && body?.operation !== "unlink") return reply({error:"Invalid operation"},400);
+    const linking = body.operation === "link";
+    let profileId: string | null = null;
+    if (linking) {
+      const token = request.headers.get("X-Profile-Token");
+      if (!token) return reply({error:"Profile session required"},401);
+      const {data,error} = await ownerDb.auth.getUser(token);
+      if (error || !data.user || data.user.id !== body.profile_id) return reply({error:"Profile session mismatch"},403);
+      profileId = data.user.id;
+    }
+    const {data,error} = await ownerDb.rpc("change_owner_profile",{actor:uid,profile_id:profileId,linking});
+    return error || !data ? reply({error:"Profile unavailable or already linked"},409) : reply({linked:linking});
+  }
   if (mode === "roles" || mode === "admin-audit" || mode === "support" || mode === "support-account") {
     const actor = await ownerActor(request);
     if (!actor) return reply({ error: "Owner login required" }, 401);
@@ -303,13 +321,20 @@ Deno.serve(async (request) => {
       return reply({ profile: data });
     }
   }
+  async function withBadges(rows: {id:string}[], source:string, field:string, extra:Record<string,unknown> = {}) {
+    if (!rows.length) return reply({...extra,[field]:[]});
+    const {data,error} = await ownerDb.rpc("owner_badged_entries",{source,ids:rows.map(row=>row.id)});
+    if (error) return reply({error:"Could not read badges"},500);
+    const badges = new Set(data);
+    return reply({...extra,[field]:rows.map(row=>({...row,site_owner:badges.has(row.id)}))});
+  }
   if (mode === "chat") {
     const room = params.get("room");
     if (room === "public" && request.method === "GET") {
       const { data, error } = await publicDb.from("public_chat_messages")
         .select("id,body,created_at,author_name,author_username,author_avatar,owner_message")
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50);
-      return error ? reply({ error: "Could not read chat" }, 500) : reply({ messages: data });
+      return error ? reply({ error: "Could not read chat" }, 500) : withBadges(data || [],room,"messages");
     }
     const token = request.headers.get("Authorization")?.match(/^Bearer ([^ ]+)$/i)?.[1];
     const ownerSession = token ? await isOwner(request) : false;
@@ -334,7 +359,7 @@ Deno.serve(async (request) => {
     }
     if (room === "legend" && request.method === "GET") {
       const { data, error } = await ownerDb.rpc("read_community_legend_chat", { account_id: id, as_owner: ownerSession });
-      return error ? reply({ error: "Could not read chat" }, 500) : reply({ messages: data });
+      return error ? reply({ error: "Could not read chat" }, 500) : withBadges(data || [],room,"messages");
     }
     if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
     const body = await readJson(request, 12500);
@@ -354,17 +379,30 @@ Deno.serve(async (request) => {
       const page = Math.min(10000, Math.max(0, Math.floor(Number(params.get("page")) || 0)));
       const { data, error } = await publicDb.from("post_comments").select(commentFields).eq("post_id", post)
         .order("created_at", { ascending: false }).order("id").range(page * 20, page * 20 + 19);
-      return error ? reply({ error: "Could not read comments" }, 500) : reply({ comments: data });
+      return error ? reply({ error: "Could not read comments" }, 500) : withBadges(data || [],"comments","comments");
     }
     if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
     const body = await readJson(request, 12500);
-    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    let name = typeof body?.name === "string" ? body.name.trim() : "";
     const text = typeof body?.text === "string" ? body.text.trim() : "";
+    let accountId: string | null = null;
+    if (request.headers.has("Authorization")) {
+      const token = actorToken(request);
+      if (!token) return reply({error:"Invalid session"},401);
+      const {data,error} = await ownerDb.auth.getUser(token);
+      if (error || !data.user) return reply({error:"Invalid session"},401);
+      accountId = data.user.id;
+      const profileDb = createClient(url, requiredEnv("SUPABASE_ANON_KEY"), {global:{headers:{Authorization:"Bearer " + token}}});
+      const profile = await profileDb.from("community_profiles").select("display_name,username").eq("user_id",accountId).maybeSingle();
+      if (profile.error || !profile.data?.username) return reply({error:"Complete profile"},409);
+      name = profile.data.display_name;
+    }
     if (!name || name.length > 80 || !text || text.length > 2000) return reply({ error: "Invalid comment" }, 400);
-    const { data, error } = await ownerDb.rpc("submit_post_comment", {
-      target_post: post, author_name: name, comment_body: text, queued: commentNeedsReview(name + " " + text),
+    const { data, error } = await ownerDb.rpc(accountId ? "submit_profile_comment" : "submit_post_comment", {
+      target_post: post, ...(accountId ? {account_id:accountId,expected_name:name} : {author_name:name}), comment_body: text, queued: commentNeedsReview(name + " " + text),
     });
     if (error) return reply({ error: "Could not save comment" }, 500);
+    if (data === "profile_required") return reply({error:"Complete profile"},409);
     if (data === "not_found") return reply({ error: "Post not found" }, 404);
     if (data === "rate_limited") return reply({ error: "Try again in a minute" }, 429);
     if (data !== "approved" && data !== "pending") return reply({ error: "Could not save comment" }, 500);
@@ -451,12 +489,12 @@ Deno.serve(async (request) => {
     const publishedComments = mode === "published-comments";
     if (request.method === "GET") {
       const page = Math.min(10000, Math.max(1, Math.floor(Number(params.get("page")) || 1)));
-      const { data, error } = await ownerDb.from("post_comments").select(commentFields + ",posts(title)")
+      const { data, error } = await ownerDb.from("post_comments").select(`${commentFields},posts(title)` as const)
         .eq("status", publishedComments ? "approved" : "pending")
         .order("created_at", { ascending: !publishedComments }).order("id")
         .range((page - 1) * 30, page * 30 - 1);
       return error ? reply({ error: "Could not read comments" }, 500)
-        : reply({ comments: data, next: data.length === 30 ? page + 1 : null });
+        : withBadges(data || [],"comments","comments",{next:data.length === 30 ? page + 1 : null});
     }
     if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
     const action = await readJson(request, 1000);

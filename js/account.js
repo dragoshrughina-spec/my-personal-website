@@ -1,29 +1,46 @@
 import { client } from './community-session.js';
 
+import { connectAvatarPicker, isProfileAvatar } from './avatar-picker.js';
+
 const returnTo = 'https://dragosvsegda.online/account.html';
 const { auth } = client;
 const status = document.getElementById('accountStatus');
 const profileForm = document.getElementById('communityProfile');
 const profileStatus = document.getElementById('profileStatus');
-const profileSubmit = profileForm.querySelector('button');
+const profileSubmit = profileForm.querySelector('button[type="submit"]');
 const nickname = profileForm.elements.namedItem('displayName');
 const username = profileForm.elements.namedItem('username');
 const avatar = profileForm.elements.namedItem('avatar');
+const renderAvatar = connectAvatarPicker(nickname, avatar);
 let profileUser;
+let accessRequest = 0;
 let loadedProfile = false;
 let existingProfile = false;
 
+function readProfile(id) {
+  return client.from('community_profiles')
+    .select('display_name,username,avatar').eq('user_id', id).maybeSingle();
+}
+
+function fillProfile(data) {
+  nickname.value = data?.display_name || '';
+  username.value = data?.username || '';
+  avatar.value = data?.avatar || '🐾';
+  renderAvatar();
+  existingProfile = Boolean(data);
+}
+
 async function loadProfile(request, user) {
+  document.getElementById('ownerBadge').hidden = true;
   profileStatus.textContent = 'Загрузка профиля…';
   try {
-    const { data, error } = await client.from('community_profiles')
-      .select('display_name,username,avatar').eq('user_id', user.id).maybeSingle();
+    const { data, error } = await readProfile(user.id);
     if (request !== accessRequest) return;
     if (error) throw error;
-    nickname.value = data?.display_name || '';
-    username.value = data?.username || '';
-    avatar.value = data?.avatar || '🐾';
-    existingProfile = Boolean(data);
+    fillProfile(data);
+    void client.rpc('profile_is_site_owner', {profile_id:user.id}).then(({data: linked}) => {
+      if (request === accessRequest) document.getElementById('ownerBadge').hidden = linked !== true;
+    });
     loadedProfile = true;
     profileSubmit.disabled = false;
     profileStatus.textContent = '';
@@ -38,12 +55,20 @@ profileForm.onsubmit = async event => {
   const request = accessRequest;
   const id = profileUser.id;
   const values = { display_name: nickname.value.trim(), username: username.value.trim().toLowerCase(), avatar: avatar.value };
-  if (!values.display_name || !/^[a-z0-9_]{3,24}$/.test(values.username)) {
+  if (!values.display_name) {
+    profileStatus.textContent = 'Введи никнейм.';
+    return;
+  }
+  if (!/^[a-z0-9_]{3,24}$/.test(values.username)) {
     profileStatus.textContent = 'Для @username нужны 3–24 латинские буквы, цифры или подчёркивания.';
     return;
   }
   if (values.username === 'dragos') {
     profileStatus.textContent = 'Это имя пользователя зарезервировано.';
+    return;
+  }
+  if (!isProfileAvatar(values.avatar)) {
+    profileStatus.textContent = 'Выбери эмодзи из списка.';
     return;
   }
   profileSubmit.disabled = true;
@@ -54,10 +79,28 @@ profileForm.onsubmit = async event => {
       : table.insert({ user_id: id, ...values });
     const { data, error } = await operation.select('username').maybeSingle();
     if (request !== accessRequest) return;
-    if (error?.code === '23505') { profileStatus.textContent = 'Это имя пользователя уже занято.'; return; }
+    if (error?.code === '23505') {
+      // Two tabs may both have loaded the account before its profile existed.
+      if (!existingProfile) {
+        const { data: saved, error: readError } = await readProfile(id);
+        if (request !== accessRequest) return;
+        if (readError) throw readError;
+        if (saved) {
+          fillProfile(saved);
+          document.dispatchEvent(new Event('community-profile-saved'));
+          profileStatus.textContent = 'Профиль уже сохранён в другой вкладке. Загружена сохранённая версия.';
+          return;
+        }
+      }
+      profileStatus.textContent = 'Это имя пользователя уже занято.';
+      return;
+    }
     if (error || !data) throw error || new Error();
     existingProfile = true;
+    nickname.value = values.display_name;
     username.value = data.username;
+    renderAvatar();
+    document.dispatchEvent(new Event('community-profile-saved'));
     profileStatus.textContent = 'Профиль сохранён.';
   } catch {
     if (request === accessRequest) profileStatus.textContent = 'Не удалось сохранить профиль.';
@@ -71,7 +114,7 @@ const signOut = document.getElementById('accountSignOut');
 const params = new URL(location.href).searchParams;
 const callbackFailed = params.has('error') || params.has('error_description');
 
-let accessRequest = 0;
+
 
 async function showAccess(request) {
   try {
