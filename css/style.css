@@ -219,3 +219,6 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
   .admin-detail dd{margin-bottom:10px}
   .admin-filters,.admin-invite{grid-template-columns:minmax(0,1fr)}
 }
+
+#usernameStatus[data-state="available"]{color:#136438}
+#usernameStatus[data-state="taken"]{color:#9b1235}

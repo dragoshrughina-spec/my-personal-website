@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=ux31">
+<link rel="stylesheet" href="css/style.css?v=ux41">
 </head>
 <body>
 <div class="wrap">
@@ -30,7 +30,8 @@
   <button class="again" id="googleSignIn" type="button" hidden>Войти через Google</button>
   <form id="communityProfile" hidden>
     <label>Никнейм<input name="displayName" maxlength="40" autocomplete="nickname" required></label>
-    <label>Имя пользователя (@username)<input name="username" minlength="3" maxlength="24" placeholder="moy_nik" pattern="[A-Za-z0-9_]+" autocomplete="username" required></label>
+    <label>Имя пользователя (@username)<input name="username" aria-describedby="usernameStatus" minlength="3" maxlength="24" placeholder="moy_nik" pattern="[A-Za-z0-9_]+" autocomplete="username" required></label>
+    <p id="usernameStatus" role="status"></p>
     <input type="hidden" name="avatar" value="🐾">
     <fieldset class="avatar-picker"><legend>Эмодзи профиля</legend>
       <p id="ownerBadge" hidden>👑 Владелец сайта</p>
@@ -54,7 +55,7 @@
 <footer>© 2026 — Драгош. Сделано от скуки.</footer>
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
-<script type="module" src="js/account.js?v=ux31"></script>
+<script type="module" src="js/account.js?v=ux41"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { createUsernameCheck, normalizeUsername, usernameProblem } from './username-availability.js';
 import { client } from './community-session.js';
 
 import { connectAvatarPicker, isProfileAvatar } from './avatar-picker.js';
@@ -16,6 +17,16 @@ let profileUser;
 let accessRequest = 0;
 let loadedProfile = false;
 let existingProfile = false;
+let currentUsername = '';
+const usernameStatus = document.getElementById('usernameStatus');
+const availability = createUsernameCheck(
+  candidate => client.rpc('available_community_username', { candidate }),
+  (state, message) => {
+    usernameStatus.dataset.state = state;
+    usernameStatus.textContent = message;
+  }
+);
+username.addEventListener('input', () => availability.input(username.value, currentUsername));
 
 function readProfile(id) {
   return client.from('community_profiles')
@@ -24,7 +35,9 @@ function readProfile(id) {
 
 function fillProfile(data) {
   nickname.value = data?.display_name || '';
-  username.value = data?.username || '';
+  availability.reset();
+  currentUsername = data?.username || '';
+  username.value = currentUsername;
   avatar.value = data?.avatar || '🐾';
   renderAvatar();
   existingProfile = Boolean(data);
@@ -54,17 +67,14 @@ profileForm.onsubmit = async event => {
   if (!loadedProfile || !profileUser || profileSubmit.disabled) return;
   const request = accessRequest;
   const id = profileUser.id;
-  const values = { display_name: nickname.value.trim(), username: username.value.trim().toLowerCase(), avatar: avatar.value };
+  const values = { display_name: nickname.value.trim(), username: normalizeUsername(username.value), avatar: avatar.value };
   if (!values.display_name) {
     profileStatus.textContent = 'Введи никнейм.';
     return;
   }
-  if (!/^[a-z0-9_]{3,24}$/.test(values.username)) {
-    profileStatus.textContent = 'Для @username нужны 3–24 латинские буквы, цифры или подчёркивания.';
-    return;
-  }
-  if (values.username === 'dragos') {
-    profileStatus.textContent = 'Это имя пользователя зарезервировано.';
+  const problem = usernameProblem(values.username);
+  if (problem) {
+    profileStatus.textContent = problem;
     return;
   }
   if (!isProfileAvatar(values.avatar)) {
@@ -72,6 +82,7 @@ profileForm.onsubmit = async event => {
     return;
   }
   profileSubmit.disabled = true;
+  availability.reset();
   profileStatus.textContent = 'Сохранение…';
   try {
     const table = client.from('community_profiles');
@@ -98,10 +109,11 @@ profileForm.onsubmit = async event => {
     if (error || !data) throw error || new Error();
     existingProfile = true;
     nickname.value = values.display_name;
-    username.value = data.username;
+    currentUsername = data.username;
+    username.value = currentUsername;
     renderAvatar();
     document.dispatchEvent(new Event('community-profile-saved'));
-    profileStatus.textContent = 'Профиль сохранён.';
+    location.assign(new URL('index.html', location.href));
   } catch {
     if (request === accessRequest) profileStatus.textContent = 'Не удалось сохранить профиль.';
   } finally {
@@ -184,6 +196,8 @@ async function loadSupportRequests(request) {
 
 auth.onAuthStateChange((_event, session) => {
   const request = ++accessRequest;
+  availability.reset();
+  currentUsername = '';
   profileUser = session?.user;
   loadedProfile = false;
   profileForm.hidden = !session;
