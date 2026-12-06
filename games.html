@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css?v=ux31">
-</head>
+<link rel="stylesheet" href="css/game-center.css"></head>
 <body>
 <div class="wrap">
 
@@ -23,7 +23,10 @@
 </nav>
 </header>
 
-<main class="panel on" id="game">
+<main class="panel on"><h1>Сыграть</h1><div class="game-center">
+<section class="game-card"><h2>Крестики-нолики</h2><p>Три в ряд против бота или друга.</p><a href="#game">Играть ↓</a></section>
+<section class="game-card"><h2>Кнопка бессмысленности</h2><p>Каждое нажатие считается.</p><a href="button.html">Жать!</a></section>
+<section class="game-card"><h2>Холст сообщества</h2><p>Один рисунок на всех.</p><strong>Скоро</strong></section></div><section id="game">
   <h2>Крестики-нолики</h2>
   <div class="online-controls"><button class="again" id="soloMode">Против бота</button><button class="again" id="netMode">С другом</button></div>
 <div id="netPanel" hidden><div class="online-controls"><button class="again" id="createRoom">Создать комнату</button><input id="roomInput" maxlength="6" placeholder="Код комнаты" aria-label="Код комнаты"><button class="again" id="joinRoom">Войти</button><button class="again" id="leaveRoom" hidden>Выйти</button></div><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden>Новая партия</button></div><div id="soloPanel"><div class="score">
@@ -34,7 +37,7 @@
   <p id="status">Твой ход</p>
   <div id="board" aria-label="Игровое поле"></div>
   <button class="again" id="again">Новая партия</button></div>
-</main>
+</section></main>
 
 <footer>© 2026 — Драгош. Сделано от скуки.</footer>
 </div>

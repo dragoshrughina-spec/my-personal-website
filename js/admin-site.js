@@ -1,6 +1,6 @@
 import { getDatabase, ref, onValue, set } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js';
 import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { auth, ownerId } from './community-admin.js?v=ux31';
+import { auth, ownerId } from './community-admin.js?v=ux40';
 import { connectLinksEditor } from './admin-links.js';
 import { connectPostsEditor } from './admin-posts.js?v=photos-2';
 

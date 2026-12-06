@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кнопка бессмысленности — Драгош</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=ux31">
+<link rel="stylesheet" href="css/game-center.css"></head>
+<body>
+<div class="wrap">
+
+<header class="site-navigation">
+<a class="account-entry" href="account.html">Войти</a>
+<nav aria-label="Разделы">
+  <a href="index.html">Привет</a>
+  <a href="links.html">Ссылки</a>
+  <a href="games.html" aria-current="page">Сыграть</a>
+  <a href="posts.html">Посты</a>
+  <a href="chats.html">Чаты</a>
+</nav>
+</header>
+
+<main class="panel on press-game"><a href="games.html">← Все игры</a><h1>Кнопка бессмысленности</h1><p>Зачем? А зачем тебе знать?</p>
+<button id="pointButton" disabled>Жми!</button><p id="accessHint">Проверяем сессию…</p><a href="account.html">Мой аккаунт</a>
+<p>Мои нажатия <strong id="myClicks">—</strong> · Всего <strong id="totalClicks">—</strong> · Моё место <strong id="myPlace">—</strong></p><p id="saveClicks" role="status"></p>
+<h2>ТОП-3 чемпионов по бессмысленности</h2><ol id="leaders"></ol><button class="again" id="moreRanks" aria-expanded="false">Показать ТОП-10</button></main>
+<script type="module" src="js/button-game.js"></script><footer>© 2026 — Драгош. Сделано от скуки.</footer>
+</div>
+<script type="module" src="js/site-settings.js?v=pages-1"></script>
+<script type="module" src="js/account-indicator.js?v=ux31"></script>
+</body>
+</html>

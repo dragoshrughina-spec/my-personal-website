@@ -30,7 +30,7 @@
     <p id="communityStatus" role="status">Проверка входа…</p>
     <div id="communityOwner" hidden>
       <div class="admin-layout">
-<aside class="admin-sidebar"><button type="button" id="menuToggle" aria-controls="adminNav" aria-expanded="false">Разделы</button><nav id="adminNav" aria-label="Разделы управления"><button type="button" data-admin-view="overview" aria-pressed="false">Обзор</button>
+<aside class="admin-sidebar"><button type="button" id="menuToggle" aria-controls="adminNav" aria-expanded="false">Разделы</button><nav id="adminNav" aria-label="Разделы управления"><button type="button" data-admin-view="statistics">Статистика</button><button type="button" data-admin-view="overview" aria-pressed="false">Обзор</button>
 <button type="button" data-admin-view="appearance" aria-pressed="false">Оформление сайта</button>
 <button type="button" data-admin-view="links" aria-pressed="false">Ссылки</button>
 <button type="button" data-admin-view="posts" aria-pressed="false">Посты</button>
@@ -41,6 +41,7 @@
 <button type="button" data-admin-view="support" aria-pressed="false">Поддержка</button>
 <button type="button" data-admin-view="audit" aria-pressed="false">Журнал аудита</button></nav></aside>
 <div class="admin-content">
+<section data-view-panel="statistics" hidden><h2>Статистика</h2><p id="gameActivity" role="status"></p><ul id="gamePlayers"></ul><button id="prevStats">Назад</button> <button id="nextStats">Далее</button></section>
 <section data-view-panel="overview" hidden><h2>Обзор</h2><p id="ownerProfile"></p><fieldset><legend>Профиль владельца</legend><p>Для привязки войди также в свой <a href="account.html" target="_blank" rel="noopener">аккаунт сообщества</a>.</p><button type="button" id="linkProfile">Привязать текущий профиль</button> <button type="button" id="unlinkProfile">Отключить привязку</button><p id="linkStatus" role="status"></p></fieldset><button class="again" type="button" id="logout">Выйти</button></section>
 <!-- site editors -->
 <section data-view-panel="appearance" hidden><h2>Оформление сайта</h2><form id="editor" hidden><label>Заголовок<input id="title" maxlength="100" required></label><label>Текст<textarea id="description" maxlength="5000" required></textarea></label><label>Цвет фона <input id="color" type="color"></label><button class="again" id="save" disabled>Сохранить и опубликовать</button> </form><p id="message" role="status"></p></section>
@@ -181,7 +182,7 @@
     </div>
   </main>
 </div>
-<script type="module" src="js/community-admin.js?v=ux31"></script>
-<script type="module" src="js/admin-site.js?v=ux31"></script>
+<script type="module" src="js/community-admin.js?v=ux40"></script>
+<script type="module" src="js/admin-site.js?v=ux40"></script>
 </body>
 </html>

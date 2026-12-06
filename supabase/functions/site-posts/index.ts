@@ -328,6 +328,14 @@ Deno.serve(async (request) => {
     const badges = new Set(data);
     return reply({...extra,[field]:rows.map(row=>({...row,site_owner:badges.has(row.id)}))});
   }
+  if (mode === "game-stats") {
+    if (request.method !== "GET") return reply({error:"Method not allowed"},405);
+    if (!await isOwner(request)) return reply({error:"Owner required"},403);
+    const page = Number(params.get("page") || 0);
+    if (!Number.isSafeInteger(page) || page < 0 || page > 100000) return reply({error:"Invalid page"},400);
+    const {data,error}=await ownerDb.rpc("admin_game_stats",{page_no:page});
+    return error ? reply({error:"Statistics unavailable"},500) : reply(data);
+  }
   if (mode === "chat") {
     const room = params.get("room");
     if (room === "public" && request.method === "GET") {

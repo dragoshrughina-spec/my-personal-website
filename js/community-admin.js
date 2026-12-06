@@ -66,11 +66,29 @@ function switchView(view, focus = false) {
   if (view === 'comments') { showQueue(); void loadQueue(); }
   if (view === 'roles') void loadRoles();
   if (view === 'users') { void loadRoles(); void loadAccounts({ reset: true }); }
+  if (view === 'statistics') void loadStatistics(0);
   if (view === 'audit') void loadAudit();
   if (view === 'support') { void loadSupportRequests(); void loadSupportMode(); }
 }
 
 for (const item of document.querySelectorAll('[data-admin-view]')) item.addEventListener('click', () => switchView(item.dataset.adminView, true));
+
+async function loadStatistics(page) {
+  const session=state.session;
+  $('prevStats').disabled=$('nextStats').disabled=true;
+  $('gamePlayers').replaceChildren();
+  $('gameActivity').textContent='Загрузка…';
+  try {
+    const data=await communityRequest('game-stats',{user:state.actor,params:{page}});
+    if (session!==state.session) return;
+    $('gameActivity').textContent='Игроков: '+data.players+' · Нажатий: '+data.clicks;
+    $('gamePlayers').replaceChildren(...data.rows.map(row=>make('li','@'+row.username+' · '+row.score+' · '+date(row.updated_at))));
+    $('prevStats').disabled=page===0;
+    $('nextStats').disabled=data.rows.length<25;
+    $('prevStats').onclick=()=>loadStatistics(page-1);
+    $('nextStats').onclick=()=>loadStatistics(page+1);
+  } catch { if(session===state.session) $('gameActivity').textContent='Не удалось загрузить статистику.'; }
+}
 
 function renderRoleOptions() {
   const select = $('accountFilters').elements.namedItem('role');
@@ -263,7 +281,7 @@ async function showProfile(id) {
     const historyList = document.createElement('ol'); historyList.className = 'admin-audit-list';
     for (const entry of history || []) historyList.append(auditRow(entry));
     const game = document.createElement('section'); game.className = 'game-stats-placeholder';
-    game.append(make('h4', 'Игровая статистика'), make('p', 'Пока не подключена. Место для статистики появится на этапе 4.'));
+    game.append(make('h4', 'Игровая статистика'), make('p', 'Нажатия игроков доступны в разделе «Статистика».'));
     profile.replaceChildren(heading, details, roleLine, roleActions, actions, feedback, support, make('h4', 'История действий'), historyList, game);
   } catch (error) { profile.replaceChildren(make('p', error.message)); }
 }

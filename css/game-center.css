@@ -1,0 +1,7 @@
+.game-center{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:16px;margin:1rem 0 2rem}
+.game-card{padding:1.4rem;border:2px solid currentColor;border-radius:20px;background:#fff2cc;color:#292139;overflow-wrap:anywhere}
+.game-card:nth-child(2){background:#ffcce1}.game-card:nth-child(3){background:#cdeecf}
+.game-card h2{font-size:1.35rem}.game-card p{min-height:3em}
+.press-game{text-align:center}.press-game ol{list-style:none;padding:0}.press-game li{margin:.5rem}
+#pointButton{width:min(12rem,80%);aspect-ratio:1;border-radius:50%;border:5px solid #302038;background:#ff82b5;box-shadow:0 8px #302038;color:#271a27;font:700 2rem Rubik,sans-serif;cursor:pointer}
+#pointButton:active:enabled{transform:translateY(6px);box-shadow:0 2px #302038}#pointButton:disabled{opacity:.55}
