@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Друзья — Драгош всегда онлайн</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#C9B8FF">
+<meta property="og:site_name" content="Драгош всегда онлайн">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=ux41">
+<link rel="stylesheet" href="css/friends.css?v=42-1">
+</head>
+<body class="friends-page">
+<div class="wrap">
+
+<a class="friends-skip-link" href="#friends">Перейти к содержимому</a>
+
+<header class="site-navigation">
+<a class="account-entry" href="account.html">Войти</a>
+<nav aria-label="Разделы">
+  <a href="index.html">Привет</a>
+  <a href="links.html">Ссылки</a>
+  <a href="games.html">Сыграть</a>
+  <a href="posts.html">Посты</a>
+  <a href="chats.html">Чаты</a>
+</nav>
+</header>
+
+<main class="panel on friends-main" id="friends">
+  <div class="friends-hero">
+    <div class="friends-hero-copy">
+      <span class="friends-eyebrow">👥 Сообщество · MVP</span>
+      <h1>Друзья</h1>
+      <p class="friends-lead">Ищи знакомых по <code>@username</code>, принимай заявки и приглашай друзей в уже работающие игры сайта.</p>
+    </div>
+    <div class="friends-hero-actions">
+      <button type="button" class="again friends-btn-secondary" id="friendsRefresh">↻ Обновить</button>
+    </div>
+  </div>
+
+  <dl class="friends-stats" aria-label="Сводка по друзьям">
+    <div class="friends-stat-chip friends-stat-chip--mint">
+      <dt>Друзья</dt>
+      <dd id="countFriends">0</dd>
+    </div>
+    <div class="friends-stat-chip friends-stat-chip--lemon">
+      <dt>Входящие</dt>
+      <dd id="countIncoming">0</dd>
+    </div>
+    <div class="friends-stat-chip friends-stat-chip--sky">
+      <dt>Исходящие</dt>
+      <dd id="countOutgoing">0</dd>
+    </div>
+    <div class="friends-stat-chip friends-stat-chip--pink">
+      <dt>Приглашения в игры</dt>
+      <dd id="countInvites">0</dd>
+    </div>
+  </dl>
+
+  <section class="friends-banner" id="friendsGlobalBanner" role="status" aria-live="polite">
+    <div class="friends-banner-body">
+      <strong id="friendsGlobalTitle">Проверяем подключение к разделу друзей…</strong>
+      <p id="friendsGlobalText">Ожидаем ответ от клиента друзей.</p>
+    </div>
+    <div class="friends-banner-actions">
+      <button type="button" class="again friends-btn-secondary" id="friendsRetryConnect" hidden>Проверить подключение</button>
+      <a class="again friends-btn-link" id="friendsAccountLink" href="account.html" hidden>Открыть аккаунт</a>
+    </div>
+  </section>
+
+  <div class="friends-filter-bar" role="group" aria-label="Фильтр разделов страницы друзей">
+    <button type="button" class="friends-filter-btn" data-friends-filter="all" aria-pressed="true">Все разделы</button>
+    <button type="button" class="friends-filter-btn" data-friends-filter="friends" aria-pressed="false">Друзья</button>
+    <button type="button" class="friends-filter-btn" data-friends-filter="search" aria-pressed="false">Поиск</button>
+    <button type="button" class="friends-filter-btn" data-friends-filter="requests" aria-pressed="false">Заявки</button>
+    <button type="button" class="friends-filter-btn" data-friends-filter="invites" aria-pressed="false">Игры</button>
+  </div>
+
+  <div class="friends-grid">
+    <div class="friends-col-primary">
+      <section class="friends-section" id="friendsListSection" data-section="friends" aria-labelledby="friendsListHeading">
+        <div class="friends-section-head">
+          <h2 id="friendsListHeading">Мои друзья</h2>
+          <span class="friends-section-badge" id="friendsSectionBadge">0</span>
+        </div>
+        <p class="friends-status" id="friendsListStatus" role="status" aria-live="polite">Загружаем список друзей…</p>
+        <ul class="friends-list" id="friendsList" aria-labelledby="friendsListHeading"></ul>
+      </section>
+
+      <section class="friends-section" id="gameInvitesSection" data-section="invites" aria-labelledby="gameInvitesHeading">
+        <div class="friends-section-head">
+          <h2 id="gameInvitesHeading">Игровые приглашения</h2>
+          <span class="friends-section-badge" id="invitesSectionBadge">0</span>
+        </div>
+
+        <form class="friends-invite-form" id="quickGameInviteForm" novalidate>
+          <div class="friends-invite-fields">
+            <label for="inviteFriendSelect">Друг
+              <select id="inviteFriendSelect" name="friendUserId">
+                <option value="">Сначала добавь друзей</option>
+              </select>
+            </label>
+            <label for="inviteGameSelect">Игра
+              <select id="inviteGameSelect" name="gameId"></select>
+            </label>
+          </div>
+          <div class="friends-invite-submit-row">
+            <button type="submit" class="again friends-btn-primary" id="quickGameInviteSubmit">🎮 Пригласить в игру</button>
+            <p class="friends-hint">Доступны только уже реализованные игры сайта.</p>
+          </div>
+          <p class="friends-status" id="quickGameInviteStatus" role="status" aria-live="polite"></p>
+        </form>
+
+        <p class="friends-status" id="gameInvitesStatus" role="status" aria-live="polite">Загружаем игровые приглашения…</p>
+
+        <div class="friends-subsection">
+          <h3 id="incomingGameInvitesHeading">Входящие приглашения</h3>
+          <ul class="friends-list" id="incomingGameInvites" aria-labelledby="incomingGameInvitesHeading"></ul>
+        </div>
+
+        <div class="friends-subsection">
+          <h3 id="outgoingGameInvitesHeading">Отправленные приглашения</h3>
+          <ul class="friends-list" id="outgoingGameInvites" aria-labelledby="outgoingGameInvitesHeading"></ul>
+        </div>
+      </section>
+    </div>
+
+    <div class="friends-col-secondary">
+      <section class="friends-section" id="userSearchSection" data-section="search" aria-labelledby="userSearchHeading">
+        <div class="friends-section-head">
+          <h2 id="userSearchHeading">Поиск по @username</h2>
+        </div>
+        <form class="friends-search-form" id="userSearchForm" role="search" novalidate>
+          <label for="userSearchInput">Логин пользователя</label>
+          <div class="friends-search-controls">
+            <input id="userSearchInput" name="query" type="search" placeholder="Например: dragosh" autocomplete="off" maxlength="32">
+            <button type="submit" class="again friends-btn-primary" id="userSearchSubmit">Найти</button>
+            <button type="button" class="again friends-btn-secondary" id="userSearchClear" hidden>Сбросить</button>
+          </div>
+        </form>
+        <p class="friends-status" id="userSearchStatus" role="status" aria-live="polite">Введи никнейм или @username, чтобы найти друзей.</p>
+        <ul class="friends-list" id="userSearchResults" aria-labelledby="userSearchHeading"></ul>
+      </section>
+
+      <section class="friends-section" id="incomingRequestsSection" data-section="requests" aria-labelledby="incomingRequestsHeading">
+        <div class="friends-section-head">
+          <h2 id="incomingRequestsHeading">Входящие заявки</h2>
+          <span class="friends-section-badge" id="incomingSectionBadge">0</span>
+        </div>
+        <p class="friends-status" id="incomingRequestsStatus" role="status" aria-live="polite">Загружаем входящие заявки…</p>
+        <ul class="friends-list" id="incomingRequestsList" aria-labelledby="incomingRequestsHeading"></ul>
+      </section>
+
+      <section class="friends-section" id="outgoingRequestsSection" data-section="requests" aria-labelledby="outgoingRequestsHeading">
+        <div class="friends-section-head">
+          <h2 id="outgoingRequestsHeading">Исходящие заявки</h2>
+          <span class="friends-section-badge" id="outgoingSectionBadge">0</span>
+        </div>
+        <p class="friends-status" id="outgoingRequestsStatus" role="status" aria-live="polite">Загружаем исходящие заявки…</p>
+        <ul class="friends-list" id="outgoingRequestsList" aria-labelledby="outgoingRequestsHeading"></ul>
+      </section>
+    </div>
+  </div>
+</main>
+
+<dialog class="friends-dialog" id="friendProfileDialog" aria-labelledby="profileDialogTitle">
+  <div class="friends-dialog-card">
+    <div class="friends-dialog-head">
+      <div class="friends-avatar friends-avatar--lg" id="profileDialogAvatar" aria-hidden="true">🐾</div>
+      <div class="friends-identity">
+        <h2 id="profileDialogTitle">Профиль</h2>
+        <p class="friends-handle" id="profileDialogHandle">@username</p>
+      </div>
+    </div>
+    <p class="friends-dialog-meta" id="profileDialogMeta"></p>
+    <p class="friends-dm-stub" id="profileDialogDmStub">Когда-нибудь в будущем здесь можно будет переписываться с друзьями…</p>
+    <p class="friends-status" id="profileDialogStatus" role="status" aria-live="polite"></p>
+    <div class="friends-dialog-actions">
+      <button type="button" class="again friends-btn-primary" id="profileDialogInviteBtn" hidden>🎮 Позвать в игру</button>
+      <button type="button" class="again friends-btn-secondary" id="profileDialogCloseBtn">Закрыть</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="friends-dialog" id="gameInviteDialog" aria-labelledby="inviteDialogTitle">
+  <form class="friends-dialog-card" id="gameInviteDialogForm" method="dialog" novalidate>
+    <div class="friends-dialog-head">
+      <div class="friends-avatar" id="inviteDialogAvatar" aria-hidden="true">🎮</div>
+      <div class="friends-identity">
+        <h2 id="inviteDialogTitle">Позвать в игру</h2>
+        <p class="friends-handle" id="inviteDialogRecipient">@friend</p>
+      </div>
+    </div>
+    <fieldset class="friends-game-choices">
+      <legend>Выбери доступную игру</legend>
+      <div id="inviteDialogGames"></div>
+    </fieldset>
+    <p class="friends-hint">Отображаются только игры, которые уже реализованы на сайте.</p>
+    <p class="friends-status" id="inviteDialogStatus" role="status" aria-live="polite"></p>
+    <div class="friends-dialog-actions">
+      <button type="submit" class="again friends-btn-primary" id="inviteDialogSubmitBtn">Отправить приглашение</button>
+      <button type="button" class="again friends-btn-secondary" id="inviteDialogCancelBtn">Отмена</button>
+    </div>
+  </form>
+</dialog>
+
+<footer>© 2026 — Драгош. Сделано от скуки.</footer>
+</div>
+<script type="module" src="js/site-settings.js?v=pages-1"></script>
+<script type="module" src="js/account-indicator.js?v=ux31"></script>
+<script type="module" src="js/friends-ui.js?v=42-1"></script>
+</body>
+</html>
