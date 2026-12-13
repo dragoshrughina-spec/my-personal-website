@@ -33,8 +33,8 @@ async function chatRequest(selected, body, authenticated = true) {
 function createMessage(entry) {
   const row = document.createElement('li');
   const name = document.createElement('strong');
-  name.textContent = [entry.author_avatar, entry.author_name,
-    entry.author_username ? '@' + entry.author_username : '', entry.owner_message ? '· Владелец' : ''].filter(Boolean).join(' ');
+  name.textContent = [entry.owner_message ? '' : entry.author_avatar, entry.author_name,
+    entry.author_username ? '@' + entry.author_username : '', entry.site_owner ? '👑 Владелец сайта' : entry.owner_message ? '· Владелец' : ''].filter(Boolean).join(' ');
   const time = document.createElement('time');
   time.dateTime = entry.created_at;
   time.textContent = new Date(entry.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });

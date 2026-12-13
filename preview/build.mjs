@@ -5,39 +5,53 @@ import { resolve, join } from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = resolve(process.argv[2] || 'work/account-preview');
 const production = 'iekbkygmbhaogjlewnfk';
-const read = path => readFile(join(root, path), 'utf8');
+const read = path => readFile(join(root, path), 'utf8').then(text => text.replaceAll('\r\n','\n'));
 const from = async (path, search, replacement) => {
   const content = await read(path);
   if (!search.test(content)) throw new Error('Preview source changed: ' + path);
   return content.replace(search, replacement);
 };
 
-let html = await from('account.html', /<header class="site-navigation">[\s\S]*?<\/header>/,
-  '<header><p>Тестовый аккаунт DRAGOSVSEGDA</p></header>');
-html = html.replace(/^.*src="js\/site-settings\.js[^"]*".*\r?\n/m, '')
-  .replace(/<script type="module" src="js\/account\.js[^"]*"><\/script>/,
-    '<script type="module" src="js/preview-start.js"></script>');
-if (html.includes('site-settings') || !html.includes('js/preview-start.js')) throw new Error('Preview page entry was not isolated.');
-const account = await from('js/account.js', /const returnTo = '[^']+';/,
-  "const returnTo = new URL('account.html', location.href).href;");
-const sharedSession = await from('js/community-session.js',
-  /import \{ supabasePublishableKey \} from '[^']+';\s+export const client = createClient\('[^']+', supabasePublishableKey,/,
-  "import { projectUrl, publishableKey } from './preview-config.js';\n\nexport const client = createClient(projectUrl, publishableKey,");
-// Only the account page is shipped. It owns callback handling on every URL alias.
-const session = sharedSession.replace(/detectSessionInUrl: [^\r\n]+/, 'detectSessionInUrl: false');
-if (!session.includes('detectSessionInUrl: false')) throw new Error('Preview must own the Auth callback.');
-if (!session.includes('supabase-js@2.117.2')) throw new Error('Expected verified SDK version.');
-
+const html = await read('preview/auth/account.html');
+const account = await read('preview/auth/account.js');
+const session = await read('preview/auth/community-session.js');
 const assets = {
   'account.html': html,
   'index.html': await read('preview/setup.html'),
   'css/style.css': await read('css/style.css'),
   'js/account.js': account,
+  'js/avatar-picker.js': await read('js/avatar-picker.js'),
+  'css/admin.css': await read('css/admin.css'),
   'js/community-session.js': session,
   'js/preview-config.js': await read('preview/config.js'),
   'js/preview-start.js': await read('preview/start.js'),
   '_headers': '/\n  X-Robots-Tag: noindex\n/*\n  Referrer-Policy: no-referrer\n  X-Robots-Tag: noindex\n'
 };
+// Without a test Firebase configuration the preview still supports Supabase moderators.
+const apiKey=process.env.PREVIEW_FIREBASE_WEB_KEY || '';
+const previewFirebase=JSON.parse(await read('preview/firebase.json'));
+const projectId=process.env.PREVIEW_FIREBASE_PROJECT || (apiKey ? previewFirebase.projectId : '');
+const ownerId=process.env.PREVIEW_FIREBASE_OWNER_UID || (apiKey ? previewFirebase.ownerUid : '');
+if (projectId && (projectId !== previewFirebase.projectId || ownerId !== previewFirebase.ownerUid)) throw Error('Invalid preview identity');
+if ([projectId,apiKey,ownerId].some(Boolean) && ![projectId,apiKey,ownerId].every(Boolean)) throw Error('Incomplete preview Firebase configuration');
+if(projectId && !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) throw Error('Invalid Firebase project');
+const installOwner=projectId
+  ? 'const auth=getAuth(initializeApp('+JSON.stringify({projectId,apiKey,authDomain:projectId+'.firebaseapp.com'})+",'cms'));"
+  : 'const auth=null;';
+let admin=await from('js/community-admin.js',/^const auth = getAuth\(initializeApp\(.*\nconst ownerId = .*;\r?$/m,
+  installOwner+'\nconst ownerId='+JSON.stringify(ownerId)+';');
+admin=admin.replace('const actor = auth.currentUser;', 'const actor = auth?.currentUser;').replace('onAuthStateChanged(auth, account =>','if(auth) onAuthStateChanged(auth, account =>');
+if (!projectId) admin+="\nlogin.hidden=true; login.inert=true; login.querySelector('button').disabled=true;\n";
+assets['js/community-admin.js']=admin;
+assets['js/community-api.js']=await from('js/community-api.js',/https:\/\/iekbkygmbhaogjlewnfk\.supabase\.co/, 'https://udsvbdusippbtoppkteq.supabase.co');
+assets['js/admin-transport.js']=await read('js/admin-transport.js');
+assets['community-admin.html']=(await read('admin.html'))
+  .replace(/^<link rel="(?:icon|apple-touch-icon|manifest)".*\n/gm, '')
+  .replace(/<p><a href="posts.html">.*?<\/a><\/p>/, '')
+  .replace(/<script[^>]*js\/admin-site\.js[^>]*><\/script>\n/, '')
+  .replace(/<!-- site editors -->[\s\S]*?<!-- end site editors -->/, '')
+  .replace(/<button[^>]*id="logout"[^>]*>[^<]*<\/button>/, '')
+  .replace(/<button[^>]*data-admin-view="(?:appearance|links|posts)"[^>]*>[^<]*<\/button>\n?/g, '');
 for (const [path, content] of Object.entries(assets)) {
   if ((path !== 'js/preview-config.js' && content.includes(production))
       || /https?:\/\/(?:[\w.-]+\.)?(?:firebaseio\.com|firebasedatabase\.app|cloudinary\.com|dragosvsegda\.online)\b/i.test(content)) {
