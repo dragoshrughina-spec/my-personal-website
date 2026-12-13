@@ -1,7 +1,7 @@
-/* DRAGOSVSEGDA 4.2 — Friends System Frontend UI (Sprint 04B.1)
+/* DRAGOSVSEGDA 4.2 — Friends System Frontend UI (Sprint 04B.3)
  *
  * Будущая интеграция после слияния PR #4 (codex/friends-backend-42):
- *   1. js/community-session.js (подключается внутри js/friends-api.js)
+ *   1. js/community-session.js (единый клиент Supabase; также импортируется внутри js/friends-api.js)
  *   2. js/friends-api.js (устанавливает window.DragosFriendsAPI)
  *   3. js/friends-ui.js
  */
@@ -22,6 +22,9 @@ export const SUPPORTED_GAME_ID = 'games/tic-tac-toe-online.js';
 
 export const ALLOWED_DECISIONS = Object.freeze(['accept', 'decline']);
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DEFAULT_SEARCH_PROMPT = 'Введи точный @username (3–24 латинских символа, цифры или «_»).';
+
 export const IMPLEMENTED_GAMES = Object.freeze([
   Object.freeze({
     id: SUPPORTED_GAME_ID,
@@ -35,7 +38,8 @@ export const IMPLEMENTED_GAMES = Object.freeze([
 
 export const ERROR_MESSAGES = Object.freeze({
   AUTH_REQUIRED: 'Для раздела друзей нужно войти в аккаунт.',
-  PROFILE_REQUIRED: 'Заполни профиль в аккаунте (никнейм, @username) и подтверди почту.',
+  PROFILE_REQUIRED:
+    'Сейчас этому аккаунту недоступен раздел друзей. Возможно, нужно завершить настройку профиля или требуется проверка статуса аккаунта.',
   INVALID_INPUT: 'Некорректные данные запроса. Обнови страницу и попробуй снова.',
   INVALID_USERNAME: 'Нужен точный @username: от 3 до 24 латинских букв, цифр или «_».',
   SELF_REQUEST: 'Нельзя отправить заявку в друзья самому себе.',
@@ -125,6 +129,33 @@ export function hasFriendsApi(api) {
 
 export function normalizeSearchQuery(raw) {
   return String(raw ?? '').trim().replace(/^@+/, '');
+}
+
+export function isStableUuid(value) {
+  return UUID_RE.test(String(value ?? '').trim());
+}
+
+export function isSameUserIdentity(a, b) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const idA = String(a.userId ?? '').trim();
+  const idB = String(b.userId ?? '').trim();
+  if (isStableUuid(idA) && isStableUuid(idB)) {
+    return idA.toLowerCase() === idB.toLowerCase();
+  }
+  const nameA = normalizeSearchQuery(a.username).toLowerCase();
+  const nameB = normalizeSearchQuery(b.username).toLowerCase();
+  return Boolean(nameA && nameB && nameA === nameB);
+}
+
+export function findRelationshipForUser(
+  user,
+  { friends = [], incomingRequests = [], outgoingRequests = [] } = {}
+) {
+  if (!user) return 'none';
+  if (friends.some(other => isSameUserIdentity(user, other))) return 'friend';
+  if (incomingRequests.some(req => isSameUserIdentity(user, req?.user))) return 'incoming';
+  if (outgoingRequests.some(req => isSameUserIdentity(user, req?.user))) return 'outgoing';
+  return 'none';
 }
 
 export function normalizeUser(raw) {
@@ -305,6 +336,8 @@ export function initFriendsPage({
   api = typeof window !== 'undefined' ? window.DragosFriendsAPI : undefined,
   win = typeof window !== 'undefined' ? window : undefined,
   doc = typeof document !== 'undefined' ? document : undefined,
+  authClient = null,
+  loadAuthClient = () => import('./community-session.js'),
 } = {}) {
   if (!root || !doc) return null;
 
@@ -368,6 +401,8 @@ export function initFriendsPage({
   const state = {
     api: hasFriendsApi(api) ? api : null,
     activeFilter: 'all',
+    bannerMode: 'loading',
+    currentAuthUserId: undefined,
     friends: [],
     incomingRequests: [],
     outgoingRequests: [],
@@ -380,8 +415,13 @@ export function initFriendsPage({
     activeProfileUser: null,
     activeInviteUser: null,
     lastFocusedElement: null,
+    authEpoch: 0,
     loadToken: 0,
     searchToken: 0,
+    invitesToken: 0,
+    authSubscription: null,
+    authRefreshTimer: null,
+    destroyed: false,
   };
 
   function setStatus(el, text, tone = '') {
@@ -392,6 +432,7 @@ export function initFriendsPage({
   }
 
   function setBanner(mode, title, text, { showRetry = false, showAccount = false } = {}) {
+    state.bannerMode = mode;
     if (!dom.banner) return;
     dom.banner.dataset.state = mode;
     if (dom.bannerTitle) dom.bannerTitle.textContent = title;
@@ -456,6 +497,7 @@ export function initFriendsPage({
 
   function renderFriendSelectOptions() {
     if (!dom.inviteFriendSelect) return;
+    const interactive = Boolean(state.api) && state.currentAuthUserId !== null;
     if (!state.friends.length) {
       dom.inviteFriendSelect.replaceChildren(
         createEl(doc, 'option', { attrs: { value: '' }, text: 'Нет друзей для приглашения' })
@@ -477,8 +519,8 @@ export function initFriendsPage({
     if (previous && state.friends.some(f => f.userId === previous)) {
       dom.inviteFriendSelect.value = previous;
     }
-    dom.inviteFriendSelect.disabled = !state.api;
-    if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = !state.api;
+    dom.inviteFriendSelect.disabled = !interactive;
+    if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = !interactive;
   }
 
   function buildUserCardHead(user, extraPills = []) {
@@ -512,15 +554,16 @@ export function initFriendsPage({
     }
   }
 
-  function closeDialog(dialog) {
+  function closeDialog(dialog, { restoreFocus = true } = {}) {
     if (!dialog) return;
     if (typeof dialog.close === 'function' && dialog.open) {
       dialog.close();
-    } else {
-      dialog.removeAttribute('open');
     }
-    if (state.lastFocusedElement && typeof state.lastFocusedElement.focus === 'function') {
+    dialog.removeAttribute('open');
+    if (restoreFocus && state.lastFocusedElement && typeof state.lastFocusedElement.focus === 'function') {
       state.lastFocusedElement.focus();
+      state.lastFocusedElement = null;
+    } else if (!restoreFocus) {
       state.lastFocusedElement = null;
     }
   }
@@ -537,7 +580,7 @@ export function initFriendsPage({
     }
     setStatus(dom.profileStatus, '');
     if (dom.profileInviteBtn) {
-      dom.profileInviteBtn.hidden = !canInvite || !state.api;
+      dom.profileInviteBtn.hidden = !canInvite || !state.api || state.currentAuthUserId === null;
     }
     openDialog(dom.profileDialog, triggerEl);
   }
@@ -559,6 +602,88 @@ export function initFriendsPage({
   function renderEmptyBox(container, text) {
     if (!container) return;
     container.replaceChildren(createEl(doc, 'li', { className: 'friends-empty-box', text }));
+  }
+
+  function cancelScheduledAuthRefresh() {
+    if (state.authRefreshTimer !== null) {
+      clearTimeout(state.authRefreshTimer);
+      state.authRefreshTimer = null;
+    }
+  }
+
+  function resetTransientUiState() {
+    state.searchQuery = '';
+    state.searchResults = [];
+    state.hasSearched = false;
+    state.pendingRemovalId = null;
+    state.activeProfileUser = null;
+    state.activeInviteUser = null;
+    state.lastFocusedElement = null;
+    closeDialog(dom.profileDialog, { restoreFocus: false });
+    closeDialog(dom.inviteDialog, { restoreFocus: false });
+    if (dom.searchInput) dom.searchInput.value = '';
+    if (dom.searchClear) dom.searchClear.hidden = true;
+    dom.searchResults?.replaceChildren();
+    setStatus(dom.quickInviteStatus, '');
+    setStatus(dom.profileStatus, '');
+    setStatus(dom.inviteDialogStatus, '');
+  }
+
+  function clearSocialState({ reason = 'signed_out' } = {}) {
+    cancelScheduledAuthRefresh();
+    state.authEpoch += 1;
+    state.loadToken += 1;
+    state.searchToken += 1;
+    state.invitesToken += 1;
+    state.friends = [];
+    state.incomingRequests = [];
+    state.outgoingRequests = [];
+    state.incomingInvites = [];
+    state.outgoingInvites = [];
+    resetTransientUiState();
+    updateCounters();
+    renderFriendSelectOptions();
+
+    if (!state.api) {
+      renderUnavailable();
+      return;
+    }
+
+    setControlsEnabled(false);
+
+    if (reason === 'signed_out') {
+      setBanner('auth', 'Требуется вход в аккаунт', ERROR_MESSAGES.AUTH_REQUIRED, {
+        showRetry: true,
+        showAccount: true,
+      });
+      setStatus(dom.friendsListStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.incomingStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.outgoingStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.gameInvitesStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.searchStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      renderEmptyBox(dom.friendsList, ERROR_MESSAGES.AUTH_REQUIRED);
+      renderEmptyBox(dom.incomingList, ERROR_MESSAGES.AUTH_REQUIRED);
+      renderEmptyBox(dom.outgoingList, ERROR_MESSAGES.AUTH_REQUIRED);
+      renderEmptyBox(dom.incomingGameInvites, ERROR_MESSAGES.AUTH_REQUIRED);
+      renderEmptyBox(dom.outgoingGameInvites, ERROR_MESSAGES.AUTH_REQUIRED);
+      return;
+    }
+
+    setBanner(
+      'loading',
+      'Переключаем аккаунт…',
+      'Очищаем прежние данные и загружаем раздел друзей для нового аккаунта.'
+    );
+    setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT);
+    setStatus(dom.friendsListStatus, 'Загружаем список друзей…');
+    setStatus(dom.incomingStatus, 'Загружаем входящие заявки…');
+    setStatus(dom.outgoingStatus, 'Загружаем исходящие заявки…');
+    setStatus(dom.gameInvitesStatus, 'Загружаем игровые приглашения…');
+    renderEmptyBox(dom.friendsList, 'Загружаем список друзей…');
+    renderEmptyBox(dom.incomingList, 'Загружаем входящие заявки…');
+    renderEmptyBox(dom.outgoingList, 'Загружаем исходящие заявки…');
+    renderEmptyBox(dom.incomingGameInvites, 'Загружаем входящие приглашения…');
+    renderEmptyBox(dom.outgoingGameInvites, 'Загружаем отправленные приглашения…');
   }
 
   function renderFriendsList({ preserveStatus = false } = {}) {
@@ -622,14 +747,17 @@ export function initFriendsPage({
           text: 'Отмена',
         });
         confirmYes.addEventListener('click', async () => {
+          const actionEpoch = state.authEpoch;
           confirmYes.disabled = true;
           confirmNo.disabled = true;
           try {
             await callFriendsApi(state.api, 'removeFriend', friend.userId);
+            if (state.destroyed || actionEpoch !== state.authEpoch) return;
             state.pendingRemovalId = null;
             setStatus(dom.friendsListStatus, `${friend.displayName} удалён(а) из друзей.`, 'ok');
             await refreshAll({ preserveStatuses: true });
           } catch (err) {
+            if (state.destroyed || actionEpoch !== state.authEpoch) return;
             confirmYes.disabled = false;
             confirmNo.disabled = false;
             setStatus(dom.friendsListStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
@@ -663,17 +791,6 @@ export function initFriendsPage({
     renderFriendSelectOptions();
   }
 
-  function findRelationshipForUser(user) {
-    const sameUser = other =>
-      (user.userId && other.userId === user.userId) ||
-      (user.username && other.username.toLowerCase() === user.username.toLowerCase());
-
-    if (state.friends.some(sameUser)) return 'friend';
-    if (state.incomingRequests.some(r => sameUser(r.user))) return 'incoming';
-    if (state.outgoingRequests.some(r => sameUser(r.user))) return 'outgoing';
-    return 'none';
-  }
-
   function renderSearchResults() {
     if (!dom.searchResults) return;
     if (!state.api || !state.hasSearched) {
@@ -686,7 +803,7 @@ export function initFriendsPage({
     }
 
     const cards = state.searchResults.map(user => {
-      const relation = findRelationshipForUser(user);
+      const relation = findRelationshipForUser(user, state);
       const pills = [];
       if (relation === 'friend') {
         pills.push(createEl(doc, 'span', { className: 'friends-pill friends-pill--mint', text: 'Уже в друзьях' }));
@@ -718,14 +835,18 @@ export function initFriendsPage({
             setStatus(dom.searchStatus, ERROR_MESSAGES.INVALID_USERNAME, 'error');
             return;
           }
+          const actionEpoch = state.authEpoch;
           addBtn.disabled = true;
           addBtn.textContent = 'Отправляем…';
           try {
             await callFriendsApi(state.api, 'sendFriendRequest', user.username);
+            if (state.destroyed || actionEpoch !== state.authEpoch) return;
             setStatus(dom.searchStatus, `Заявка пользователю @${user.username} отправлена.`, 'ok');
             await refreshAll({ preserveStatuses: true });
+            if (state.destroyed || actionEpoch !== state.authEpoch) return;
             renderSearchResults();
           } catch (err) {
+            if (state.destroyed || actionEpoch !== state.authEpoch) return;
             addBtn.disabled = false;
             addBtn.textContent = 'Добавить в друзья';
             setStatus(dom.searchStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
@@ -786,10 +907,12 @@ export function initFriendsPage({
       });
 
       const respond = async decision => {
+        const actionEpoch = state.authEpoch;
         acceptBtn.disabled = true;
         declineBtn.disabled = true;
         try {
           await callFriendsApi(state.api, 'respondToFriendRequest', req.requestId, decision);
+          if (state.destroyed || actionEpoch !== state.authEpoch) return;
           setStatus(
             dom.incomingStatus,
             decision === 'accept'
@@ -799,6 +922,7 @@ export function initFriendsPage({
           );
           await refreshAll({ preserveStatuses: true });
         } catch (err) {
+          if (state.destroyed || actionEpoch !== state.authEpoch) return;
           acceptBtn.disabled = false;
           declineBtn.disabled = false;
           setStatus(dom.incomingStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
@@ -890,6 +1014,45 @@ export function initFriendsPage({
     return nodes;
   }
 
+  async function refreshGameInvites({ preserveStatus = true } = {}) {
+    const candidateApi = win?.DragosFriendsAPI || state.api;
+    if (!hasFriendsApi(candidateApi)) return false;
+    state.api = candidateApi;
+    const actionEpoch = state.authEpoch;
+    const loadSnap = state.loadToken;
+    const token = ++state.invitesToken;
+    try {
+      const rawInvites = await callFriendsApi(state.api, 'listGameInvites');
+      if (
+        state.destroyed ||
+        actionEpoch !== state.authEpoch ||
+        loadSnap !== state.loadToken ||
+        token !== state.invitesToken
+      ) {
+        return false;
+      }
+      const normalized = normalizeGameInvites(rawInvites);
+      state.incomingInvites = normalized.incoming;
+      state.outgoingInvites = normalized.outgoing;
+      renderGameInvites({ preserveStatus });
+      updateCounters();
+      return true;
+    } catch (err) {
+      if (
+        state.destroyed ||
+        actionEpoch !== state.authEpoch ||
+        loadSnap !== state.loadToken ||
+        token !== state.invitesToken
+      ) {
+        return false;
+      }
+      if (!preserveStatus) {
+        setStatus(dom.gameInvitesStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
+      }
+      return false;
+    }
+  }
+
   function renderGameInvites({ preserveStatus = false } = {}) {
     if (!dom.incomingGameInvites || !dom.outgoingGameInvites) return;
     if (!state.api) {
@@ -938,10 +1101,12 @@ export function initFriendsPage({
           });
 
           const replyInvite = async decision => {
+            const actionEpoch = state.authEpoch;
             acceptBtn.disabled = true;
             declineBtn.disabled = true;
             try {
               await callFriendsApi(state.api, 'respondToGameInvite', inv.inviteId, decision);
+              if (state.destroyed || actionEpoch !== state.authEpoch) return;
               setStatus(
                 dom.gameInvitesStatus,
                 decision === 'accept'
@@ -951,9 +1116,16 @@ export function initFriendsPage({
               );
               await refreshAll({ preserveStatuses: true });
             } catch (err) {
+              if (state.destroyed || actionEpoch !== state.authEpoch) return;
+              setStatus(dom.gameInvitesStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
+              if (err?.code === 'EXPIRED') {
+                inv.status = 'expired';
+                renderGameInvites({ preserveStatus: true });
+                await refreshGameInvites({ preserveStatus: true });
+                return;
+              }
               acceptBtn.disabled = false;
               declineBtn.disabled = false;
-              setStatus(dom.gameInvitesStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
             }
           };
 
@@ -1041,6 +1213,7 @@ export function initFriendsPage({
   }
 
   async function refreshAll({ preserveStatuses = false } = {}) {
+    if (state.destroyed) return false;
     const candidateApi = win?.DragosFriendsAPI || state.api;
     if (!hasFriendsApi(candidateApi)) {
       state.api = null;
@@ -1049,6 +1222,7 @@ export function initFriendsPage({
     }
 
     state.api = candidateApi;
+    const actionEpoch = state.authEpoch;
     const token = ++state.loadToken;
     setControlsEnabled(true);
 
@@ -1066,7 +1240,7 @@ export function initFriendsPage({
       callFriendsApi(state.api, 'listGameInvites'),
     ]);
 
-    if (token !== state.loadToken) return false;
+    if (state.destroyed || actionEpoch !== state.authEpoch || token !== state.loadToken) return false;
 
     const failures = [];
 
@@ -1112,15 +1286,22 @@ export function initFriendsPage({
       renderEmptyBox(dom.outgoingGameInvites, invErrText);
     }
 
+    const authFailure = failures.find(isAuthError);
+    if (authFailure?.code === 'AUTH_REQUIRED') {
+      resetTransientUiState();
+      setStatus(dom.searchStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+    } else if (failures.length === 0 && !state.hasSearched && dom.searchStatus?.dataset.tone === 'error') {
+      setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT);
+    }
+
     updateCounters();
     renderFriendSelectOptions();
     if (state.hasSearched) renderSearchResults();
 
-    const authFailure = failures.find(isAuthError);
     if (authFailure) {
       setBanner(
         'auth',
-        authFailure.code === 'PROFILE_REQUIRED' ? 'Нужно заполнить профиль' : 'Требуется вход в аккаунт',
+        authFailure.code === 'PROFILE_REQUIRED' ? 'Раздел друзей сейчас недоступен' : 'Требуется вход в аккаунт',
         formatUserError(authFailure),
         { showRetry: true, showAccount: true }
       );
@@ -1150,6 +1331,76 @@ export function initFriendsPage({
     return failures.length === 0;
   }
 
+  function scheduleDeferredRefresh(expectedUserId) {
+    cancelScheduledAuthRefresh();
+    const scheduledEpoch = state.authEpoch;
+    const scheduledLoadToken = state.loadToken;
+    state.authRefreshTimer = setTimeout(() => {
+      state.authRefreshTimer = null;
+      if (
+        state.destroyed ||
+        state.authEpoch !== scheduledEpoch ||
+        state.loadToken !== scheduledLoadToken ||
+        state.currentAuthUserId !== expectedUserId
+      ) {
+        return;
+      }
+      void refreshAll();
+    }, 0);
+  }
+
+  function handleAuthStateChange(event, session) {
+    if (state.destroyed) return;
+    const nextUserId = session?.user?.id ?? null;
+    const previousUserId = state.currentAuthUserId;
+
+    if (event === 'SIGNED_OUT' || !nextUserId) {
+      state.currentAuthUserId = null;
+      clearSocialState({ reason: 'signed_out' });
+      return;
+    }
+
+    if (event === 'INITIAL_SESSION' && previousUserId === undefined) {
+      state.currentAuthUserId = nextUserId;
+      if (state.bannerMode !== 'ready' && state.api) {
+        scheduleDeferredRefresh(nextUserId);
+      }
+      return;
+    }
+
+    if (previousUserId === nextUserId) {
+      return;
+    }
+
+    state.currentAuthUserId = nextUserId;
+    clearSocialState({ reason: 'account_switch' });
+    scheduleDeferredRefresh(nextUserId);
+  }
+
+  function subscribeToClientAuth(client) {
+    if (state.destroyed || !client?.auth || typeof client.auth.onAuthStateChange !== 'function') return;
+    const res = client.auth.onAuthStateChange((event, session) => {
+      handleAuthStateChange(event, session);
+    });
+    state.authSubscription = res?.data?.subscription || res?.subscription || res || null;
+  }
+
+  function attachAuthListener() {
+    if (authClient) {
+      subscribeToClientAuth(authClient);
+      return;
+    }
+    if (typeof loadAuthClient !== 'function') return;
+    Promise.resolve()
+      .then(() => loadAuthClient())
+      .then(mod => {
+        subscribeToClientAuth(mod?.client || null);
+      })
+      .catch(() => {
+        // Offline / unmounted auth module fallback keeps friends UI operational with explicit API state.
+      });
+  }
+
   for (const btn of dom.filterBtns) {
     btn.addEventListener('click', () => applyFilter(btn.dataset.friendsFilter || 'all'));
   }
@@ -1167,12 +1418,16 @@ export function initFriendsPage({
   });
 
   dom.searchClear?.addEventListener('click', () => {
+    state.searchToken += 1;
     if (dom.searchInput) dom.searchInput.value = '';
     dom.searchClear.hidden = true;
     state.searchQuery = '';
     state.searchResults = [];
     state.hasSearched = false;
-    setStatus(dom.searchStatus, 'Введи точный @username (3–24 латинских символа, цифры или «_»).');
+    if (dom.searchSubmit) {
+      dom.searchSubmit.disabled = !state.api || state.currentAuthUserId === null;
+    }
+    setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT);
     renderSearchResults();
     dom.searchInput?.focus();
   });
@@ -1191,6 +1446,7 @@ export function initFriendsPage({
       return;
     }
 
+    const actionEpoch = state.authEpoch;
     const token = ++state.searchToken;
     state.searchQuery = query;
     setStatus(dom.searchStatus, `Ищем «@${query}»…`);
@@ -1201,7 +1457,7 @@ export function initFriendsPage({
 
     try {
       const data = await callFriendsApi(state.api, 'searchUsers', query);
-      if (token !== state.searchToken) return;
+      if (state.destroyed || actionEpoch !== state.authEpoch || token !== state.searchToken) return;
       state.searchResults = (Array.isArray(data) ? data : []).map(normalizeUser).filter(Boolean);
       state.hasSearched = true;
       setStatus(
@@ -1212,14 +1468,14 @@ export function initFriendsPage({
       );
       renderSearchResults();
     } catch (err) {
-      if (token !== state.searchToken) return;
+      if (state.destroyed || actionEpoch !== state.authEpoch || token !== state.searchToken) return;
       state.searchResults = [];
       state.hasSearched = false;
       setStatus(dom.searchStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
       dom.searchResults?.replaceChildren();
     } finally {
-      if (token === state.searchToken && dom.searchSubmit) {
-        dom.searchSubmit.disabled = !state.api;
+      if (!state.destroyed && actionEpoch === state.authEpoch && token === state.searchToken && dom.searchSubmit) {
+        dom.searchSubmit.disabled = !state.api || state.currentAuthUserId === null;
       }
     }
   });
@@ -1236,11 +1492,13 @@ export function initFriendsPage({
       setStatus(dom.quickInviteStatus, 'Выбери друга из списка.', 'error');
       return;
     }
+    const actionEpoch = state.authEpoch;
     const gameMeta = resolveGameMeta(gameId);
     if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = true;
     setStatus(dom.quickInviteStatus, 'Отправляем приглашение…');
     try {
       await callFriendsApi(state.api, 'createGameInvite', friendUserId, gameId);
+      if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
         dom.quickInviteStatus,
         `Приглашение в «${gameMeta.name}» отправлено (действует 15 минут). После согласия друга комнату нужно создать вручную на странице игр.`,
@@ -1248,9 +1506,12 @@ export function initFriendsPage({
       );
       await refreshAll({ preserveStatuses: true });
     } catch (err) {
+      if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(dom.quickInviteStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
     } finally {
-      if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = !state.api || !state.friends.length;
+      if (!state.destroyed && actionEpoch === state.authEpoch && dom.quickInviteSubmit) {
+        dom.quickInviteSubmit.disabled = !state.api || state.currentAuthUserId === null || !state.friends.length;
+      }
     }
   });
 
@@ -1266,6 +1527,8 @@ export function initFriendsPage({
   dom.inviteDialogForm?.addEventListener('submit', async event => {
     event.preventDefault();
     if (!state.api || !state.activeInviteUser) return;
+    const actionEpoch = state.authEpoch;
+    const targetUser = state.activeInviteUser;
     const selected = dom.inviteDialogGames?.querySelector('input[name="gameId"]:checked');
     const gameId = selected ? selected.value : SUPPORTED_GAME_ID;
     const gameMeta = resolveGameMeta(gameId);
@@ -1274,15 +1537,17 @@ export function initFriendsPage({
     setStatus(dom.inviteDialogStatus, 'Отправляем приглашение…');
 
     try {
-      await callFriendsApi(state.api, 'createGameInvite', state.activeInviteUser.userId, gameId);
+      await callFriendsApi(state.api, 'createGameInvite', targetUser.userId, gameId);
+      if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
         dom.gameInvitesStatus,
-        `Приглашение в «${gameMeta.name}» для @${state.activeInviteUser.username} отправлено (действует 15 минут). Комнату нужно создать вручную после согласия.`,
+        `Приглашение в «${gameMeta.name}» для @${targetUser.username} отправлено (действует 15 минут). Комнату нужно создать вручную после согласия.`,
         'ok'
       );
       closeDialog(dom.inviteDialog);
       await refreshAll({ preserveStatuses: true });
     } catch (err) {
+      if (state.destroyed || actionEpoch !== state.authEpoch) return;
       if (dom.inviteDialogSubmitBtn) dom.inviteDialogSubmitBtn.disabled = false;
       setStatus(dom.inviteDialogStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
     }
@@ -1298,20 +1563,39 @@ export function initFriendsPage({
     });
   }
 
-  if (win && typeof win.addEventListener === 'function') {
-    win.addEventListener('dragos-friends-api-ready', () => {
+  const onApiReady = () => {
+    if (!state.destroyed && state.currentAuthUserId !== null) {
       void refreshAll();
-    });
+    }
+  };
+  if (win && typeof win.addEventListener === 'function') {
+    win.addEventListener('dragos-friends-api-ready', onApiReady);
+  }
+
+  function destroy() {
+    state.destroyed = true;
+    cancelScheduledAuthRefresh();
+    if (typeof state.authSubscription?.unsubscribe === 'function') {
+      state.authSubscription.unsubscribe();
+    }
+    state.authSubscription = null;
+    if (win && typeof win.removeEventListener === 'function') {
+      win.removeEventListener('dragos-friends-api-ready', onApiReady);
+    }
   }
 
   renderGameSelectors();
   applyFilter('all');
-  void refreshAll();
+  attachAuthListener();
+  if (state.currentAuthUserId !== null) {
+    void refreshAll();
+  }
 
   return {
     refresh: refreshAll,
     applyFilter,
     getState: () => state,
+    destroy,
   };
 }
 

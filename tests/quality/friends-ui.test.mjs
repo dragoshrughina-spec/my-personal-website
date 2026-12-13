@@ -9,10 +9,14 @@ import {
   REQUIRED_API_METHODS,
   SUPPORTED_GAME_ID,
   callFriendsApi,
+  findRelationshipForUser,
   formatUserError,
   getMissingApiMethods,
   hasFriendsApi,
+  initFriendsPage,
   isAuthError,
+  isSameUserIdentity,
+  isStableUuid,
   normalizeFriendRequests,
   normalizeFriendsList,
   normalizeGameInvites,
@@ -32,6 +36,340 @@ const fail = code => ({ ok: false, data: null, error: { code } });
 const UUID_1 = '11111111-1111-4111-8111-111111111111';
 const UUID_2 = '22222222-2222-4222-8222-222222222222';
 const UUID_3 = '33333333-3333-4333-8333-333333333333';
+const UUID_4 = '44444444-4444-4444-8444-444444444444';
+const UUID_5 = '55555555-5555-4555-8555-555555555555';
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+async function flushAsync(ms = 25) {
+  await new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function createFakeDom() {
+  class FakeElement {
+    constructor(doc, tagName) {
+      this.doc = doc;
+      this.tagName = tagName.toUpperCase();
+      this.id = '';
+      this.className = '';
+      this._text = '';
+      this.value = '';
+      this.disabled = false;
+      this.hidden = false;
+      this.checked = false;
+      this.open = false;
+      this.type = '';
+      this.href = '';
+      this.dataset = {};
+      this.attributes = new Map();
+      this.children = [];
+      this.parentNode = null;
+      this.listeners = new Map();
+    }
+
+    get childNodes() {
+      return this.children;
+    }
+
+    get textContent() {
+      if (this.children.length === 0) return this._text;
+      return this._text + this.children.map(c => (typeof c === 'string' ? c : c.textContent)).join('');
+    }
+
+    set textContent(val) {
+      this.children = [];
+      this._text = String(val ?? '');
+    }
+
+    setAttribute(name, val) {
+      const str = String(val);
+      this.attributes.set(name, str);
+      if (name === 'id') {
+        this.id = str;
+        this.doc.byIdMap.set(str, this);
+      } else if (name === 'checked') {
+        this.checked = val !== false && val !== 'false';
+      } else if (name === 'open') {
+        this.open = true;
+      } else if (name === 'value') {
+        this.value = str;
+      } else if (name === 'href') {
+        this.href = str;
+      } else if (name === 'type') {
+        this.type = str;
+      }
+    }
+
+    getAttribute(name) {
+      if (name === 'id' && this.id) return this.id;
+      return this.attributes.has(name) ? this.attributes.get(name) : null;
+    }
+
+    removeAttribute(name) {
+      this.attributes.delete(name);
+      if (name === 'open') this.open = false;
+    }
+
+    hasAttribute(name) {
+      return this.attributes.has(name);
+    }
+
+    append(...nodes) {
+      for (const n of nodes) {
+        if (n === null || n === undefined || n === false) continue;
+        const item = typeof n === 'string' ? new FakeTextNode(n) : n;
+        if (item instanceof FakeElement) item.parentNode = this;
+        this.children.push(item);
+      }
+    }
+
+    prepend(...nodes) {
+      const normalized = nodes
+        .filter(n => n !== null && n !== undefined && n !== false)
+        .map(n => {
+          const item = typeof n === 'string' ? new FakeTextNode(n) : n;
+          if (item instanceof FakeElement) item.parentNode = this;
+          return item;
+        });
+      this.children.unshift(...normalized);
+    }
+
+    replaceChildren(...nodes) {
+      this.children = [];
+      this._text = '';
+      this.append(...nodes);
+    }
+
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    }
+
+    removeEventListener(type, fn) {
+      const list = this.listeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx !== -1) list.splice(idx, 1);
+    }
+
+    async dispatchEvent(event) {
+      const ev = {
+        preventDefault() {},
+        target: this,
+        ...event,
+      };
+      const list = [...(this.listeners.get(ev.type) || [])];
+      for (const fn of list) {
+        await fn(ev);
+      }
+    }
+
+    click() {
+      return this.dispatchEvent({ type: 'click' });
+    }
+
+    focus() {
+      this.doc.activeElement = this;
+    }
+
+    showModal() {
+      this.open = true;
+      this.attributes.set('open', '');
+    }
+
+    close() {
+      this.open = false;
+      this.attributes.delete('open');
+    }
+
+    _walk(pred, out = []) {
+      for (const child of this.children) {
+        if (!(child instanceof FakeElement)) continue;
+        if (pred(child)) out.push(child);
+        child._walk(pred, out);
+      }
+      return out;
+    }
+
+    querySelectorAll(selector) {
+      if (selector === '[data-friends-filter]') {
+        return this._walk(el => el.dataset.friendsFilter !== undefined);
+      }
+      if (selector === '.friends-section[data-section]') {
+        return this._walk(
+          el => el.className.split(/\s+/).includes('friends-section') && el.dataset.section !== undefined
+        );
+      }
+      if (selector === 'input[name="gameId"]') {
+        return this._walk(el => el.tagName === 'INPUT' && el.getAttribute('name') === 'gameId');
+      }
+      if (selector === 'input[name="gameId"]:checked') {
+        return this._walk(el => el.tagName === 'INPUT' && el.getAttribute('name') === 'gameId' && el.checked);
+      }
+      if (selector === 'button') {
+        return this._walk(el => el.tagName === 'BUTTON');
+      }
+      if (selector.startsWith('.')) {
+        const cls = selector.slice(1);
+        return this._walk(el => el.className.split(/\s+/).includes(cls));
+      }
+      return [];
+    }
+
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] || null;
+    }
+  }
+
+  class FakeTextNode {
+    constructor(text) {
+      this.textContent = String(text ?? '');
+    }
+  }
+
+  const doc = {
+    byIdMap: new Map(),
+    activeElement: null,
+    createElement(tag) {
+      return new FakeElement(this, tag);
+    },
+    getElementById(id) {
+      return this.byIdMap.get(id) || null;
+    },
+  };
+
+  function make(tag, id, className = '') {
+    const el = doc.createElement(tag);
+    if (id) el.setAttribute('id', id);
+    if (className) el.className = className;
+    return el;
+  }
+
+  const root = make('main', 'friends');
+  const filters = ['all', 'friends', 'search', 'requests', 'invites'].map(key => {
+    const b = make('button');
+    b.dataset.friendsFilter = key;
+    return b;
+  });
+  const sections = ['friends', 'invites', 'search', 'requests', 'requests'].map(key => {
+    const s = make('section', '', 'friends-section');
+    s.dataset.section = key;
+    return s;
+  });
+
+  const ids = [
+    ['button', 'friendsRefresh'],
+    ['span', 'countFriends'],
+    ['span', 'countIncoming'],
+    ['span', 'countOutgoing'],
+    ['span', 'countInvites'],
+    ['span', 'friendsSectionBadge'],
+    ['span', 'incomingSectionBadge'],
+    ['span', 'outgoingSectionBadge'],
+    ['span', 'invitesSectionBadge'],
+    ['div', 'friendsGlobalBanner'],
+    ['h2', 'friendsGlobalTitle'],
+    ['p', 'friendsGlobalText'],
+    ['button', 'friendsRetryConnect'],
+    ['a', 'friendsAccountLink'],
+    ['p', 'friendsListStatus'],
+    ['ul', 'friendsList'],
+    ['form', 'userSearchForm'],
+    ['input', 'userSearchInput'],
+    ['button', 'userSearchSubmit'],
+    ['button', 'userSearchClear'],
+    ['p', 'userSearchStatus'],
+    ['ul', 'userSearchResults'],
+    ['p', 'incomingRequestsStatus'],
+    ['ul', 'incomingRequestsList'],
+    ['p', 'outgoingRequestsStatus'],
+    ['ul', 'outgoingRequestsList'],
+    ['form', 'quickGameInviteForm'],
+    ['select', 'inviteFriendSelect'],
+    ['select', 'inviteGameSelect'],
+    ['button', 'quickGameInviteSubmit'],
+    ['p', 'quickGameInviteStatus'],
+    ['p', 'gameInvitesStatus'],
+    ['ul', 'incomingGameInvites'],
+    ['ul', 'outgoingGameInvites'],
+    ['dialog', 'friendProfileDialog'],
+    ['div', 'profileDialogAvatar'],
+    ['h2', 'profileDialogTitle'],
+    ['p', 'profileDialogHandle'],
+    ['p', 'profileDialogMeta'],
+    ['p', 'profileDialogDmStub'],
+    ['p', 'profileDialogStatus'],
+    ['button', 'profileDialogInviteBtn'],
+    ['button', 'profileDialogCloseBtn'],
+    ['dialog', 'gameInviteDialog'],
+    ['form', 'gameInviteDialogForm'],
+    ['div', 'inviteDialogAvatar'],
+    ['p', 'inviteDialogRecipient'],
+    ['div', 'inviteDialogGames'],
+    ['p', 'inviteDialogStatus'],
+    ['button', 'inviteDialogSubmitBtn'],
+    ['button', 'inviteDialogCancelBtn'],
+  ];
+  for (const [tag, id] of ids) {
+    root.append(make(tag, id));
+  }
+  root.append(...filters, ...sections);
+
+  const win = {
+    listeners: new Map(),
+    DragosFriendsAPI: null,
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = this.listeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx !== -1) list.splice(idx, 1);
+    },
+  };
+
+  return { doc, root, win };
+}
+
+function createMockAuthClient() {
+  let listener = null;
+  let unsubscribed = false;
+  return {
+    get unsubscribed() {
+      return unsubscribed;
+    },
+    auth: {
+      onAuthStateChange(cb) {
+        listener = cb;
+        return {
+          data: {
+            subscription: {
+              unsubscribe() {
+                unsubscribed = true;
+                listener = null;
+              },
+            },
+          },
+        };
+      },
+    },
+    emit(event, session) {
+      assert.ok(listener, 'Auth state listener must be registered before emit');
+      const ret = listener(event, session);
+      assert.equal(ret, undefined, 'onAuthStateChange callback must remain synchronous and non-blocking');
+    },
+  };
+}
 
 test('friends page preserves XSS-safe DOM creation, loading docs, and honest MVP constraints', () => {
   assert.doesNotMatch(friendsJs, /\.innerHTML\s*=/);
@@ -44,13 +382,21 @@ test('friends page preserves XSS-safe DOM creation, loading docs, and honest MVP
   assert.doesNotMatch(liveFriendsHtml, /<script[^>]+src=["']js\/friends-api\.js/i);
   assert.match(friendsHtml, /community-session\.js/);
   assert.match(friendsHtml, /js\/friends-api\.js/);
-  assert.match(friendsHtml, /js\/friends-ui\.js\?v=42-2/);
+  assert.match(friendsHtml, /js\/friends-ui\.js\?v=42-3/);
+
+  // Shared Supabase client reuse & synchronous onAuthStateChange
+  assert.match(friendsJs, /import\(['"]\.\/community-session\.js['"]\)/);
+  assert.doesNotMatch(friendsJs, /\bcreateClient\s*\(/);
+  assert.doesNotMatch(friendsJs, /onAuthStateChange\s*\(\s*async\b/);
 
   // Only games/tic-tac-toe-online.js is supported in Sprint 04A
   assert.equal(SUPPORTED_GAME_ID, 'games/tic-tac-toe-online.js');
   assert.deepEqual(IMPLEMENTED_GAMES.map(g => g.id), ['games/tic-tac-toe-online.js']);
   assert.doesNotMatch(friendsJs, /'tic-tac-toe'|button\.html|Кнопка бессмысленности/);
   assert.doesNotMatch(friendsHtml, /Кнопка бессмысленности|шашк|морской\s+бой|мафи|пиксель/i);
+
+  // Neutral PROFILE_REQUIRED copy (covers both profile completion and account status review)
+  assert.doesNotMatch(friendsJs, /Нужно заполнить профиль|Заполни профиль в аккаунте/);
 
   // No unsupported outgoing cancellation
   assert.deepEqual(ALLOWED_DECISIONS, ['accept', 'decline']);
@@ -132,7 +478,7 @@ test('contract tests cover all friend request, removal, and game invitation scen
     err => err instanceof FriendsApiError && err.code === 'PAIR_EXISTS'
   );
 
-  // 2. Authentication failures (AUTH_REQUIRED, PROFILE_REQUIRED)
+  // 2. Authentication & access restriction failures (AUTH_REQUIRED, PROFILE_REQUIRED)
   for (const code of ['AUTH_REQUIRED', 'PROFILE_REQUIRED']) {
     await assert.rejects(
       () => callFriendsApi({ listFriends: async () => fail(code) }, 'listFriends'),
@@ -297,3 +643,332 @@ test('normalizers parse exact Sprint 04A response structures cleanly', () => {
   assert.equal(resolveGameMeta('games/tic-tac-toe-online.js').supported, true);
   assert.equal(resolveGameMeta('tic-tac-toe').supported, false);
 });
+
+test('R-05: user identity comparison uses stable UUIDs exclusively when both exist, falling back to username only when absent', () => {
+  assert.equal(isStableUuid(UUID_1), true);
+  assert.equal(isStableUuid('not-a-uuid'), false);
+
+  // Two distinct accounts sharing the exact same username must NEVER collide
+  assert.equal(
+    isSameUserIdentity(
+      { userId: UUID_1, username: 'alex' },
+      { userId: UUID_2, username: 'alex' }
+    ),
+    false
+  );
+  assert.equal(
+    findRelationshipForUser(
+      { userId: UUID_4, username: 'alex' },
+      {
+        friends: [{ userId: UUID_1, username: 'alex' }],
+        incomingRequests: [{ requestId: UUID_3, user: { userId: UUID_2, username: 'alex' } }],
+        outgoingRequests: [{ requestId: UUID_5, user: { userId: UUID_3, username: 'alex' } }],
+      }
+    ),
+    'none'
+  );
+
+  // Same UUID matches even if username casing/handle changed
+  assert.equal(
+    findRelationshipForUser(
+      { userId: UUID_1.toUpperCase(), username: 'new_alex' },
+      { friends: [{ userId: UUID_1, username: 'old_alex' }] }
+    ),
+    'friend'
+  );
+
+  // Fallback to case-insensitive username ONLY when a stable UUID is missing
+  assert.equal(
+    findRelationshipForUser(
+      { userId: '', username: 'alex_fallback' },
+      { outgoingRequests: [{ requestId: UUID_2, user: { userId: UUID_3, username: 'Alex_Fallback' } }] }
+    ),
+    'outgoing'
+  );
+});
+
+test('R-01: logout clears all social state, dialogs, search, and counters immediately and drops late responses', async () => {
+  const { doc, root, win } = createFakeDom();
+  const authClient = createMockAuthClient();
+
+  let slowLists = null;
+  let slowSearch = null;
+  const api = {
+    listFriends: async () => (slowLists ? slowLists.promise : ok([{ userId: UUID_2, username: 'alice_a', displayName: 'Алиса А', avatar: '🦊' }])),
+    listFriendRequests: async () =>
+      ok([
+        { id: UUID_3, direction: 'incoming', createdAt: '2026-12-13T20:00:00Z', user: { userId: UUID_4, username: 'bob_a', displayName: 'Боб А', avatar: '🐻' } },
+        { id: UUID_5, direction: 'outgoing', createdAt: '2026-12-13T20:01:00Z', user: { userId: UUID_1, username: 'claire_a', displayName: 'Клэр А', avatar: '🌙' } },
+      ]),
+    listGameInvites: async () =>
+      ok([
+        {
+          id: 'aaaa1111-1111-4111-8111-111111111111',
+          direction: 'incoming',
+          gameId: SUPPORTED_GAME_ID,
+          status: 'pending',
+          createdAt: '2026-12-13T20:02:00Z',
+          expiresAt: '2026-12-13T20:17:00Z',
+          user: { userId: UUID_2, username: 'alice_a', displayName: 'Алиса А', avatar: '🦊' },
+        },
+      ]),
+    searchUsers: async q => (slowSearch ? slowSearch.promise : ok([{ userId: '66666666-6666-4666-8666-666666666666', username: q, displayName: 'Гость А', avatar: '🚀' }])),
+    sendFriendRequest: async () => ok({ id: UUID_4, status: 'pending' }),
+    respondToFriendRequest: async () => ok({ id: UUID_3, status: 'accepted' }),
+    removeFriend: async id => ok({ id, status: 'removed' }),
+    createGameInvite: async () => ok({ id: UUID_5, status: 'pending', expiresAt: '2026-12-13T20:30:00Z' }),
+    respondToGameInvite: async () => ok({ id: UUID_5, status: 'accepted' }),
+  };
+
+  const controller = initFriendsPage({ root, api, doc, win, authClient });
+  authClient.emit('INITIAL_SESSION', { user: { id: UUID_1 } });
+  await flushAsync();
+
+  // Populate search results and open profile dialog
+  doc.getElementById('userSearchInput').value = 'guest_a';
+  await doc.getElementById('userSearchForm').dispatchEvent({ type: 'submit' });
+  const profileBtn = doc.getElementById('friendsList').querySelectorAll('button')[0];
+  await profileBtn.click();
+  assert.equal(doc.getElementById('friendProfileDialog').open, true);
+  assert.equal(controller.getState().friends.length, 1);
+  assert.equal(controller.getState().searchResults.length, 1);
+
+  // Trigger slow pending operations BEFORE logout
+  slowLists = deferred();
+  slowSearch = deferred();
+  const pendingRefresh = controller.refresh();
+  doc.getElementById('userSearchInput').value = 'late_user';
+  const pendingSearch = doc.getElementById('userSearchForm').dispatchEvent({ type: 'submit' });
+
+  const prevLoadToken = controller.getState().loadToken;
+  const prevSearchToken = controller.getState().searchToken;
+
+  // Fire SIGNED_OUT
+  authClient.emit('SIGNED_OUT', null);
+
+  // Synchronous immediate cleanup checks
+  const st = controller.getState();
+  assert.equal(st.friends.length, 0);
+  assert.equal(st.incomingRequests.length, 0);
+  assert.equal(st.outgoingRequests.length, 0);
+  assert.equal(st.incomingInvites.length, 0);
+  assert.equal(st.outgoingInvites.length, 0);
+  assert.equal(st.searchResults.length, 0);
+  assert.equal(st.searchQuery, '');
+  assert.equal(st.activeProfileUser, null);
+  assert.equal(st.activeInviteUser, null);
+  assert.ok(st.loadToken > prevLoadToken);
+  assert.ok(st.searchToken > prevSearchToken);
+  assert.equal(doc.getElementById('friendProfileDialog').open, false);
+  assert.equal(doc.getElementById('userSearchInput').value, '');
+  assert.equal(doc.getElementById('userSearchResults').children.length, 0);
+  assert.equal(doc.getElementById('countFriends').textContent, '0');
+  assert.equal(doc.getElementById('countIncoming').textContent, '0');
+  assert.equal(doc.getElementById('countOutgoing').textContent, '0');
+  assert.equal(doc.getElementById('countInvites').textContent, '0');
+  assert.equal(doc.getElementById('friendsGlobalBanner').dataset.state, 'auth');
+
+  // Resolve late pending responses after SIGNED_OUT — must NOT repopulate
+  slowLists.resolve(ok([{ userId: UUID_2, username: 'alice_a', displayName: 'Алиса А', avatar: '🦊' }]));
+  slowSearch.resolve(ok([{ userId: UUID_3, username: 'late_user', displayName: 'Поздний', avatar: '👻' }]));
+  await Promise.all([pendingRefresh, pendingSearch]);
+  await flushAsync();
+
+  assert.equal(controller.getState().friends.length, 0);
+  assert.equal(controller.getState().searchResults.length, 0);
+  assert.equal(doc.getElementById('friendsList').textContent.includes('Алиса'), false);
+  assert.equal(doc.getElementById('userSearchResults').children.length, 0);
+
+  controller.destroy();
+  assert.equal(authClient.unsubscribed, true);
+});
+
+test('R-01: switching accounts clears previous user immediately, defers new fetch past onAuthStateChange, and ignores late responses', async () => {
+  const { doc, root, win } = createFakeDom();
+  const authClient = createMockAuthClient();
+
+  let activeUser = 'A';
+  let slowFriendFromA = null;
+  let listCalls = 0;
+
+  const api = {
+    listFriends: async () => {
+      listCalls += 1;
+      if (slowFriendFromA && activeUser === 'A') return slowFriendFromA.promise;
+      if (activeUser === 'A') {
+        return ok([{ userId: UUID_2, username: 'friend_of_a', displayName: 'Друг А', avatar: '🅰️' }]);
+      }
+      return ok([{ userId: UUID_3, username: 'friend_of_b', displayName: 'Друг Б', avatar: '🅱️' }]);
+    },
+    listFriendRequests: async () => ok([]),
+    listGameInvites: async () => ok([]),
+    searchUsers: async () => ok([]),
+    sendFriendRequest: async () => ok({ id: UUID_4, status: 'pending' }),
+    respondToFriendRequest: async () => ok({ id: UUID_4, status: 'accepted' }),
+    removeFriend: async id => ok({ id, status: 'removed' }),
+    createGameInvite: async () => ok({ id: UUID_4, status: 'pending', expiresAt: '2026-12-13T20:30:00Z' }),
+    respondToGameInvite: async () => ok({ id: UUID_4, status: 'accepted' }),
+  };
+
+  const controller = initFriendsPage({ root, api, doc, win, authClient });
+  authClient.emit('INITIAL_SESSION', { user: { id: UUID_1 } });
+  await flushAsync();
+  assert.equal(controller.getState().friends[0].username, 'friend_of_a');
+
+  // TOKEN_REFRESHED for same user must NOT wipe state
+  authClient.emit('TOKEN_REFRESHED', { user: { id: UUID_1 } });
+  assert.equal(controller.getState().friends.length, 1);
+
+  // Start slow request under A, then switch synchronously to user B
+  slowFriendFromA = deferred();
+  const lateAPromise = controller.refresh();
+  const callsBeforeSwitch = listCalls;
+  activeUser = 'B';
+
+  authClient.emit('SIGNED_IN', { user: { id: UUID_4 } });
+
+  // Synchronously cleared & NO API call ran inside onAuthStateChange
+  assert.equal(controller.getState().friends.length, 0);
+  assert.equal(listCalls, callsBeforeSwitch, 'API calls must be deferred outside onAuthStateChange');
+  assert.equal(doc.getElementById('friendsList').textContent.includes('Друг А'), false);
+
+  // Wait for deferred refresh of B, then resolve late response from A
+  await flushAsync();
+  slowFriendFromA.resolve(ok([{ userId: UUID_2, username: 'friend_of_a', displayName: 'Друг А', avatar: '🅰️' }]));
+  await lateAPromise;
+  await flushAsync();
+
+  assert.equal(controller.getState().friends.length, 1);
+  assert.equal(controller.getState().friends[0].username, 'friend_of_b');
+  assert.equal(doc.getElementById('friendsList').textContent.includes('Друг А'), false);
+
+  controller.destroy();
+});
+
+test('R-03: expired invitation response refreshes invite list, removes pending actions, shows expired state, and preserves server enforcement', async () => {
+  const { doc, root, win } = createFakeDom();
+  const inviteId = 'bbbb1111-1111-4111-8111-111111111111';
+  let serverStatus = 'pending';
+  let inviteListCalls = 0;
+
+  const api = {
+    listFriends: async () => ok([{ userId: UUID_2, username: 'dragosh', displayName: 'Драгош', avatar: '🎮' }]),
+    listFriendRequests: async () => ok([]),
+    listGameInvites: async () => {
+      inviteListCalls += 1;
+      return ok([
+        {
+          id: inviteId,
+          direction: 'incoming',
+          gameId: SUPPORTED_GAME_ID,
+          status: serverStatus,
+          createdAt: '2026-12-13T18:00:00Z',
+          // Even a past timestamp preserves pending buttons if server status is pending (server-side enforcement)
+          expiresAt: '2020-01-01T00:00:00Z',
+          user: { userId: UUID_2, username: 'dragosh', displayName: 'Драгош', avatar: '🎮' },
+        },
+      ]);
+    },
+    searchUsers: async () => ok([]),
+    sendFriendRequest: async () => ok({ id: UUID_3, status: 'pending' }),
+    respondToFriendRequest: async () => ok({ id: UUID_3, status: 'accepted' }),
+    removeFriend: async id => ok({ id, status: 'removed' }),
+    createGameInvite: async () => ok({ id: UUID_3, status: 'pending', expiresAt: '2026-12-13T20:30:00Z' }),
+    respondToGameInvite: async () => {
+      serverStatus = 'expired';
+      return fail('EXPIRED');
+    },
+  };
+
+  const controller = initFriendsPage({ root, api, doc, win });
+  await flushAsync();
+
+  const initialButtons = doc.getElementById('incomingGameInvites').querySelectorAll('button');
+  assert.equal(initialButtons.length, 2, 'Server status pending keeps buttons until server says expired/EXPIRED');
+  const callsBeforeClick = inviteListCalls;
+
+  await initialButtons[0].click();
+  await flushAsync();
+
+  assert.ok(inviteListCalls > callsBeforeClick, 'listGameInvites must be refreshed after EXPIRED');
+  const afterButtons = doc.getElementById('incomingGameInvites').querySelectorAll('button');
+  assert.equal(afterButtons.length, 0, 'Pending actions must be removed from expired invitation');
+  assert.match(doc.getElementById('incomingGameInvites').textContent, /Истекло/);
+  assert.equal(doc.getElementById('gameInvitesStatus').dataset.tone, 'error');
+  assert.equal(doc.getElementById('gameInvitesStatus').textContent, ERROR_MESSAGES.EXPIRED);
+
+  controller.destroy();
+});
+
+test('R-04: clicking search Reset mid-flight increments searchToken, restores button, clears UI, and ignores late search response', async () => {
+  const { doc, root, win } = createFakeDom();
+  const delayedSearch = deferred();
+
+  const api = {
+    listFriends: async () => ok([]),
+    listFriendRequests: async () => ok([]),
+    listGameInvites: async () => ok([]),
+    searchUsers: async () => delayedSearch.promise,
+    sendFriendRequest: async () => ok({ id: UUID_3, status: 'pending' }),
+    respondToFriendRequest: async () => ok({ id: UUID_3, status: 'accepted' }),
+    removeFriend: async id => ok({ id, status: 'removed' }),
+    createGameInvite: async () => ok({ id: UUID_3, status: 'pending', expiresAt: '2026-12-13T20:30:00Z' }),
+    respondToGameInvite: async () => ok({ id: UUID_3, status: 'accepted' }),
+  };
+
+  const controller = initFriendsPage({ root, api, doc, win });
+  await flushAsync();
+
+  const input = doc.getElementById('userSearchInput');
+  const submit = doc.getElementById('userSearchSubmit');
+  const clearBtn = doc.getElementById('userSearchClear');
+  input.value = 'delayed_user';
+  const submitPromise = doc.getElementById('userSearchForm').dispatchEvent({ type: 'submit' });
+
+  assert.equal(submit.disabled, true);
+  const tokenDuringSearch = controller.getState().searchToken;
+
+  await clearBtn.click();
+  assert.ok(controller.getState().searchToken > tokenDuringSearch);
+  assert.equal(submit.disabled, false);
+  assert.equal(input.value, '');
+  assert.equal(doc.getElementById('userSearchResults').children.length, 0);
+
+  delayedSearch.resolve(ok([{ userId: UUID_2, username: 'delayed_user', displayName: 'Поздний', avatar: '🐢' }]));
+  await submitPromise;
+  await flushAsync();
+
+  assert.equal(controller.getState().hasSearched, false);
+  assert.equal(controller.getState().searchResults.length, 0);
+  assert.equal(doc.getElementById('userSearchResults').children.length, 0);
+  assert.equal(doc.getElementById('userSearchStatus').dataset.tone, undefined);
+
+  controller.destroy();
+});
+
+test('PROFILE_REQUIRED shows neutral access/profile/review wording in both error helper and page banner', async () => {
+  const { doc, root, win } = createFakeDom();
+  const api = {
+    listFriends: async () => fail('PROFILE_REQUIRED'),
+    listFriendRequests: async () => fail('PROFILE_REQUIRED'),
+    listGameInvites: async () => fail('PROFILE_REQUIRED'),
+    searchUsers: async () => fail('PROFILE_REQUIRED'),
+    sendFriendRequest: async () => fail('PROFILE_REQUIRED'),
+    respondToFriendRequest: async () => fail('PROFILE_REQUIRED'),
+    removeFriend: async id => fail('PROFILE_REQUIRED'),
+    createGameInvite: async () => fail('PROFILE_REQUIRED'),
+    respondToGameInvite: async () => fail('PROFILE_REQUIRED'),
+  };
+
+  const controller = initFriendsPage({ root, api, doc, win });
+  await flushAsync();
+
+  assert.equal(doc.getElementById('friendsGlobalBanner').dataset.state, 'auth');
+  assert.equal(doc.getElementById('friendsGlobalTitle').textContent, 'Раздел друзей сейчас недоступен');
+  assert.match(doc.getElementById('friendsGlobalText').textContent, /недоступен раздел друзей/);
+  assert.match(doc.getElementById('friendsGlobalText').textContent, /проверка статуса аккаунта/);
+  assert.doesNotMatch(doc.getElementById('friendsGlobalText').textContent, /Заполни профиль/i);
+
+  controller.destroy();
+});
+
