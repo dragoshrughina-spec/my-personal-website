@@ -1,0 +1,73 @@
+/* DRAGOSVSEGDA V4 Design Tokens
+ * Scoped with --dsv-* prefix to coexist safely alongside css/style.css.
+ * --dsv-bg tracks --lilac so dynamic Firebase site-settings color stays live.
+ */
+
+:root {
+  /* Colors */
+  --dsv-bg: var(--lilac, #c9b8ff);
+  --dsv-bg-dot: rgba(30, 27, 46, 0.16);
+  --dsv-ink: #1e1b2e;
+  --dsv-ink-soft: #433d5c;
+  --dsv-ink-muted: #5a5375;
+  --dsv-surface: #fffdf7;
+  --dsv-surface-alt: #f7f2e4;
+  --dsv-surface-tint: #f1ebff;
+
+  /* Expressive Accents */
+  --dsv-accent-lemon: #ffe45c;
+  --dsv-accent-pink: #ff82a9;
+  --dsv-accent-mint: #8cf0c4;
+  --dsv-accent-sky: #9cd9ff;
+  --dsv-accent-peach: #ffbe86;
+
+  /* Borders & Focus */
+  --dsv-border-color: var(--dsv-ink);
+  --dsv-focus-ring: #1e1b2e;
+  --dsv-focus-glow: #ffe45c;
+
+  /* Typography */
+  --dsv-font-display: 'Rubik Mono One', 'Rubik', sans-serif;
+  --dsv-font-sans: 'Rubik', system-ui, -apple-system, sans-serif;
+  --dsv-text-xs: 0.8125rem;
+  --dsv-text-sm: 0.9375rem;
+  --dsv-text-base: 1.0625rem;
+  --dsv-text-lg: 1.25rem;
+  --dsv-text-xl: clamp(1.25rem, 2.8vw, 1.625rem);
+  --dsv-text-hero: clamp(1.75rem, 6vw, 3.65rem);
+  --dsv-leading-tight: 1.06;
+  --dsv-leading-snug: 1.32;
+  --dsv-leading-body: 1.62;
+
+  /* Borders, Radii & Tactile Shadows */
+  --dsv-border-w: 3px;
+  --dsv-border-thin: 2px;
+  --dsv-radius-sm: 12px;
+  --dsv-radius-md: 18px;
+  --dsv-radius-lg: 24px;
+  --dsv-radius-pill: 999px;
+  --dsv-shadow-xs: 2px 2px 0 var(--dsv-ink);
+  --dsv-shadow-sm: 3px 3px 0 var(--dsv-ink);
+  --dsv-shadow-md: 6px 6px 0 var(--dsv-ink);
+  --dsv-shadow-lg: 9px 9px 0 var(--dsv-ink);
+
+  /* Spacing & Layout */
+  --dsv-space-1: 4px;
+  --dsv-space-2: 8px;
+  --dsv-space-3: 12px;
+  --dsv-space-4: 16px;
+  --dsv-space-5: 24px;
+  --dsv-space-6: 32px;
+  --dsv-space-7: 48px;
+  --dsv-container-page: 720px;
+  --dsv-container-home: 1080px;
+  --dsv-touch-min: 44px;
+
+  /* Motion & Layering */
+  --dsv-ease-snap: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --dsv-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --dsv-dur-fast: 120ms;
+  --dsv-dur-base: 200ms;
+  --dsv-z-nav: 30;
+  --dsv-z-skip: 100;
+}

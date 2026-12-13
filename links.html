@@ -8,19 +8,25 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css?v=chats-1">
+<link rel="stylesheet" href="css/design-tokens-v4.css?v=v4-1">
+<link rel="stylesheet" href="css/navigation-v4.css?v=v4-1">
 </head>
 <body>
 <div class="wrap">
 
 <header class="site-navigation">
-<a class="account-entry" href="account.html">👤 Аккаунт</a>
-<nav aria-label="Разделы">
-  <a href="index.html">Привет</a>
-  <a href="links.html" aria-current="page">Ссылки</a>
-  <a href="games.html">Сыграть</a>
-  <a href="posts.html">Посты</a>
-  <a href="chats.html">Чаты</a>
-</nav>
+  <a class="dsv-skip-link" href="#links">Перейти к содержимому</a>
+  <div class="dsv-nav-lead">
+    <a class="account-entry" href="account.html">👤 Аккаунт</a>
+    <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
+  </div>
+  <nav class="dsv-nav-links" aria-label="Разделы">
+    <a href="index.html">Привет</a>
+    <a href="links.html" aria-current="page">Ссылки</a>
+    <a href="games.html">Сыграть</a>
+    <a href="posts.html">Посты</a>
+    <a href="chats.html">Чаты</a>
+  </nav>
 </header>
 
 <main class="panel on" id="links">
