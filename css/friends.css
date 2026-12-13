@@ -1,0 +1,849 @@
+/* DRAGOSVSEGDA 4.2 — Friends System MVP
+ * Scoped strictly to .friends-page and .friends-* classes so css/style.css,
+ * other pages, and global navigation stay untouched.
+ */
+
+.friends-page {
+  --fr-surface-alt: #f7f2e4;
+  --fr-surface-tint: #f1ebff;
+  --fr-ink-soft: #433d5c;
+  --fr-sky: #9cd9ff;
+  --fr-peach: #ffbe86;
+  --fr-danger-bg: #ffe2ea;
+  --fr-danger-ink: #8a1030;
+  --fr-ok-bg: #dffce9;
+  --fr-ok-ink: #115832;
+  --fr-warn-bg: #fff3c4;
+}
+
+.friends-page .wrap {
+  max-width: 980px;
+}
+
+.friends-skip-link {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.friends-skip-link:focus-visible {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 10px 18px;
+  overflow: visible;
+  clip-path: none;
+  z-index: 120;
+  background: var(--lemon);
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+  border: 3px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 4px 4px 0 var(--ink);
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.friends-page .site-navigation nav a,
+.friends-page .site-navigation .account-entry {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.friends-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.friends-main h1 {
+  font-size: clamp(28px, 8vw, 48px);
+  line-height: 1.05;
+  overflow-wrap: break-word;
+}
+
+.friends-main h2 {
+  font-size: clamp(17px, 4.2vw, 22px);
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+.friends-main h3 {
+  font-family: 'Rubik', system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fr-ink-soft);
+  margin: 0 0 10px;
+}
+
+.friends-main :focus-visible,
+.friends-dialog :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--lemon);
+}
+
+/* Hero header */
+
+.friends-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px 20px;
+}
+
+.friends-hero-copy {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.friends-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--pink);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.friends-lead {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--fr-ink-soft);
+  max-width: 56ch;
+  overflow-wrap: anywhere;
+}
+
+.friends-lead code {
+  font-family: inherit;
+  font-weight: 700;
+  background: var(--fr-surface-alt);
+  padding: 1px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+}
+
+.friends-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* Summary stats */
+
+.friends-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.friends-stat-chip {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--fr-surface-alt);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+  min-width: 0;
+}
+
+.friends-stat-chip--mint { background: var(--mint); }
+.friends-stat-chip--lemon { background: var(--lemon); }
+.friends-stat-chip--sky { background: var(--fr-sky); }
+.friends-stat-chip--pink { background: #ffd1e0; }
+
+.friends-stat-chip dt {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.friends-stat-chip dd {
+  margin: 0;
+  font-family: 'Rubik Mono One', 'Rubik', sans-serif;
+  font-size: 22px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+/* Global status banner */
+
+.friends-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  background: var(--fr-surface-alt);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.friends-banner[data-state="unavailable"],
+.friends-banner[data-state="error"] {
+  background: var(--fr-danger-bg);
+}
+
+.friends-banner[data-state="ready"] {
+  background: var(--fr-ok-bg);
+}
+
+.friends-banner[data-state="auth"] {
+  background: var(--fr-warn-bg);
+}
+
+.friends-banner-body {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.friends-banner-body strong {
+  display: block;
+  font-size: 16px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.friends-banner-body p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.friends-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Filter bar */
+
+.friends-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.friends-filter-btn {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--ink);
+  background: var(--fr-surface-alt);
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 100ms ease;
+}
+
+.friends-filter-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.friends-filter-btn[aria-pressed="true"] {
+  background: var(--lemon);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+/* Workspace grid */
+
+.friends-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.friends-col-primary,
+.friends-col-secondary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+
+.friends-section {
+  min-width: 0;
+  padding: 18px;
+  background: var(--fr-surface-alt);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.friends-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.friends-section-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.friends-subsection {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 2px dashed rgba(30, 27, 46, 0.25);
+}
+
+.friends-status {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fr-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.friends-status:empty {
+  display: none;
+}
+
+.friends-status[data-tone="error"] {
+  color: var(--fr-danger-ink);
+  font-weight: 700;
+}
+
+.friends-status[data-tone="ok"] {
+  color: var(--fr-ok-ink);
+  font-weight: 700;
+}
+
+.friends-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fr-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+/* Forms & controls */
+
+.friends-search-form,
+.friends-invite-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.friends-search-form label,
+.friends-invite-form label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.friends-search-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.friends-search-controls input,
+.friends-invite-form select {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 12px;
+}
+
+.friends-invite-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 10px;
+}
+
+.friends-invite-submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+/* Tactile buttons scoped to .friends-page */
+
+.friends-page .again {
+  margin-top: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 15px;
+  line-height: 1.2;
+  text-decoration: none;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  box-shadow: 3px 3px 0 var(--ink);
+  transition: transform 100ms ease, box-shadow 100ms ease, background-color 100ms ease;
+}
+
+.friends-page .again:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.friends-page .again:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.friends-page .again:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.friends-btn-primary {
+  background: var(--lemon);
+}
+
+.friends-btn-secondary {
+  background: var(--paper);
+}
+
+.friends-btn-mint {
+  background: var(--mint);
+}
+
+.friends-btn-danger {
+  background: var(--fr-danger-bg);
+  color: var(--fr-danger-ink);
+}
+
+.friends-btn-link {
+  background: var(--mint);
+}
+
+.friends-btn-sm {
+  min-height: 44px;
+  padding: 7px 12px;
+  font-size: 14px;
+}
+
+/* Cards & lists */
+
+.friends-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.friends-empty-box {
+  padding: 14px;
+  background: var(--paper);
+  border: 2px dashed rgba(30, 27, 46, 0.35);
+  border-radius: 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fr-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.friends-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 15px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.friends-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.friends-avatar {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  line-height: 1;
+  background: var(--fr-surface-tint);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.friends-avatar--lg {
+  width: 56px;
+  height: 56px;
+  flex-basis: 56px;
+  font-size: 30px;
+}
+
+.friends-identity {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.friends-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.friends-name {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.friends-handle {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--fr-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.friends-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+  background: var(--fr-surface-alt);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.friends-pill--mint { background: var(--mint); }
+.friends-pill--lemon { background: var(--lemon); }
+.friends-pill--sky { background: var(--fr-sky); }
+.friends-pill--peach { background: var(--fr-peach); }
+.friends-pill--danger {
+  background: var(--fr-danger-bg);
+  color: var(--fr-danger-ink);
+}
+
+.friends-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--fr-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.friends-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.friends-inline-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  background: var(--fr-danger-bg);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.friends-inline-confirm span {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.friends-notice-box {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--fr-warn-bg);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Native dialogs */
+
+.friends-dialog {
+  width: min(460px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  padding: 0;
+  margin: auto;
+  color: var(--ink);
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 8px 8px 0 var(--ink);
+}
+
+.friends-dialog::backdrop {
+  background: rgba(30, 27, 46, 0.55);
+}
+
+.friends-dialog-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 20px;
+  margin: 0;
+}
+
+.friends-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.friends-dialog-head h2 {
+  font-size: clamp(18px, 4vw, 22px);
+  overflow-wrap: anywhere;
+}
+
+.friends-dialog-meta {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fr-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.friends-dialog-meta:empty {
+  display: none;
+}
+
+.friends-dm-stub {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--fr-surface-alt);
+  border: 2px dashed rgba(30, 27, 46, 0.35);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fr-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.friends-game-choices {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--fr-surface-alt);
+}
+
+.friends-game-choices legend {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 0 6px;
+}
+
+#inviteDialogGames {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.friends-game-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.friends-game-option input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+}
+
+.friends-game-option-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.friends-game-option-copy strong {
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.friends-game-option-copy span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--fr-ink-soft);
+}
+
+.friends-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* Responsive adjustments */
+
+@media (max-width: 899px) {
+  .friends-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .friends-page .wrap {
+    padding: 18px 14px 48px;
+  }
+
+  .friends-main {
+    padding: 20px 16px;
+    gap: 16px;
+  }
+
+  .friends-section {
+    padding: 14px;
+  }
+
+  .friends-search-controls input,
+  .friends-invite-form select {
+    font-size: max(1rem, 16px);
+  }
+
+  .friends-card-actions > .again,
+  .friends-dialog-actions > .again,
+  .friends-banner-actions > .again {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 359px) {
+  .friends-page .wrap {
+    padding: 14px 12px 44px;
+  }
+
+  .friends-main {
+    padding: 18px 14px;
+  }
+
+  .friends-section {
+    padding: 12px;
+  }
+
+  .friends-card {
+    padding: 12px;
+  }
+
+  .friends-avatar {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+    font-size: 22px;
+  }
+
+  .friends-filter-btn {
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .friends-page *,
+  .friends-page *::before,
+  .friends-page *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
