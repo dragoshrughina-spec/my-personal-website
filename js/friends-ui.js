@@ -1,4 +1,4 @@
-/* DRAGOSVSEGDA 4.2 — Friends System Frontend UI (Sprint 04B.3)
+/* DRAGOSVSEGDA 4.2 — Friends System Frontend UI (Sprint 04C.2)
  *
  * Будущая интеграция после слияния PR #4 (codex/friends-backend-42):
  *   1. js/community-session.js (единый клиент Supabase; также импортируется внутри js/friends-api.js)
@@ -402,6 +402,8 @@ export function initFriendsPage({
     api: hasFriendsApi(api) ? api : null,
     activeFilter: 'all',
     bannerMode: 'loading',
+    authStatus: 'initializing',
+    authInitialized: false,
     currentAuthUserId: undefined,
     friends: [],
     incomingRequests: [],
@@ -424,6 +426,12 @@ export function initFriendsPage({
     destroyed: false,
   };
 
+  function canRunAuthenticatedRequests() {
+    if (state.destroyed || !state.authInitialized) return false;
+    if (state.authStatus === 'authenticated') return Boolean(state.currentAuthUserId);
+    return state.authStatus === 'fallback';
+  }
+
   function setStatus(el, text, tone = '') {
     if (!el) return;
     el.textContent = text;
@@ -442,12 +450,13 @@ export function initFriendsPage({
   }
 
   function setControlsEnabled(enabled) {
-    if (dom.refreshBtn) dom.refreshBtn.disabled = !enabled;
-    if (dom.searchInput) dom.searchInput.disabled = !enabled;
-    if (dom.searchSubmit) dom.searchSubmit.disabled = !enabled;
-    if (dom.inviteFriendSelect) dom.inviteFriendSelect.disabled = !enabled || state.friends.length === 0;
-    if (dom.inviteGameSelect) dom.inviteGameSelect.disabled = !enabled;
-    if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = !enabled || state.friends.length === 0;
+    const allowed = Boolean(enabled) && canRunAuthenticatedRequests();
+    if (dom.refreshBtn) dom.refreshBtn.disabled = !allowed;
+    if (dom.searchInput) dom.searchInput.disabled = !allowed;
+    if (dom.searchSubmit) dom.searchSubmit.disabled = !allowed;
+    if (dom.inviteFriendSelect) dom.inviteFriendSelect.disabled = !allowed || state.friends.length === 0;
+    if (dom.inviteGameSelect) dom.inviteGameSelect.disabled = !allowed;
+    if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = !allowed || state.friends.length === 0;
   }
 
   function updateCounters() {
@@ -497,7 +506,7 @@ export function initFriendsPage({
 
   function renderFriendSelectOptions() {
     if (!dom.inviteFriendSelect) return;
-    const interactive = Boolean(state.api) && state.currentAuthUserId !== null;
+    const interactive = Boolean(state.api) && canRunAuthenticatedRequests();
     if (!state.friends.length) {
       dom.inviteFriendSelect.replaceChildren(
         createEl(doc, 'option', { attrs: { value: '' }, text: 'Нет друзей для приглашения' })
@@ -544,6 +553,29 @@ export function initFriendsPage({
     return createEl(doc, 'div', { className: 'friends-card-head' }, avatar, identity);
   }
 
+  function clearProfileDialogDom() {
+    if (dom.profileAvatar) dom.profileAvatar.textContent = '🐾';
+    if (dom.profileTitle) dom.profileTitle.textContent = 'Профиль';
+    if (dom.profileHandle) dom.profileHandle.textContent = '@username';
+    if (dom.profileMeta) dom.profileMeta.textContent = '';
+    if (dom.profileInviteBtn) dom.profileInviteBtn.hidden = true;
+    setStatus(dom.profileStatus, '');
+  }
+
+  function clearInviteDialogDom() {
+    if (dom.inviteDialogAvatar) dom.inviteDialogAvatar.textContent = '🎮';
+    if (dom.inviteDialogRecipient) dom.inviteDialogRecipient.textContent = '@friend';
+    if (dom.inviteDialogSubmitBtn) dom.inviteDialogSubmitBtn.disabled = false;
+    const firstRadio = dom.inviteDialogGames?.querySelector('input[name="gameId"]');
+    if (firstRadio) firstRadio.checked = true;
+    setStatus(dom.inviteDialogStatus, '');
+  }
+
+  function clearDialogDom() {
+    clearProfileDialogDom();
+    clearInviteDialogDom();
+  }
+
   function openDialog(dialog, triggerEl) {
     if (!dialog) return;
     state.lastFocusedElement = triggerEl || doc.activeElement;
@@ -560,16 +592,27 @@ export function initFriendsPage({
       dialog.close();
     }
     dialog.removeAttribute('open');
-    if (restoreFocus && state.lastFocusedElement && typeof state.lastFocusedElement.focus === 'function') {
-      state.lastFocusedElement.focus();
-      state.lastFocusedElement = null;
-    } else if (!restoreFocus) {
-      state.lastFocusedElement = null;
+    if (dialog === dom.profileDialog) {
+      state.activeProfileUser = null;
+      clearProfileDialogDom();
+    } else if (dialog === dom.inviteDialog) {
+      state.activeInviteUser = null;
+      clearInviteDialogDom();
+    }
+    const focusTarget = state.lastFocusedElement;
+    state.lastFocusedElement = null;
+    if (
+      restoreFocus &&
+      focusTarget &&
+      typeof focusTarget.focus === 'function' &&
+      focusTarget.isConnected !== false
+    ) {
+      focusTarget.focus();
     }
   }
 
   function openProfileModal(user, { canInvite = false, contextText = '' } = {}, triggerEl = null) {
-    if (!user || !dom.profileDialog) return;
+    if (!user || !dom.profileDialog || !canRunAuthenticatedRequests()) return;
     state.activeProfileUser = user;
     if (dom.profileAvatar) dom.profileAvatar.textContent = user.avatar || '🐾';
     if (dom.profileTitle) dom.profileTitle.textContent = user.displayName;
@@ -580,13 +623,13 @@ export function initFriendsPage({
     }
     setStatus(dom.profileStatus, '');
     if (dom.profileInviteBtn) {
-      dom.profileInviteBtn.hidden = !canInvite || !state.api || state.currentAuthUserId === null;
+      dom.profileInviteBtn.hidden = !canInvite || !state.api || !canRunAuthenticatedRequests();
     }
     openDialog(dom.profileDialog, triggerEl);
   }
 
   function openGameInviteModal(user, triggerEl = null) {
-    if (!user || !dom.inviteDialog || !state.api) return;
+    if (!user || !dom.inviteDialog || !state.api || !canRunAuthenticatedRequests()) return;
     state.activeInviteUser = user;
     if (dom.inviteDialogAvatar) dom.inviteDialogAvatar.textContent = user.avatar || '🎮';
     if (dom.inviteDialogRecipient) {
@@ -621,12 +664,32 @@ export function initFriendsPage({
     state.lastFocusedElement = null;
     closeDialog(dom.profileDialog, { restoreFocus: false });
     closeDialog(dom.inviteDialog, { restoreFocus: false });
+    clearDialogDom();
     if (dom.searchInput) dom.searchInput.value = '';
     if (dom.searchClear) dom.searchClear.hidden = true;
     dom.searchResults?.replaceChildren();
     setStatus(dom.quickInviteStatus, '');
-    setStatus(dom.profileStatus, '');
-    setStatus(dom.inviteDialogStatus, '');
+  }
+
+  function renderInitializingState() {
+    setControlsEnabled(false);
+    setBanner(
+      'loading',
+      'Проверяем вход…',
+      'Ожидаем подтверждения текущей сессии перед загрузкой данных.'
+    );
+    setStatus(dom.searchStatus, 'Ожидаем проверки входа…');
+    setStatus(dom.friendsListStatus, 'Проверяем вход…');
+    setStatus(dom.incomingStatus, 'Проверяем вход…');
+    setStatus(dom.outgoingStatus, 'Проверяем вход…');
+    setStatus(dom.gameInvitesStatus, 'Проверяем вход…');
+    renderEmptyBox(dom.friendsList, 'Проверяем текущую сессию…');
+    renderEmptyBox(dom.incomingList, 'Проверяем текущую сессию…');
+    renderEmptyBox(dom.outgoingList, 'Проверяем текущую сессию…');
+    renderEmptyBox(dom.incomingGameInvites, 'Проверяем текущую сессию…');
+    renderEmptyBox(dom.outgoingGameInvites, 'Проверяем текущую сессию…');
+    updateCounters();
+    renderFriendSelectOptions();
   }
 
   function clearSocialState({ reason = 'signed_out' } = {}) {
@@ -747,6 +810,7 @@ export function initFriendsPage({
           text: 'Отмена',
         });
         confirmYes.addEventListener('click', async () => {
+          if (!canRunAuthenticatedRequests()) return;
           const actionEpoch = state.authEpoch;
           confirmYes.disabled = true;
           confirmNo.disabled = true;
@@ -831,6 +895,7 @@ export function initFriendsPage({
           text: 'Добавить в друзья',
         });
         addBtn.addEventListener('click', async () => {
+          if (!canRunAuthenticatedRequests()) return;
           if (!user.username) {
             setStatus(dom.searchStatus, ERROR_MESSAGES.INVALID_USERNAME, 'error');
             return;
@@ -907,6 +972,7 @@ export function initFriendsPage({
       });
 
       const respond = async decision => {
+        if (!canRunAuthenticatedRequests()) return;
         const actionEpoch = state.authEpoch;
         acceptBtn.disabled = true;
         declineBtn.disabled = true;
@@ -1015,6 +1081,7 @@ export function initFriendsPage({
   }
 
   async function refreshGameInvites({ preserveStatus = true } = {}) {
+    if (!canRunAuthenticatedRequests()) return false;
     const candidateApi = win?.DragosFriendsAPI || state.api;
     if (!hasFriendsApi(candidateApi)) return false;
     state.api = candidateApi;
@@ -1101,6 +1168,7 @@ export function initFriendsPage({
           });
 
           const replyInvite = async decision => {
+            if (!canRunAuthenticatedRequests()) return;
             const actionEpoch = state.authEpoch;
             acceptBtn.disabled = true;
             declineBtn.disabled = true;
@@ -1214,6 +1282,24 @@ export function initFriendsPage({
 
   async function refreshAll({ preserveStatuses = false } = {}) {
     if (state.destroyed) return false;
+
+    if (!state.authInitialized) {
+      setControlsEnabled(false);
+      if (!preserveStatuses) {
+        setBanner(
+          'loading',
+          'Проверяем вход…',
+          'Ожидаем подтверждения текущей сессии перед загрузкой данных.'
+        );
+      }
+      return false;
+    }
+
+    if (state.authStatus === 'signed_out') {
+      clearSocialState({ reason: 'signed_out' });
+      return false;
+    }
+
     const candidateApi = win?.DragosFriendsAPI || state.api;
     if (!hasFriendsApi(candidateApi)) {
       state.api = null;
@@ -1290,7 +1376,7 @@ export function initFriendsPage({
     if (authFailure?.code === 'AUTH_REQUIRED') {
       resetTransientUiState();
       setStatus(dom.searchStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
-    } else if (failures.length === 0 && !state.hasSearched && dom.searchStatus?.dataset.tone === 'error') {
+    } else if (failures.length === 0 && !state.hasSearched) {
       setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT);
     }
 
@@ -1339,6 +1425,8 @@ export function initFriendsPage({
       state.authRefreshTimer = null;
       if (
         state.destroyed ||
+        !state.authInitialized ||
+        state.authStatus !== 'authenticated' ||
         state.authEpoch !== scheduledEpoch ||
         state.loadToken !== scheduledLoadToken ||
         state.currentAuthUserId !== expectedUserId
@@ -1351,53 +1439,82 @@ export function initFriendsPage({
 
   function handleAuthStateChange(event, session) {
     if (state.destroyed) return;
-    const nextUserId = session?.user?.id ?? null;
+    const rawUserId = typeof session?.user?.id === 'string' ? session.user.id.trim() : '';
+    const nextUserId = rawUserId || null;
+    const wasInitialized = state.authInitialized;
     const previousUserId = state.currentAuthUserId;
 
     if (event === 'SIGNED_OUT' || !nextUserId) {
+      state.authInitialized = true;
+      state.authStatus = 'signed_out';
       state.currentAuthUserId = null;
       clearSocialState({ reason: 'signed_out' });
       return;
     }
 
-    if (event === 'INITIAL_SESSION' && previousUserId === undefined) {
+    if (!wasInitialized) {
+      state.authInitialized = true;
+      state.authStatus = 'authenticated';
       state.currentAuthUserId = nextUserId;
-      if (state.bannerMode !== 'ready' && state.api) {
-        scheduleDeferredRefresh(nextUserId);
-      }
+      setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT);
+      scheduleDeferredRefresh(nextUserId);
       return;
     }
 
-    if (previousUserId === nextUserId) {
+    if (state.authStatus === 'authenticated' && previousUserId === nextUserId) {
       return;
     }
 
+    state.authInitialized = true;
+    state.authStatus = 'authenticated';
     state.currentAuthUserId = nextUserId;
     clearSocialState({ reason: 'account_switch' });
     scheduleDeferredRefresh(nextUserId);
   }
 
   function subscribeToClientAuth(client) {
-    if (state.destroyed || !client?.auth || typeof client.auth.onAuthStateChange !== 'function') return;
+    if (state.destroyed || !client?.auth || typeof client.auth.onAuthStateChange !== 'function') {
+      return false;
+    }
     const res = client.auth.onAuthStateChange((event, session) => {
       handleAuthStateChange(event, session);
     });
     state.authSubscription = res?.data?.subscription || res?.subscription || res || null;
+    return true;
   }
 
   function attachAuthListener() {
     if (authClient) {
-      subscribeToClientAuth(authClient);
+      if (!subscribeToClientAuth(authClient)) {
+        renderInitializingState();
+      }
       return;
     }
-    if (typeof loadAuthClient !== 'function') return;
+    if (typeof loadAuthClient !== 'function') {
+      if (!state.authInitialized) {
+        state.authInitialized = true;
+        state.authStatus = 'fallback';
+        void refreshAll();
+      }
+      return;
+    }
     Promise.resolve()
       .then(() => loadAuthClient())
       .then(mod => {
-        subscribeToClientAuth(mod?.client || null);
+        if (state.destroyed) return;
+        const subscribed = subscribeToClientAuth(mod?.client || null);
+        if (!subscribed && !state.authInitialized) {
+          state.authInitialized = true;
+          state.authStatus = 'fallback';
+          void refreshAll();
+        }
       })
       .catch(() => {
-        // Offline / unmounted auth module fallback keeps friends UI operational with explicit API state.
+        // Offline / unmounted auth module fallback (e.g. isolated Node tests without Supabase CDN).
+        if (state.destroyed || state.authInitialized) return;
+        state.authInitialized = true;
+        state.authStatus = 'fallback';
+        void refreshAll();
       });
   }
 
@@ -1425,15 +1542,23 @@ export function initFriendsPage({
     state.searchResults = [];
     state.hasSearched = false;
     if (dom.searchSubmit) {
-      dom.searchSubmit.disabled = !state.api || state.currentAuthUserId === null;
+      dom.searchSubmit.disabled = !state.api || !canRunAuthenticatedRequests();
     }
-    setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT);
+    setStatus(dom.searchStatus, state.authInitialized ? DEFAULT_SEARCH_PROMPT : 'Ожидаем проверки входа…');
     renderSearchResults();
     dom.searchInput?.focus();
   });
 
   dom.searchForm?.addEventListener('submit', async event => {
     event.preventDefault();
+    if (!state.authInitialized) {
+      setStatus(dom.searchStatus, 'Ожидаем проверки входа…');
+      return;
+    }
+    if (state.authStatus === 'signed_out') {
+      setStatus(dom.searchStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      return;
+    }
     if (!state.api) {
       renderUnavailable();
       return;
@@ -1475,13 +1600,14 @@ export function initFriendsPage({
       dom.searchResults?.replaceChildren();
     } finally {
       if (!state.destroyed && actionEpoch === state.authEpoch && token === state.searchToken && dom.searchSubmit) {
-        dom.searchSubmit.disabled = !state.api || state.currentAuthUserId === null;
+        dom.searchSubmit.disabled = !state.api || !canRunAuthenticatedRequests();
       }
     }
   });
 
   dom.quickInviteForm?.addEventListener('submit', async event => {
     event.preventDefault();
+    if (!canRunAuthenticatedRequests()) return;
     if (!state.api) {
       renderUnavailable();
       return;
@@ -1510,7 +1636,7 @@ export function initFriendsPage({
       setStatus(dom.quickInviteStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
     } finally {
       if (!state.destroyed && actionEpoch === state.authEpoch && dom.quickInviteSubmit) {
-        dom.quickInviteSubmit.disabled = !state.api || state.currentAuthUserId === null || !state.friends.length;
+        dom.quickInviteSubmit.disabled = !state.api || !canRunAuthenticatedRequests() || !state.friends.length;
       }
     }
   });
@@ -1519,14 +1645,14 @@ export function initFriendsPage({
   dom.profileInviteBtn?.addEventListener('click', () => {
     const user = state.activeProfileUser;
     const returnTarget = state.lastFocusedElement;
-    closeDialog(dom.profileDialog);
+    closeDialog(dom.profileDialog, { restoreFocus: false });
     if (user) openGameInviteModal(user, returnTarget);
   });
 
   dom.inviteDialogCancelBtn?.addEventListener('click', () => closeDialog(dom.inviteDialog));
   dom.inviteDialogForm?.addEventListener('submit', async event => {
     event.preventDefault();
-    if (!state.api || !state.activeInviteUser) return;
+    if (!canRunAuthenticatedRequests() || !state.api || !state.activeInviteUser) return;
     const actionEpoch = state.authEpoch;
     const targetUser = state.activeInviteUser;
     const selected = dom.inviteDialogGames?.querySelector('input[name="gameId"]:checked');
@@ -1564,9 +1690,18 @@ export function initFriendsPage({
   }
 
   const onApiReady = () => {
-    if (!state.destroyed && state.currentAuthUserId !== null) {
-      void refreshAll();
+    if (state.destroyed) return;
+    const candidateApi = win?.DragosFriendsAPI || state.api;
+    if (hasFriendsApi(candidateApi)) {
+      state.api = candidateApi;
     }
+    if (!canRunAuthenticatedRequests()) {
+      if (state.authStatus === 'signed_out') {
+        clearSocialState({ reason: 'signed_out' });
+      }
+      return;
+    }
+    void refreshAll();
   };
   if (win && typeof win.addEventListener === 'function') {
     win.addEventListener('dragos-friends-api-ready', onApiReady);
@@ -1586,10 +1721,8 @@ export function initFriendsPage({
 
   renderGameSelectors();
   applyFilter('all');
+  renderInitializingState();
   attachAuthListener();
-  if (state.currentAuthUserId !== null) {
-    void refreshAll();
-  }
 
   return {
     refresh: refreshAll,
