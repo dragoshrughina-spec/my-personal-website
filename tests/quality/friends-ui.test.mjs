@@ -972,3 +972,136 @@ test('PROFILE_REQUIRED shows neutral access/profile/review wording in both error
   controller.destroy();
 });
 
+
+/* Sprint 04C.1: exercise the public controller, including the period before
+ * Supabase delivers its first session. No network or wall-clock delays. */
+function authRegressionFixture(t) {
+  const { doc, root, win } = createFakeDom();
+  const authClient = createMockAuthClient();
+  const calls = [];
+  const previous = [
+    { userId: UUID_3, username: 'first_a', displayName: 'First A', avatar: '🦊' },
+    { userId: UUID_4, username: 'second_a', displayName: 'Second A', avatar: '🦉' },
+  ];
+  const current = { userId: UUID_5, username: 'only_b', displayName: 'Only B', avatar: '🐼' };
+  // Before initialization, simulate a stale SDK cache belonging to A.
+  let sessionId;
+  const api = Object.fromEntries(REQUIRED_API_METHODS.map(method => [method, async () => {
+    calls.push({ method, sessionId });
+    if (method === 'listFriends') return ok(sessionId === UUID_2 ? [current] : previous);
+    if (method === 'listFriendRequests' || method === 'listGameInvites') return ok([]);
+    assert.fail('Unexpected API call: ' + method);
+  }]));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const controller = initFriendsPage({ root, doc, win, api, authClient });
+  t.after(() => controller.destroy());
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  return {
+    controller, calls, previous, current,
+    el: id => doc.getElementById(id),
+    emit(event, id) {
+      sessionId = id;
+      authClient.emit(event, id ? { user: { id } } : null);
+    },
+    ready() {
+      win.DragosFriendsAPI = api;
+      for (const fn of win.listeners.get('dragos-friends-api-ready') || []) fn();
+    },
+    async settle() {
+      // Drain promises, then run the controller's deferred auth refresh.
+      await turn();
+      t.mock.timers.tick(1);
+      await turn();
+    },
+  };
+}
+
+for (const event of ['SIGNED_OUT', 'SIGNED_IN']) {
+  test('S-01: scrub both dialog DOMs on ' + (event === 'SIGNED_OUT' ? 'logout' : 'A -> B'), async t => {
+    const { el, previous, emit, settle } = authRegressionFixture(t);
+    emit('INITIAL_SESSION', UUID_1);
+    await settle();
+    const [first, second] = previous;
+    const buttons = el('friendsList').querySelectorAll('button');
+    await buttons.find(b => b.textContent === 'Профиль').click();
+    assert.equal(el('friendProfileDialog').open, true);
+    // Simulate a second action via the fake DOM to populate both dialogs.
+    await buttons.filter(b => b.textContent === 'Позвать в игру')[1].click();
+    assert.equal(el('gameInviteDialog').open, true);
+
+    const fields = ['profileDialogAvatar', 'profileDialogTitle', 'profileDialogHandle',
+      'profileDialogMeta', 'inviteDialogAvatar', 'inviteDialogRecipient'];
+    const contents = () => fields.map(id => el(id).textContent.trim());
+    const before = contents();
+    assert.deepEqual(before.slice(0, 3), [first.avatar, first.displayName, '@' + first.username]);
+    assert.ok(before[3].length > 0);
+    assert.equal(before[4], second.avatar);
+    assert.ok(before[5].includes(second.displayName) && before[5].includes('@' + second.username));
+
+    emit(event, event === 'SIGNED_OUT' ? null : UUID_2);
+    function snapshot() {
+      return {
+        open: ['friendProfileDialog', 'gameInviteDialog'].filter(id => el(id).open),
+        // Empty content or the original non-personal HTML placeholders only.
+        stale: fields.filter((id, i) => {
+          const value = el(id).textContent.trim();
+          return value !== '' && value !== ['🐾', 'Профиль', '@username', '', '🎮', '@friend'][i];
+        }),
+      };
+    }
+    const immediate = snapshot();
+    await settle();
+    const clean = { open: [], stale: [] };
+    assert.deepEqual({ immediate, settled: snapshot() }, { immediate: clean, settled: clean });
+  });
+}
+
+for (const initialId of [UUID_2, null]) {
+  test('S-02: delayed INITIAL_SESSION ' + (initialId ? 'for B' : 'signed out'), async t => {
+    const { controller, calls, current, el, emit, ready, settle } = authRegressionFixture(t);
+    const observations = {};
+    function record(stage) {
+      observations[stage] = {
+        calls: calls.splice(0).map(c => c.method),
+        rows: controller.getState().friends.map(user => user.username),
+        visibleA: /first_a|second_a|First A|Second A/.test(el('friendsList').textContent),
+      };
+    }
+    await settle();
+    record('startup');
+    ready();
+    await settle();
+    record('apiReady');
+    await controller.refresh();
+    await settle();
+    record('publicRefresh');
+
+    emit('INITIAL_SESSION', initialId);
+    await settle();
+    if (initialId) {
+      assert.ok(calls.every(call => call.sessionId === initialId));
+      observations.afterSession = {
+        methods: [...new Set(calls.map(c => c.method))].sort(),
+        rows: controller.getState().friends.map(user => user.username),
+        visibleB: el('friendsList').textContent.includes(current.username),
+        visibleA: /first_a|second_a|First A|Second A/.test(el('friendsList').textContent),
+      };
+    } else {
+      record('signedOut');
+      ready();
+      await settle();
+      record('signedOutReady');
+      await controller.refresh();
+      await settle();
+      record('signedOutRefresh');
+    }
+    const empty = { calls: [], rows: [], visibleA: false };
+    assert.deepEqual(observations, {
+      startup: empty, apiReady: empty, publicRefresh: empty,
+      ...(initialId ? { afterSession: {
+        methods: ['listFriendRequests', 'listFriends', 'listGameInvites'],
+        rows: [current.username], visibleB: true, visibleA: false,
+      } } : { signedOut: empty, signedOutReady: empty, signedOutRefresh: empty }),
+    });
+  });
+}
