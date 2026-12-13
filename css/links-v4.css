@@ -1,0 +1,91 @@
+/* DRAGOSVSEGDA V4 Links Page Responsive Rules
+ * Strictly scoped to #links and .dsv-links-page so css/style.css remains
+ * unmodified and existing visual identity + dynamic Firebase link colors stay intact.
+ */
+
+#links .links {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#links .link {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#links .link .ico {
+  flex: 0 0 44px;
+  line-height: 1;
+}
+
+#links .link > div:not(.ico) {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#links .link b {
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+#links .link span {
+  display: block;
+  margin-top: 2px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .dsv-links-page .panel {
+    padding: 20px 16px;
+    box-shadow: var(--dsv-shadow-md);
+  }
+
+  #links .links {
+    gap: 14px;
+    margin-top: 16px;
+  }
+
+  #links .link {
+    gap: 12px;
+    padding: 12px 14px;
+  }
+
+  #links .link .ico {
+    flex: 0 0 38px;
+    width: 38px;
+    font-size: 28px;
+  }
+
+  #links .link b {
+    font-size: 18px;
+  }
+
+  #links .link span {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 359px) {
+  .dsv-links-page .wrap {
+    padding: 14px 12px 44px;
+  }
+
+  .dsv-links-page .panel {
+    padding: 18px 14px;
+  }
+
+  #links .link {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  #links .link .ico {
+    flex: 0 0 34px;
+    width: 34px;
+    font-size: 26px;
+  }
+
+  #links .link b {
+    font-size: 16.5px;
+  }
+}

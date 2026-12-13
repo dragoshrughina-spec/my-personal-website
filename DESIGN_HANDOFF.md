@@ -93,8 +93,9 @@
 2. `css/design-tokens-v4.css?v=v4-1` — токены `--dsv-*` в `:root`.
 3. `css/navigation-v4.css?v=v4-1` — стили, строго ограниченные `.site-navigation` и `.dsv-*` внутри шапки.
 4. `css/home-v4.css?v=v4-1` — только на `index.html`; все правила изолированы через `body.dsv-home-page` и классы `.dsv-*`.
+5. `css/links-v4.css?v=v4-1` — только на `links.html`; правила изолированы через `.dsv-links-page` и `#links` для корректной адаптации карточек ссылок на узких экранах (`320px`).
 
-Новые файлы не переопределяют глобальные стили содержимого внутренних страниц (`#links`, `#game`, `#posts`, `#chats`, `#account`) и не мешают динамическому оформлению ссылок в `js/links.js` / `js/site-settings.js`.
+Новые файлы не переопределяют глобальные стили содержимого остальных внутренних страниц (`#game`, `#posts`, `#chats`, `#account`) и не мешают динамическому оформлению ссылок в `js/links.js` / `js/site-settings.js`.
 
 ---
 
@@ -125,11 +126,13 @@
 - `css/design-tokens-v4.css` — дизайн-токены V4 (`--dsv-*`).
 - `css/navigation-v4.css` — общая адаптивная навигация.
 - `css/home-v4.css` — оформление главной страницы V4.
+- `css/links-v4.css` — адаптивная вёрстка карточек ссылок на `links.html` (устранение переполнения при `320px`).
 - `DESIGN_HANDOFF.md` — этот документ.
 
 **Изменены:**
 - `index.html` — новый макет главной V4 с сохранением `#siteTitle`, `#siteDescription`, `js/tabs.js`, `js/site-settings.js` и оригинального текста.
-- `links.html`, `games.html`, `posts.html`, `chats.html`, `account.html` — подключены `design-tokens-v4.css` и `navigation-v4.css`, выровнена структура `<header class="site-navigation">`; в `chats.html` добавлен `id="chats"` на `<main>` для работы skip-ссылки.
+- `links.html` — подключены `design-tokens-v4.css`, `navigation-v4.css` и `links-v4.css`, добавлен класс `body.dsv-links-page`, выровнена структура `<header class="site-navigation">`.
+- `games.html`, `posts.html`, `chats.html`, `account.html` — подключены `design-tokens-v4.css` и `navigation-v4.css`, выровнена структура `<header class="site-navigation">`; в `chats.html` добавлен `id="chats"` на `<main>` для работы skip-ссылки.
 
 **Не изменялись:**
 - `css/style.css`, `admin.html`, `community-admin.html`, весь `js/`, `games/`, `preview/`, `supabase/`, `firebase/`, `PROJECT_STATUS.md`, `PROJECT_CONTEXT.md`, `ROADMAP.md`, `AGENTS.md`.
@@ -149,6 +152,6 @@
 
 - **Сборка `preview/build.mjs`:** тестовый Worker аккаунта продолжает копировать только `css/style.css` и вырезает `<header class="site-navigation">`. Новые файлы V4 не ломают сборку, но и не попадают в изолированный превью-стенд аккаунта.
 - **Административные страницы:** `admin.html` и `community-admin.html` намеренно не затрагивались в этом спринте и используют прежнюю разметку/стили.
-- **Ширина `320px` на `links.html`:** новая панель `.site-navigation` помещается в `320px` без переполнения (`284px`), но внутри основного блока `#publicLinks` длинное неразрывное слово `денег(молдовани)` в сочетании со старыми правилами `.links { display: grid }` из `css/style.css` вызывает переполнение (`scrollWidth = 339`). Поскольку содержимое внутренних страниц и `css/style.css` не изменялись в этом спринте, это зафиксировано как исходное ограничение для будущего обновления `links.html`.
+- **Ширина `320px` на `links.html` (исправлено):** в исходной вёрстке `css/style.css` блок `#publicLinks` переполнялся при `320px` (`scrollWidth = 339`) из-за неявной колонки CSS Grid (`auto`) и неразрывного `денег(молдовани)` внутри flex-карточки без `min-width: 0`. Проблема устранена в модуле `css/links-v4.css` (`grid-template-columns: minmax(0, 1fr)`, `min-width: 0`, `overflow-wrap: anywhere` и компактные мобильные отступы/типографика на `<= 480px` и `<= 359px`) без правки `css/style.css`.
 - **Навык `hallmark`:** в текущем окружении навык `hallmark` не установлен среди доступных skills, поэтому дизайн выполнен вручную с сохранением существующего визуального языка DRAGOSVSEGDA и требований к контрасту и фокусу.
-- **Внутренние страницы и серверные потоки:** содержимое страниц игр, постов, чатов, ссылок и аккаунта не перерабатывалось; реальные сценарии записи в Supabase/Firebase/Auth и OAuth не изменялись и не тестировались на запись.
+- **Остальные внутренние страницы и серверные потоки:** содержимое страниц игр, постов, чатов и аккаунта (помимо общей шапки) не перерабатывалось; реальные сценарии записи в Supabase/Firebase/Auth и OAuth не изменялись и не тестировались на запись.
