@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { isolatedBrowser } from './browser.mjs';
+
+// Use an already built, isolated Preview. Only the SDK transport and identities
+// are simulated. The page, shared session, facade and PostgreSQL RPC are real.
+const [preview, engine, browser] = process.argv.slice(2);
+const { PGlite } = await import(pathToFileURL(engine));
+const db = new PGlite();
+const ids = ['alice','bobby'].map((_,i) => '00000000-0000-4000-8000-00000000000'+(i+1));
+const allowed = new Set(['operation','handle','target','decision','game_id']);
+const sdk = `
+export function createClient(url) {
+  if (url !== 'https://udsvbdusippbtoppkteq.supabase.co' || window.switchUser) throw Error('Unexpected client');
+  let session = null, notify;
+  window.switchUser = id => {
+    session = id ? {user:{id}} : null;
+    notify(id ? 'SIGNED_IN' : 'SIGNED_OUT',session);
+  };
+  return {
+    auth:{
+      getSession:async()=>({data:{session}}),
+      onAuthStateChange(fn){ notify=fn; fn('INITIAL_SESSION',session); return {data:{subscription:{unsubscribe(){}}}}; }
+    },
+    rpc:(name,args)=>window.localRpc(session.user.id,name,args)
+  };
+}`;
+
+try {
+  await db.exec(`
+    create role authenticated; create role anon;
+    create schema auth; create schema private_community;
+    create function auth.uid() returns uuid language sql as $$
+      select current_setting('test.uid',true)::uuid
+    $$;
+    create table auth.users(id uuid primary key,email_confirmed_at timestamptz,banned_until timestamptz);
+    create table private_community.account_admin_state(user_id uuid primary key,blocked_at timestamptz);
+    create table public.community_profiles(user_id uuid primary key,username text unique,display_name text,avatar text);
+    alter table public.community_profiles enable row level security;
+  `);
+  for (const [i,id] of ids.entries()) {
+    await db.query('insert into auth.users values ($1,now(),null)',[id]);
+    await db.query("insert into public.community_profiles values($1,$2,$2,'🐾')",[id,['alice','bobby'][i]]);
+  }
+  await db.exec(await readFile(new URL('../supabase/migrations/20261213000000_friends_mvp.sql',import.meta.url),'utf8'));
+  await isolatedBrowser(browser, async page => {
+    page.setDefaultTimeout(5000);
+    const errors=[], methods=new Set();
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.exposeFunction('localRpc',async(id,name,args)=>{
+      assert.ok(ids.includes(id) && name==='friends_mvp');
+      const keys=Object.keys(args);
+      assert.ok(keys.every(k=>allowed.has(k)));
+      methods.add(args.operation);
+      try {
+        const data=await db.transaction(async tx=>{
+          await tx.exec('set local role authenticated');
+          await tx.query("select set_config('test.uid',$1,true)",[id]);
+          const params=keys.map((key,i)=>key+' => $'+(i+1)).join(',');
+          return (await tx.query('select public.friends_mvp('+params+') as value',Object.values(args))).rows[0].value;
+        });
+        return {data,error:null};
+      } catch(e) {
+        if(e.code!=='P0001') throw e;
+        return {data:null,error:{code:e.code,message:e.message}};
+      }
+    });
+    const origin='http://127.0.0.1:8989';
+    await page.route('**/*',async route=>{
+      const url=new URL(route.request().url());
+      if(url.href==='https://esm.sh/@supabase/supabase-js@2.117.2')
+        return route.fulfill({body:sdk,contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'}});
+      if(url.origin!==origin || !/^\/(friends\.html|(?:css|js)\/[\w-]+\.(?:css|js))$/.test(url.pathname)) return route.abort();
+      return route.fulfill({path:join(preview,url.pathname.slice(1))});
+    });
+    await page.addInitScript(()=>localStorage.setItem('dragosvsegda-preview-config',
+      JSON.stringify({ref:'udsvbdusippbtoppkteq',key:'sb_publishable_fixture'})));
+    const see=(selector,text)=>page.locator(selector).filter({hasText:text}).first().waitFor();
+    const click=(selector,text)=>page.locator(selector+' button').filter({hasText:text}).first().click();
+    async function login(i) {
+      await page.evaluate(id=>window.switchUser(id),ids[i]);
+      await see('#friendsGlobalBanner','Раздел друзей готов');
+    }
+    await page.goto(origin+'/friends.html');
+    await see('#friendsGlobalBanner','Требуется вход');
+    assert.equal(methods.size,0);
+    await login(0);
+    async function send() {
+      await page.fill('#userSearchInput','@BOBBY');
+      await page.click('#userSearchSubmit');
+      await click('#userSearchResults','Добавить');
+      await see('#outgoingRequestsList','@bobby');
+    }
+    await send();
+    const duplicate=await page.evaluate(()=>window.DragosFriendsAPI.sendFriendRequest('bobby'));
+    assert.equal(duplicate.error.code,'PAIR_EXISTS');
+    await login(1);
+    await see('#incomingRequestsList','@alice');
+    await click('#incomingRequestsList','Отклонить');
+    await see('#countIncoming','0');
+    await login(0);
+    await send();
+    await login(1);
+    await click('#incomingRequestsList','Принять');
+    await see('#friendsList','@alice');
+    await login(0);
+    await see('#friendsList','@bobby');
+    await page.selectOption('#inviteFriendSelect',ids[1]);
+    await page.click('#quickGameInviteSubmit');
+    await see('#outgoingGameInvites','@bobby');
+    await login(1);
+    await click('#incomingGameInvites','Принять');
+    await see('#incomingGameInvites','Согласие подтверждено');
+    await click('#friendsList','Удалить');
+    await click('#friendsList','Подтвердить');
+    await see('#countFriends','0');
+    await see('#countInvites','0');
+    await page.evaluate(()=>window.switchUser(null));
+    await see('#friendsGlobalBanner','Требуется вход');
+    assert.equal(methods.size,9);
+    assert.deepEqual(errors,[]);
+    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, two simulated identities');
+  });
+} finally { await db.close(); }

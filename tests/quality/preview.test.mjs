@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
 
-const expected = ['_headers','js/avatar-picker.js','css/admin.css','js/community-admin.js','js/community-api.js',
+const expected = ['friends.html','css/friends.css','js/friends-api.js','js/friends-ui.js',
+  '_headers','js/avatar-picker.js','css/admin.css','js/community-admin.js','js/community-api.js',
   'js/admin-transport.js','community-admin.html','index.html','account.html','css/style.css','js/account.js',
   'js/community-session.js','js/preview-start.js','js/preview-config.js'].sort();
 
@@ -36,11 +37,14 @@ test('isolated account build and overwrite guard', t => {
   }
   const admin = read('js/community-admin.js');
   assert.ok(admin.includes('const auth=null;') && !admin.includes('initializeApp({'));
-  for (const page of ['index.html','account.html','community-admin.html']) {
+  for (const page of ['index.html','account.html','community-admin.html','friends.html']) {
     for (const [,url] of read(page).matchAll(/(?:src|href)="([^"]+)"/g)) {
       if (!/^(https:\/\/|#|\.\/$)/.test(url)) assert.ok(expected.includes(url.split(/[?#]/)[0]),page+' local asset');
     }
   }
+  assert.match(read('friends.html'), /await import\("\.\/js\/friends-api\.js"\)[\s\S]+await import\("\.\/js\/friends-ui\.js/);
+  assert.ok(read('js/friends-api.js').includes("from './community-session.js'"));
+  assert.ok(read('account.html').includes('href="friends.html"'));
   const config = read('js/preview-config.js').replace(/^export /gm,'');
   for (const ref of [preview,production,'other',preview+'.invalid']) {
     const key = 'sb_publishable_fixture';

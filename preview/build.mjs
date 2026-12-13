@@ -52,6 +52,17 @@ assets['community-admin.html']=(await read('admin.html'))
   .replace(/<!-- site editors -->[\s\S]*?<!-- end site editors -->/, '')
   .replace(/<button[^>]*id="logout"[^>]*>[^<]*<\/button>/, '')
   .replace(/<button[^>]*data-admin-view="(?:appearance|links|posts)"[^>]*>[^<]*<\/button>\n?/g, '');
+
+assets['friends.html'] = (await read('friends.html'))
+  .replace(/^<link rel="(?:icon|apple-touch-icon|manifest)".*\n/gm, '')
+  .replace(/<nav [^>]*>[\s\S]*?<\/nav>/, '<nav><a href="index.html">Настройка Preview</a></nav>')
+  .replace(/^<script .*src="js\/(?:site-settings|account-indicator)\.js.*\n/gm, '')
+  .replace('<a class="account-entry" href="account.html">Войти</a>', '<a href="account.html">Аккаунт</a>');
+assets['account.html'] = html.replace('</header>', ' <a href="friends.html">Друзья</a></header>');
+assets['css/friends.css'] = await read('css/friends.css');
+assets['js/friends-api.js'] = await read('js/friends-api.js');
+// The isolated Preview has no Firebase games page. Keep the game ID, omit the link.
+assets['js/friends-ui.js'] = await from('js/friends-ui.js', /href: 'games\.html#game'/, "href: ''");
 for (const [path, content] of Object.entries(assets)) {
   if ((path !== 'js/preview-config.js' && content.includes(production))
       || /https?:\/\/(?:[\w.-]+\.)?(?:firebaseio\.com|firebasedatabase\.app|cloudinary\.com|dragosvsegda\.online)\b/i.test(content)) {

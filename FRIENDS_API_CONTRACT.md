@@ -3,7 +3,7 @@
 Frontend imports the module once with `import { DragosFriendsAPI as friends } from './friends-api.js'`
 (from js/). After import the same frozen facade is available as `window.DragosFriendsAPI`.
 It reuses community-session.js. Do not pass credentials, actor IDs, sender names or room codes.
-No page loads the module automatically in this backend PR.
+friends.html loads the facade before the UI via dynamic import. If the facade fails to load the UI still renders an unavailable state.
 
 ## Types
 
@@ -47,6 +47,6 @@ interface Friends {
 
 Run `node --test tests/friends-api.test.mjs` and `node tests/friends-db.mjs <absolute-path-to-pglite-dist/index.js>`.
 The second command loads the new SQL only into an in-memory PostgreSQL fixture with simulated auth.uid() and minimal synthetic tables.
-No live integration has been performed. Verify the migration and PostgREST named arguments in isolated Preview before release.
+The local Preview includes friends.html and the shared Preview client. It does not ship SQL or connect to Firebase game rooms. No hosted integration has been performed. Verify the migration and PostgREST named arguments in isolated Preview before release.
 Requires the existing 4.1 schema including private_community.account_admin_state.
 Before deployment close/revert this PR. After deployment disable client calls, revoke authenticated EXECUTE on public.friends_mvp(text,text,uuid,text,text) under separate authorization, preserve tables and data.

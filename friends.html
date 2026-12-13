@@ -216,10 +216,11 @@
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
-<!-- Будущая интеграция после слияния PR #4 (codex/friends-backend-42):
-     1. js/community-session.js (подключается внутри js/friends-api.js)
-     2. <script type="module" src="js/friends-api.js"></script>
-     3. <script type="module" src="js/friends-ui.js?v=42-3"></script> -->
-<script type="module" src="js/friends-ui.js?v=42-3"></script>
+<script type="module">
+  // friends-api.js и интерфейс используют общий js/community-session.js.
+  // При недоступности SDK интерфейс покажет состояние недоступности API.
+  try { await import("./js/friends-api.js"); } catch { /* handled by friends-ui */ }
+  await import("./js/friends-ui.js?v=42-3");
+</script>
 </body>
 </html>

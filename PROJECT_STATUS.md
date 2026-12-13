@@ -1,5 +1,9 @@
 # Состояние DRAGOSVSEGDA
 
+## Sprint 04C.4 · Friends integration
+
+В codex/friends-full-integration-42 объединены f5e77a2 и 284ada9. friends.html загружает фасад перед UI. Собран изолированный Preview. Playwright проверил девять методов через локальную SQL-функцию в PGlite с двумя имитированными сессиями. Облачная миграция, реальные PostgREST и Auth, передача доступа к Firebase-комнате не выполнялись.
+
 ## Sprint 04A · Friends MVP
 
 В codex/friends-backend-42 подготовлены RPC, миграция и модуль из FRIENDS_API_CONTRACT.md. Пройдены локальные проверки PGlite с имитацией auth.uid() и тест API с подменой SDK. Облачная миграция, подключение интерфейса и переход в Firebase-комнату не выполнялись.
