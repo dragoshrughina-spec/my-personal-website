@@ -1,3 +1,11 @@
+/* DRAGOSVSEGDA 4.2 — Friends System Frontend UI (Sprint 04B.1)
+ *
+ * Будущая интеграция после слияния PR #4 (codex/friends-backend-42):
+ *   1. js/community-session.js (подключается внутри js/friends-api.js)
+ *   2. js/friends-api.js (устанавливает window.DragosFriendsAPI)
+ *   3. js/friends-ui.js
+ */
+
 export const REQUIRED_API_METHODS = Object.freeze([
   'searchUsers',
   'listFriends',
@@ -10,32 +18,101 @@ export const REQUIRED_API_METHODS = Object.freeze([
   'respondToGameInvite',
 ]);
 
+export const SUPPORTED_GAME_ID = 'games/tic-tac-toe-online.js';
+
+export const ALLOWED_DECISIONS = Object.freeze(['accept', 'decline']);
+
 export const IMPLEMENTED_GAMES = Object.freeze([
   Object.freeze({
-    id: 'tic-tac-toe',
-    name: 'Крестики-нолики',
+    id: SUPPORTED_GAME_ID,
+    name: 'Крестики-нолики (онлайн)',
     icon: '🎮',
     href: 'games.html#game',
-    description: 'Партия с другом в онлайн-комнате или против бота.',
-  }),
-  Object.freeze({
-    id: 'button',
-    name: 'Кнопка бессмысленности',
-    icon: '🔴',
-    href: 'button.html',
-    description: 'Соревнование по нажатиям с общим рейтингом игроков.',
+    supported: true,
+    description: 'Записывает согласие сыграть; онлайн-комнату нужно создать вручную на странице игр.',
   }),
 ]);
 
-const REQUEST_STATUS_LABELS = Object.freeze({
+export const ERROR_MESSAGES = Object.freeze({
+  AUTH_REQUIRED: 'Для раздела друзей нужно войти в аккаунт.',
+  PROFILE_REQUIRED: 'Заполни профиль в аккаунте (никнейм, @username) и подтверди почту.',
+  INVALID_INPUT: 'Некорректные данные запроса. Обнови страницу и попробуй снова.',
+  INVALID_USERNAME: 'Нужен точный @username: от 3 до 24 латинских букв, цифр или «_».',
+  SELF_REQUEST: 'Нельзя отправить заявку в друзья самому себе.',
+  PAIR_EXISTS: 'Вы уже друзья или заявка между вами уже существует.',
+  INVALID_DECISION: 'Недопустимое решение. Доступны только «Принять» или «Отклонить».',
+  INVALID_GAME: 'Эта игра сейчас не поддерживается для приглашений.',
+  INVITE_PENDING: 'Для этого друга уже есть активное приглашение в игру. Дождись ответа или истечения 15 минут.',
+  EXPIRED: 'Срок действия приглашения (15 минут) истёк. Отправь новое приглашение.',
+  NOT_FOUND: 'Пользователь, заявка или приглашение не найдены либо устарели. Обнови список.',
+  REQUEST_FAILED: 'Не удалось выполнить запрос к серверу. Обнови список и попробуй ещё раз.',
+  API_UNAVAILABLE: 'Сервис друзей ещё не подключён.',
+});
+
+const INVITE_STATUS_LABELS = Object.freeze({
   pending: 'Ожидает ответа',
-  accepted: 'Принято',
+  accepted: 'Согласие подтверждено',
   declined: 'Отклонено',
-  rejected: 'Отклонено',
-  cancelled: 'Отменено',
-  canceled: 'Отменено',
   expired: 'Истекло',
 });
+
+export class FriendsApiError extends Error {
+  constructor(code, message) {
+    super(message || localizeApiError(code));
+    this.name = 'FriendsApiError';
+    this.code = String(code || 'REQUEST_FAILED');
+  }
+}
+
+export function localizeApiError(code, fallback = ERROR_MESSAGES.REQUEST_FAILED) {
+  const normalized = String(code ?? '').trim();
+  return ERROR_MESSAGES[normalized] || fallback;
+}
+
+export function unwrapApiResult(result) {
+  if (!result || typeof result !== 'object' || typeof result.ok !== 'boolean') {
+    throw new FriendsApiError('REQUEST_FAILED', localizeApiError('REQUEST_FAILED'));
+  }
+  if (result.ok === false) {
+    const code = String(result.error?.code ?? '').trim() || 'REQUEST_FAILED';
+    throw new FriendsApiError(code, localizeApiError(code));
+  }
+  return result.data;
+}
+
+export async function callFriendsApi(api, methodName, ...args) {
+  if (!api || typeof api[methodName] !== 'function') {
+    throw new FriendsApiError('API_UNAVAILABLE', localizeApiError('API_UNAVAILABLE'));
+  }
+
+  if (methodName === 'respondToFriendRequest' || methodName === 'respondToGameInvite') {
+    const decision = args[1];
+    if (!ALLOWED_DECISIONS.includes(decision)) {
+      throw new FriendsApiError('INVALID_DECISION', localizeApiError('INVALID_DECISION'));
+    }
+  }
+
+  if (methodName === 'createGameInvite') {
+    const gameId = args[1];
+    if (gameId !== SUPPORTED_GAME_ID) {
+      throw new FriendsApiError('INVALID_GAME', localizeApiError('INVALID_GAME'));
+    }
+  }
+
+  let rawResult;
+  try {
+    rawResult = await api[methodName](...args);
+  } catch (err) {
+    if (err instanceof FriendsApiError) throw err;
+    const code = String(err?.code ?? '').trim();
+    if (code && Object.hasOwn(ERROR_MESSAGES, code)) {
+      throw new FriendsApiError(code, localizeApiError(code));
+    }
+    throw new FriendsApiError('REQUEST_FAILED', localizeApiError('REQUEST_FAILED'));
+  }
+
+  return unwrapApiResult(rawResult);
+}
 
 export function getMissingApiMethods(api) {
   if (!api || typeof api !== 'object') return [...REQUIRED_API_METHODS];
@@ -52,180 +129,152 @@ export function normalizeSearchQuery(raw) {
 
 export function normalizeUser(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const userId = String(raw.userId ?? raw.user_id ?? raw.friendUserId ?? raw.friend_user_id ?? raw.id ?? '').trim();
-  const username = normalizeSearchQuery(raw.username ?? raw.handle ?? raw.userName ?? '');
-  const displayName = String(raw.displayName ?? raw.display_name ?? raw.name ?? (username ? '@' + username : 'Пользователь')).trim();
-  const avatar = String(raw.avatar ?? raw.emoji ?? '🐾').trim() || '🐾';
+  const userId = String(raw.userId ?? raw.user_id ?? raw.id ?? '').trim();
+  const username = normalizeSearchQuery(raw.username ?? raw.handle ?? '');
+  const displayName = String(raw.displayName ?? raw.display_name ?? (username ? '@' + username : 'Пользователь')).trim();
+  const avatar = String(raw.avatar ?? '🐾').trim() || '🐾';
   return {
     userId,
     username,
     displayName,
     avatar,
-    owner: Boolean(raw.owner ?? raw.isOwner ?? raw.is_owner),
-    relationship: String(raw.relationship ?? raw.relation ?? raw.friendshipStatus ?? raw.friendship_status ?? '').trim().toLowerCase(),
-    requestId: String(raw.requestId ?? raw.request_id ?? '').trim(),
-    bio: String(raw.bio ?? raw.statusText ?? raw.status_text ?? '').trim(),
-    since: String(raw.friendsSince ?? raw.friends_since ?? raw.createdAt ?? raw.created_at ?? '').trim(),
   };
 }
 
-function unwrapArray(raw, keys) {
-  if (Array.isArray(raw)) return raw;
-  if (!raw || typeof raw !== 'object') return [];
-  for (const key of keys) {
-    if (Array.isArray(raw[key])) return raw[key];
-  }
-  if (raw.data && typeof raw.data === 'object') return unwrapArray(raw.data, keys);
-  return [];
-}
-
 export function normalizeFriendsList(raw) {
-  return unwrapArray(raw, ['friends', 'items', 'list', 'results'])
-    .map(item => normalizeUser(item?.friend ?? item?.profile ?? item?.user ?? item))
-    .filter(Boolean);
+  const list = Array.isArray(raw) ? raw : [];
+  return list.map(item => normalizeUser(item?.user ?? item)).filter(Boolean);
 }
 
 export function normalizeFriendRequests(raw) {
-  const source = raw?.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : raw;
-  let incomingRaw = [];
-  let outgoingRaw = [];
+  const incoming = [];
+  const outgoing = [];
 
-  if (source && typeof source === 'object' && !Array.isArray(source) && (Array.isArray(source.incoming) || Array.isArray(source.outgoing))) {
-    incomingRaw = Array.isArray(source.incoming) ? source.incoming : [];
-    outgoingRaw = Array.isArray(source.outgoing) ? source.outgoing : [];
-  } else {
-    const all = unwrapArray(source, ['requests', 'items', 'list']);
-    for (const item of all) {
-      const dir = String(item?.direction ?? item?.kind ?? item?.type ?? '').toLowerCase();
-      if (dir === 'outgoing' || dir === 'sent') outgoingRaw.push(item);
-      else incomingRaw.push(item);
-    }
-  }
-
-  const mapReq = (item, fallbackDir) => {
+  const mapRow = (item, fallbackDir) => {
     if (!item || typeof item !== 'object') return null;
-    const requestId = String(item.requestId ?? item.request_id ?? item.id ?? '').trim();
-    const userSource = item.user ?? item.profile ?? item.fromUser ?? item.from_user ?? item.toUser ?? item.to_user ?? item.sender ?? item.recipient ?? item;
-    const user = normalizeUser(userSource);
-    const status = String(item.status ?? 'pending').trim().toLowerCase() || 'pending';
+    const requestId = String(item.id ?? item.requestId ?? '').trim();
+    const user = normalizeUser(item.user);
+    if (!requestId || !user) return null;
+    const direction = String(item.direction ?? fallbackDir ?? 'incoming').trim().toLowerCase();
     return {
       requestId,
-      direction: String(item.direction ?? fallbackDir).toLowerCase(),
-      status,
-      createdAt: String(item.createdAt ?? item.created_at ?? '').trim(),
+      direction: direction === 'outgoing' ? 'outgoing' : 'incoming',
+      status: 'pending',
+      createdAt: String(item.createdAt ?? '').trim(),
       user,
     };
   };
 
-  return {
-    incoming: incomingRaw.map(r => mapReq(r, 'incoming')).filter(r => r && r.user),
-    outgoing: outgoingRaw.map(r => mapReq(r, 'outgoing')).filter(r => r && r.user),
-  };
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const mapped = mapRow(item, item?.direction);
+      if (!mapped) continue;
+      if (mapped.direction === 'outgoing') outgoing.push(mapped);
+      else incoming.push(mapped);
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const item of Array.isArray(raw.incoming) ? raw.incoming : []) {
+      const mapped = mapRow(item, 'incoming');
+      if (mapped) incoming.push(mapped);
+    }
+    for (const item of Array.isArray(raw.outgoing) ? raw.outgoing : []) {
+      const mapped = mapRow(item, 'outgoing');
+      if (mapped) outgoing.push(mapped);
+    }
+  }
+
+  return { incoming, outgoing };
 }
 
 export function resolveGameMeta(gameId) {
-  const normalized = String(gameId ?? '').trim().toLowerCase();
-  if (['tic-tac-toe', 'tic_tac_toe', 'tictactoe'].includes(normalized)) {
+  const raw = String(gameId ?? '').trim();
+  if (raw === SUPPORTED_GAME_ID) {
     return IMPLEMENTED_GAMES[0];
   }
-  if (['button', 'button-game', 'point-button', 'useless-button'].includes(normalized)) {
-    return IMPLEMENTED_GAMES[1];
-  }
   return {
-    id: normalized || 'unknown',
-    name: String(gameId || 'Игра'),
+    id: raw || 'unsupported',
+    name: 'Неподдерживаемая игра',
     icon: '🎲',
     href: '',
+    supported: false,
     description: '',
   };
 }
 
-export function safeGameHref(url, fallbackGameId) {
-  const candidate = typeof url === 'string' ? url.trim() : '';
-  if (candidate) {
-    if (/^(?:\/)?(?:games\.html|button\.html)(?:[?#][^\s\u0000-\u001f\u007f]*)?$/i.test(candidate)) {
-      return candidate.startsWith('/') ? candidate.slice(1) : candidate;
-    }
-    if (/^https:\/\/[a-z0-9.-]+(?::[0-9]+)?(?:[\/?#][^\s\u0000-\u001f\u007f\\]*)?$/i.test(candidate)) {
-      try {
-        const parsed = new URL(candidate);
-        if (parsed.protocol === 'https:') return parsed.href;
-      } catch {
-        // Fall through to implemented game fallback
-      }
-    }
-  }
-  const meta = resolveGameMeta(fallbackGameId);
-  return meta.href || '';
-}
-
 export function normalizeGameInvites(raw) {
-  const source = raw?.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : raw;
-  let incomingRaw = [];
-  let outgoingRaw = [];
-
-  if (source && typeof source === 'object' && !Array.isArray(source) && (Array.isArray(source.incoming) || Array.isArray(source.outgoing))) {
-    incomingRaw = Array.isArray(source.incoming) ? source.incoming : [];
-    outgoingRaw = Array.isArray(source.outgoing) ? source.outgoing : [];
-  } else {
-    const all = unwrapArray(source, ['invites', 'items', 'list']);
-    for (const item of all) {
-      const dir = String(item?.direction ?? item?.kind ?? item?.type ?? '').toLowerCase();
-      if (dir === 'outgoing' || dir === 'sent') outgoingRaw.push(item);
-      else incomingRaw.push(item);
-    }
-  }
+  const incoming = [];
+  const outgoing = [];
 
   const mapInvite = (item, fallbackDir) => {
     if (!item || typeof item !== 'object') return null;
-    const inviteId = String(item.inviteId ?? item.invite_id ?? item.id ?? '').trim();
-    const gameId = String(item.gameId ?? item.game_id ?? item.game ?? '').trim();
+    const inviteId = String(item.id ?? item.inviteId ?? '').trim();
+    const user = normalizeUser(item.user);
+    if (!inviteId || !user) return null;
+    const direction = String(item.direction ?? fallbackDir ?? 'incoming').trim().toLowerCase();
+    const gameId = String(item.gameId ?? '').trim();
     const gameMeta = resolveGameMeta(gameId);
-    const userSource = item.user ?? item.friend ?? item.fromUser ?? item.from_user ?? item.toUser ?? item.to_user ?? item.sender ?? item.recipient ?? item;
-    const user = normalizeUser(userSource);
     const status = String(item.status ?? 'pending').trim().toLowerCase() || 'pending';
-    const roomCode = String(item.roomCode ?? item.room_code ?? '').trim();
-    const joinUrl = safeGameHref(item.joinUrl ?? item.join_url ?? item.url, gameMeta.id);
     return {
       inviteId,
-      direction: String(item.direction ?? fallbackDir).toLowerCase(),
-      gameId: gameMeta.id,
+      direction: direction === 'outgoing' ? 'outgoing' : 'incoming',
+      gameId,
       gameMeta,
       status,
-      roomCode,
-      joinUrl,
-      createdAt: String(item.createdAt ?? item.created_at ?? '').trim(),
+      expiresAt: String(item.expiresAt ?? '').trim(),
+      createdAt: String(item.createdAt ?? '').trim(),
       user,
     };
   };
 
-  return {
-    incoming: incomingRaw.map(i => mapInvite(i, 'incoming')).filter(i => i && i.user),
-    outgoing: outgoingRaw.map(i => mapInvite(i, 'outgoing')).filter(i => i && i.user),
-  };
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const mapped = mapInvite(item, item?.direction);
+      if (!mapped) continue;
+      if (mapped.direction === 'outgoing') outgoing.push(mapped);
+      else incoming.push(mapped);
+    }
+  } else if (raw && typeof raw === 'object') {
+    for (const item of Array.isArray(raw.incoming) ? raw.incoming : []) {
+      const mapped = mapInvite(item, 'incoming');
+      if (mapped) incoming.push(mapped);
+    }
+    for (const item of Array.isArray(raw.outgoing) ? raw.outgoing : []) {
+      const mapped = mapInvite(item, 'outgoing');
+      if (mapped) outgoing.push(mapped);
+    }
+  }
+
+  return { incoming, outgoing };
 }
 
 export function isAuthError(err) {
-  const code = String(err?.code ?? err?.status ?? '').toLowerCase();
-  const msg = String(err?.message ?? err ?? '').toLowerCase();
-  return code === '401' || code === 'auth_required' || /unauth|auth|login|войд|сесси|требуется вход/.test(msg);
+  const code = String(err?.code ?? '').trim();
+  return code === 'AUTH_REQUIRED' || code === 'PROFILE_REQUIRED';
 }
 
-export function formatUserError(err, fallback = 'Не удалось выполнить операцию. Попробуй ещё раз.') {
+export function formatUserError(err, fallback = ERROR_MESSAGES.REQUEST_FAILED) {
   if (!err) return fallback;
-  if (isAuthError(err)) {
-    return 'Для этого раздела нужно войти в аккаунт и заполнить профиль.';
+  const code = String(err?.code ?? '').trim();
+  if (code && Object.hasOwn(ERROR_MESSAGES, code)) {
+    return ERROR_MESSAGES[code];
   }
-  const msg = typeof err === 'string' ? err.trim() : String(err?.message ?? '').trim();
-  if (!msg) return fallback;
-  if (/not[_ -]?supported|unsupported|не поддержива/i.test(msg)) {
-    return 'Это действие пока не поддерживается сервером.';
-  }
-  return msg;
+  if (err instanceof FriendsApiError && err.message) return err.message;
+  return fallback;
 }
 
-function formatStatusLabel(status) {
-  return REQUEST_STATUS_LABELS[status] || status || 'Ожидает ответа';
+function formatInviteStatusLabel(status) {
+  return INVITE_STATUS_LABELS[status] || status || 'Ожидает ответа';
+}
+
+function formatExpiryTime(isoString) {
+  if (!isoString) return '';
+  const ts = Date.parse(isoString);
+  if (Number.isNaN(ts)) return '';
+  try {
+    return new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(ts));
+  } catch {
+    return '';
+  }
 }
 
 function createEl(doc, tag, opts = {}, ...children) {
@@ -443,7 +492,6 @@ export function initFriendsPage({
       'div',
       { className: 'friends-name-row' },
       createEl(doc, 'span', { className: 'friends-name', text: user.displayName }),
-      user.owner ? createEl(doc, 'span', { className: 'friends-pill friends-pill--lemon', text: '👑 Владелец' }) : null,
       ...extraPills
     );
     const handle = createEl(doc, 'p', {
@@ -481,14 +529,9 @@ export function initFriendsPage({
     if (!user || !dom.profileDialog) return;
     state.activeProfileUser = user;
     if (dom.profileAvatar) dom.profileAvatar.textContent = user.avatar || '🐾';
-    if (dom.profileTitle) dom.profileTitle.textContent = (user.owner ? '👑 ' : '') + user.displayName;
+    if (dom.profileTitle) dom.profileTitle.textContent = user.displayName;
     if (dom.profileHandle) dom.profileHandle.textContent = user.username ? '@' + user.username : 'Логин не указан';
-    if (dom.profileMeta) {
-      const parts = [];
-      if (contextText) parts.push(contextText);
-      if (user.bio) parts.push(user.bio);
-      dom.profileMeta.textContent = parts.join(' · ');
-    }
+    if (dom.profileMeta) dom.profileMeta.textContent = contextText || '';
     if (dom.profileDmStub) {
       dom.profileDmStub.textContent = 'Когда-нибудь в будущем здесь можно будет переписываться с друзьями…';
     }
@@ -518,20 +561,25 @@ export function initFriendsPage({
     container.replaceChildren(createEl(doc, 'li', { className: 'friends-empty-box', text }));
   }
 
-  function renderFriendsList() {
+  function renderFriendsList({ preserveStatus = false } = {}) {
     if (!dom.friendsList) return;
     if (!state.api) {
       renderEmptyBox(dom.friendsList, 'Список друзей станет доступен после подключения window.DragosFriendsAPI.');
       return;
     }
     if (!state.friends.length) {
-      setStatus(dom.friendsListStatus, 'Пока друзей нет — найди кого-нибудь через поиск по @username справа.');
+      if (!preserveStatus) {
+        setStatus(dom.friendsListStatus, 'Пока друзей нет — найди кого-нибудь через точный поиск по @username справа.');
+      }
       renderEmptyBox(dom.friendsList, 'У тебя пока нет добавленных друзей.');
       renderFriendSelectOptions();
       return;
     }
 
-    setStatus(dom.friendsListStatus, `В списке друзей: ${state.friends.length}.`);
+    if (!preserveStatus) {
+      setStatus(dom.friendsListStatus, `В списке друзей: ${state.friends.length}.`);
+    }
+
     const cards = state.friends.map(friend => {
       const profileBtn = createEl(doc, 'button', {
         type: 'button',
@@ -557,7 +605,7 @@ export function initFriendsPage({
       });
       removeBtn.addEventListener('click', () => {
         state.pendingRemovalId = state.pendingRemovalId === friend.userId ? null : friend.userId;
-        renderFriendsList();
+        renderFriendsList({ preserveStatus: true });
       });
 
       const actions = createEl(doc, 'div', { className: 'friends-card-actions' }, profileBtn, inviteBtn, removeBtn);
@@ -577,19 +625,19 @@ export function initFriendsPage({
           confirmYes.disabled = true;
           confirmNo.disabled = true;
           try {
-            await state.api.removeFriend(friend.userId);
+            await callFriendsApi(state.api, 'removeFriend', friend.userId);
             state.pendingRemovalId = null;
             setStatus(dom.friendsListStatus, `${friend.displayName} удалён(а) из друзей.`, 'ok');
             await refreshAll({ preserveStatuses: true });
           } catch (err) {
             confirmYes.disabled = false;
             confirmNo.disabled = false;
-            setStatus(dom.friendsListStatus, formatUserError(err, 'Не удалось удалить друга.'), 'error');
+            setStatus(dom.friendsListStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
           }
         });
         confirmNo.addEventListener('click', () => {
           state.pendingRemovalId = null;
-          renderFriendsList();
+          renderFriendsList({ preserveStatus: true });
         });
         confirmBox = createEl(
           doc,
@@ -616,44 +664,36 @@ export function initFriendsPage({
   }
 
   function findRelationshipForUser(user) {
-    if (state.friends.some(f => (user.userId && f.userId === user.userId) || (user.username && f.username.toLowerCase() === user.username.toLowerCase()))) {
-      return 'friend';
-    }
-    if (state.incomingRequests.some(r => (user.userId && r.user.userId === user.userId) || (user.username && r.user.username.toLowerCase() === user.username.toLowerCase()))) {
-      return 'incoming';
-    }
-    if (state.outgoingRequests.some(r => (user.userId && r.user.userId === user.userId) || (user.username && r.user.username.toLowerCase() === user.username.toLowerCase()))) {
-      return 'outgoing';
-    }
-    return user.relationship || 'none';
+    const sameUser = other =>
+      (user.userId && other.userId === user.userId) ||
+      (user.username && other.username.toLowerCase() === user.username.toLowerCase());
+
+    if (state.friends.some(sameUser)) return 'friend';
+    if (state.incomingRequests.some(r => sameUser(r.user))) return 'incoming';
+    if (state.outgoingRequests.some(r => sameUser(r.user))) return 'outgoing';
+    return 'none';
   }
 
   function renderSearchResults() {
     if (!dom.searchResults) return;
-    if (!state.api) {
-      dom.searchResults.replaceChildren();
-      return;
-    }
-    if (!state.hasSearched) {
+    if (!state.api || !state.hasSearched) {
       dom.searchResults.replaceChildren();
       return;
     }
     if (!state.searchResults.length) {
-      renderEmptyBox(dom.searchResults, `Пользователи по запросу «@${state.searchQuery}» не найдены.`);
+      renderEmptyBox(dom.searchResults, `Пользователь «@${state.searchQuery}» не найден.`);
       return;
     }
 
     const cards = state.searchResults.map(user => {
       const relation = findRelationshipForUser(user);
       const pills = [];
-      if (relation === 'friend' || relation === 'friends') {
+      if (relation === 'friend') {
         pills.push(createEl(doc, 'span', { className: 'friends-pill friends-pill--mint', text: 'Уже в друзьях' }));
-      } else if (relation === 'outgoing' || relation === 'requested' || relation === 'pending_outgoing') {
+      } else if (relation === 'outgoing') {
         pills.push(createEl(doc, 'span', { className: 'friends-pill friends-pill--sky', text: 'Заявка отправлена' }));
-      } else if (relation === 'incoming' || relation === 'pending_incoming') {
+      } else if (relation === 'incoming') {
         pills.push(createEl(doc, 'span', { className: 'friends-pill friends-pill--lemon', text: 'Хочет в друзья' }));
-      } else if (relation === 'self') {
-        pills.push(createEl(doc, 'span', { className: 'friends-pill', text: 'Это ты' }));
       }
 
       const profileBtn = createEl(doc, 'button', {
@@ -662,12 +702,12 @@ export function initFriendsPage({
         text: 'Профиль',
       });
       profileBtn.addEventListener('click', () => {
-        openProfileModal(user, { canInvite: relation === 'friend' || relation === 'friends' }, profileBtn);
+        openProfileModal(user, { canInvite: relation === 'friend' }, profileBtn);
       });
 
       const actions = createEl(doc, 'div', { className: 'friends-card-actions' }, profileBtn);
 
-      if (!['friend', 'friends', 'outgoing', 'requested', 'pending_outgoing', 'incoming', 'pending_incoming', 'self'].includes(relation)) {
+      if (relation === 'none') {
         const addBtn = createEl(doc, 'button', {
           type: 'button',
           className: 'again friends-btn-primary friends-btn-sm',
@@ -675,21 +715,20 @@ export function initFriendsPage({
         });
         addBtn.addEventListener('click', async () => {
           if (!user.username) {
-            setStatus(dom.searchStatus, 'У пользователя не указан @username.', 'error');
+            setStatus(dom.searchStatus, ERROR_MESSAGES.INVALID_USERNAME, 'error');
             return;
           }
           addBtn.disabled = true;
           addBtn.textContent = 'Отправляем…';
           try {
-            await state.api.sendFriendRequest(user.username);
+            await callFriendsApi(state.api, 'sendFriendRequest', user.username);
             setStatus(dom.searchStatus, `Заявка пользователю @${user.username} отправлена.`, 'ok');
-            user.relationship = 'outgoing';
             await refreshAll({ preserveStatuses: true });
             renderSearchResults();
           } catch (err) {
             addBtn.disabled = false;
             addBtn.textContent = 'Добавить в друзья';
-            setStatus(dom.searchStatus, formatUserError(err, 'Не удалось отправить заявку в друзья.'), 'error');
+            setStatus(dom.searchStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
           }
         });
         actions.prepend(addBtn);
@@ -707,19 +746,24 @@ export function initFriendsPage({
     dom.searchResults.replaceChildren(...cards);
   }
 
-  function renderIncomingRequests() {
+  function renderIncomingRequests({ preserveStatus = false } = {}) {
     if (!dom.incomingList) return;
     if (!state.api) {
       renderEmptyBox(dom.incomingList, 'Входящие заявки станут доступны после подключения API.');
       return;
     }
     if (!state.incomingRequests.length) {
-      setStatus(dom.incomingStatus, 'Новых входящих заявок нет.');
+      if (!preserveStatus) {
+        setStatus(dom.incomingStatus, 'Новых входящих заявок нет.');
+      }
       renderEmptyBox(dom.incomingList, 'Сейчас никто не ждёт подтверждения дружбы.');
       return;
     }
 
-    setStatus(dom.incomingStatus, `Ожидают решения: ${state.incomingRequests.length}.`);
+    if (!preserveStatus) {
+      setStatus(dom.incomingStatus, `Ожидают решения: ${state.incomingRequests.length}.`);
+    }
+
     const cards = state.incomingRequests.map(req => {
       const profileBtn = createEl(doc, 'button', {
         type: 'button',
@@ -745,7 +789,7 @@ export function initFriendsPage({
         acceptBtn.disabled = true;
         declineBtn.disabled = true;
         try {
-          await state.api.respondToFriendRequest(req.requestId, decision);
+          await callFriendsApi(state.api, 'respondToFriendRequest', req.requestId, decision);
           setStatus(
             dom.incomingStatus,
             decision === 'accept'
@@ -757,7 +801,7 @@ export function initFriendsPage({
         } catch (err) {
           acceptBtn.disabled = false;
           declineBtn.disabled = false;
-          setStatus(dom.incomingStatus, formatUserError(err, 'Не удалось обработать заявку.'), 'error');
+          setStatus(dom.incomingStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
         }
       };
 
@@ -779,19 +823,24 @@ export function initFriendsPage({
     dom.incomingList.replaceChildren(...cards);
   }
 
-  function renderOutgoingRequests() {
+  function renderOutgoingRequests({ preserveStatus = false } = {}) {
     if (!dom.outgoingList) return;
     if (!state.api) {
       renderEmptyBox(dom.outgoingList, 'Исходящие заявки станут доступны после подключения API.');
       return;
     }
     if (!state.outgoingRequests.length) {
-      setStatus(dom.outgoingStatus, 'Отправленных заявок без ответа нет.');
+      if (!preserveStatus) {
+        setStatus(dom.outgoingStatus, 'Отправленных заявок без ответа нет.');
+      }
       renderEmptyBox(dom.outgoingList, 'У тебя нет ожидающих исходящих заявок.');
       return;
     }
 
-    setStatus(dom.outgoingStatus, `Отправлено заявок: ${state.outgoingRequests.length}.`);
+    if (!preserveStatus) {
+      setStatus(dom.outgoingStatus, `Отправлено заявок: ${state.outgoingRequests.length}.`);
+    }
+
     const cards = state.outgoingRequests.map(req => {
       const profileBtn = createEl(doc, 'button', {
         type: 'button',
@@ -799,33 +848,16 @@ export function initFriendsPage({
         text: 'Профиль',
       });
       profileBtn.addEventListener('click', () => {
-        openProfileModal(req.user, { canInvite: false, contextText: 'Исходящая заявка в друзья' }, profileBtn);
+        openProfileModal(req.user, { canInvite: false, contextText: 'Исходящая заявка ожидает ответа' }, profileBtn);
       });
 
-      const cancelBtn = createEl(doc, 'button', {
-        type: 'button',
-        className: 'again friends-btn-danger friends-btn-sm',
-        text: 'Отменить',
-      });
-      cancelBtn.addEventListener('click', async () => {
-        cancelBtn.disabled = true;
-        try {
-          await state.api.respondToFriendRequest(req.requestId, 'cancel');
-          setStatus(dom.outgoingStatus, `Заявка для @${req.user.username} отменена.`, 'ok');
-          await refreshAll({ preserveStatuses: true });
-        } catch (err) {
-          cancelBtn.disabled = false;
-          setStatus(dom.outgoingStatus, formatUserError(err, 'Не удалось отменить исходящую заявку.'), 'error');
-        }
-      });
-
-      const actions = createEl(doc, 'div', { className: 'friends-card-actions' }, cancelBtn, profileBtn);
+      const actions = createEl(doc, 'div', { className: 'friends-card-actions' }, profileBtn);
       return createEl(
         doc,
         'li',
         { className: 'friends-card', dataset: { requestId: req.requestId } },
         buildUserCardHead(req.user, [
-          createEl(doc, 'span', { className: 'friends-pill friends-pill--sky', text: formatStatusLabel(req.status) }),
+          createEl(doc, 'span', { className: 'friends-pill friends-pill--sky', text: 'Ожидает ответа' }),
         ]),
         actions
       );
@@ -834,7 +866,31 @@ export function initFriendsPage({
     dom.outgoingList.replaceChildren(...cards);
   }
 
-  function renderGameInvites() {
+  function buildInviteMetaNodes(inv) {
+    const nodes = [
+      createEl(doc, 'span', {
+        className: inv.direction === 'incoming' ? 'friends-pill friends-pill--lemon' : 'friends-pill friends-pill--sky',
+        text: `${inv.gameMeta.icon} ${inv.gameMeta.name}`,
+      }),
+      createEl(doc, 'span', {
+        className:
+          inv.status === 'accepted'
+            ? 'friends-pill friends-pill--mint'
+            : inv.status === 'declined' || inv.status === 'expired'
+              ? 'friends-pill friends-pill--danger'
+              : 'friends-pill',
+        text: formatInviteStatusLabel(inv.status),
+      }),
+    ];
+
+    const expiryLabel = formatExpiryTime(inv.expiresAt);
+    if (inv.status === 'pending' && expiryLabel) {
+      nodes.push(createEl(doc, 'span', { className: 'friends-pill', text: `До ${expiryLabel}` }));
+    }
+    return nodes;
+  }
+
+  function renderGameInvites({ preserveStatus = false } = {}) {
     if (!dom.incomingGameInvites || !dom.outgoingGameInvites) return;
     if (!state.api) {
       renderEmptyBox(dom.incomingGameInvites, 'Входящие приглашения появятся после подключения API.');
@@ -843,36 +899,30 @@ export function initFriendsPage({
     }
 
     const total = state.incomingInvites.length + state.outgoingInvites.length;
-    setStatus(
-      dom.gameInvitesStatus,
-      total ? `Активных приглашений: ${total}.` : 'Пока нет активных приглашений в игры.'
-    );
+    if (!preserveStatus) {
+      setStatus(
+        dom.gameInvitesStatus,
+        total ? `Записей приглашений: ${total}.` : 'Пока нет активных приглашений в игры.'
+      );
+    }
 
     if (!state.incomingInvites.length) {
       renderEmptyBox(dom.incomingGameInvites, 'Тебя пока никто не позвал в игру.');
     } else {
       const incomingCards = state.incomingInvites.map(inv => {
-        const metaParts = [
-          createEl(doc, 'span', {
-            className: 'friends-pill friends-pill--lemon',
-            text: `${inv.gameMeta.icon} ${inv.gameMeta.name}`,
-          }),
-          createEl(doc, 'span', {
-            className: inv.status === 'accepted' ? 'friends-pill friends-pill--mint' : 'friends-pill',
-            text: formatStatusLabel(inv.status),
-          }),
-        ];
-        if (inv.roomCode) {
-          metaParts.push(createEl(doc, 'span', { className: 'friends-pill friends-pill--sky', text: `Код: ${inv.roomCode}` }));
-        }
-
         const actions = createEl(doc, 'div', { className: 'friends-card-actions' });
-        if (inv.status === 'accepted' && inv.joinUrl) {
+        let roomNote = null;
+
+        if (inv.status === 'accepted' && inv.gameMeta.supported && inv.gameMeta.href) {
+          roomNote = createEl(doc, 'p', {
+            className: 'friends-notice-box',
+            text: 'Согласие сыграть зафиксировано. Онлайн-комната Firebase не создаётся автоматически — открой «Сыграть», выбери «С другом» и обменяйтесь кодом комнаты.',
+          });
           actions.append(
             createEl(doc, 'a', {
               className: 'again friends-btn-mint friends-btn-sm',
-              href: inv.joinUrl,
-              text: 'Открыть игру →',
+              href: inv.gameMeta.href,
+              text: 'Открыть «Крестики-нолики» →',
             })
           );
         } else if (inv.status === 'pending') {
@@ -891,14 +941,11 @@ export function initFriendsPage({
             acceptBtn.disabled = true;
             declineBtn.disabled = true;
             try {
-              const res = await state.api.respondToGameInvite(inv.inviteId, decision);
-              inv.status = decision === 'accept' ? 'accepted' : 'declined';
-              const nextHref = safeGameHref(res?.joinUrl ?? res?.join_url ?? res?.url, inv.gameId);
-              if (nextHref) inv.joinUrl = nextHref;
+              await callFriendsApi(state.api, 'respondToGameInvite', inv.inviteId, decision);
               setStatus(
                 dom.gameInvitesStatus,
                 decision === 'accept'
-                  ? `Приглашение в «${inv.gameMeta.name}» от @${inv.user.username} принято.`
+                  ? `Согласие сыграть в «${inv.gameMeta.name}» с @${inv.user.username} записано. Открой страницу игр и создайте комнату вручную.`
                   : `Приглашение в «${inv.gameMeta.name}» от @${inv.user.username} отклонено.`,
                 'ok'
               );
@@ -906,7 +953,7 @@ export function initFriendsPage({
             } catch (err) {
               acceptBtn.disabled = false;
               declineBtn.disabled = false;
-              setStatus(dom.gameInvitesStatus, formatUserError(err, 'Не удалось ответить на приглашение.'), 'error');
+              setStatus(dom.gameInvitesStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
             }
           };
 
@@ -920,7 +967,8 @@ export function initFriendsPage({
           'li',
           { className: 'friends-card', dataset: { inviteId: inv.inviteId } },
           buildUserCardHead(inv.user),
-          createEl(doc, 'div', { className: 'friends-card-meta' }, ...metaParts),
+          createEl(doc, 'div', { className: 'friends-card-meta' }, ...buildInviteMetaNodes(inv)),
+          roomNote,
           actions.childNodes.length ? actions : null
         );
       });
@@ -931,25 +979,29 @@ export function initFriendsPage({
       renderEmptyBox(dom.outgoingGameInvites, 'Ты ещё не отправлял приглашения в игру.');
     } else {
       const outgoingCards = state.outgoingInvites.map(inv => {
-        const metaParts = [
-          createEl(doc, 'span', {
-            className: 'friends-pill friends-pill--sky',
-            text: `${inv.gameMeta.icon} ${inv.gameMeta.name}`,
-          }),
-          createEl(doc, 'span', {
-            className: inv.status === 'accepted' ? 'friends-pill friends-pill--mint' : 'friends-pill',
-            text: formatStatusLabel(inv.status),
-          }),
-        ];
-        if (inv.roomCode) {
-          metaParts.push(createEl(doc, 'span', { className: 'friends-pill', text: `Код: ${inv.roomCode}` }));
+        const actions = createEl(doc, 'div', { className: 'friends-card-actions' });
+        let roomNote = null;
+        if (inv.status === 'accepted' && inv.gameMeta.supported && inv.gameMeta.href) {
+          roomNote = createEl(doc, 'p', {
+            className: 'friends-notice-box',
+            text: 'Друг подтвердил согласие сыграть. Создайте или откройте общую комнату в разделе «Сыграть» → «С другом».',
+          });
+          actions.append(
+            createEl(doc, 'a', {
+              className: 'again friends-btn-mint friends-btn-sm',
+              href: inv.gameMeta.href,
+              text: 'Открыть «Крестики-нолики» →',
+            })
+          );
         }
         return createEl(
           doc,
           'li',
           { className: 'friends-card', dataset: { inviteId: inv.inviteId } },
           buildUserCardHead(inv.user),
-          createEl(doc, 'div', { className: 'friends-card-meta' }, ...metaParts)
+          createEl(doc, 'div', { className: 'friends-card-meta' }, ...buildInviteMetaNodes(inv)),
+          roomNote,
+          actions.childNodes.length ? actions : null
         );
       });
       dom.outgoingGameInvites.replaceChildren(...outgoingCards);
@@ -971,7 +1023,7 @@ export function initFriendsPage({
     setBanner(
       'unavailable',
       'Сервис друзей ещё не подключён',
-      'Интерфейс ожидает модуль window.DragosFriendsAPI. Когда серверная часть будет загружена на странице, нажми «Проверить подключение».',
+      'Интерфейс ожидает модуль window.DragosFriendsAPI (js/friends-api.js). Когда серверный клиент подключён, нажми «Проверить подключение».',
       { showRetry: true, showAccount: true }
     );
     setStatus(dom.friendsListStatus, 'Недоступно: window.DragosFriendsAPI не обнаружен.', 'error');
@@ -1009,9 +1061,9 @@ export function initFriendsPage({
     }
 
     const [friendsRes, reqsRes, invitesRes] = await Promise.allSettled([
-      state.api.listFriends(),
-      state.api.listFriendRequests(),
-      state.api.listGameInvites(),
+      callFriendsApi(state.api, 'listFriends'),
+      callFriendsApi(state.api, 'listFriendRequests'),
+      callFriendsApi(state.api, 'listGameInvites'),
     ]);
 
     if (token !== state.loadToken) return false;
@@ -1020,64 +1072,77 @@ export function initFriendsPage({
 
     if (friendsRes.status === 'fulfilled') {
       state.friends = normalizeFriendsList(friendsRes.value);
-      renderFriendsList();
+      renderFriendsList({ preserveStatus: preserveStatuses });
     } else {
       failures.push(friendsRes.reason);
-      setStatus(dom.friendsListStatus, formatUserError(friendsRes.reason, 'Не удалось загрузить друзей.'), 'error');
+      state.friends = [];
+      setStatus(dom.friendsListStatus, formatUserError(friendsRes.reason, ERROR_MESSAGES.REQUEST_FAILED), 'error');
+      renderEmptyBox(dom.friendsList, formatUserError(friendsRes.reason, ERROR_MESSAGES.REQUEST_FAILED));
     }
 
     if (reqsRes.status === 'fulfilled') {
       const normalizedReqs = normalizeFriendRequests(reqsRes.value);
       state.incomingRequests = normalizedReqs.incoming;
       state.outgoingRequests = normalizedReqs.outgoing;
-      renderIncomingRequests();
-      renderOutgoingRequests();
+      renderIncomingRequests({ preserveStatus: preserveStatuses });
+      renderOutgoingRequests({ preserveStatus: preserveStatuses });
     } else {
       failures.push(reqsRes.reason);
-      setStatus(dom.incomingStatus, formatUserError(reqsRes.reason, 'Не удалось загрузить входящие заявки.'), 'error');
-      setStatus(dom.outgoingStatus, formatUserError(reqsRes.reason, 'Не удалось загрузить исходящие заявки.'), 'error');
+      state.incomingRequests = [];
+      state.outgoingRequests = [];
+      const reqErrText = formatUserError(reqsRes.reason, ERROR_MESSAGES.REQUEST_FAILED);
+      setStatus(dom.incomingStatus, reqErrText, 'error');
+      setStatus(dom.outgoingStatus, reqErrText, 'error');
+      renderEmptyBox(dom.incomingList, reqErrText);
+      renderEmptyBox(dom.outgoingList, reqErrText);
     }
 
     if (invitesRes.status === 'fulfilled') {
       const normalizedInvites = normalizeGameInvites(invitesRes.value);
       state.incomingInvites = normalizedInvites.incoming;
       state.outgoingInvites = normalizedInvites.outgoing;
-      renderGameInvites();
+      renderGameInvites({ preserveStatus: preserveStatuses });
     } else {
       failures.push(invitesRes.reason);
-      setStatus(dom.gameInvitesStatus, formatUserError(invitesRes.reason, 'Не удалось загрузить игровые приглашения.'), 'error');
+      state.incomingInvites = [];
+      state.outgoingInvites = [];
+      const invErrText = formatUserError(invitesRes.reason, ERROR_MESSAGES.REQUEST_FAILED);
+      setStatus(dom.gameInvitesStatus, invErrText, 'error');
+      renderEmptyBox(dom.incomingGameInvites, invErrText);
+      renderEmptyBox(dom.outgoingGameInvites, invErrText);
     }
 
     updateCounters();
     renderFriendSelectOptions();
     if (state.hasSearched) renderSearchResults();
 
-    if (failures.some(isAuthError)) {
+    const authFailure = failures.find(isAuthError);
+    if (authFailure) {
       setBanner(
         'auth',
-        'Требуется вход в аккаунт',
-        'Войди в свой аккаунт DRAGOSVSEGDA и укажи никнейм с @username, чтобы пользоваться друзьями.',
+        authFailure.code === 'PROFILE_REQUIRED' ? 'Нужно заполнить профиль' : 'Требуется вход в аккаунт',
+        formatUserError(authFailure),
         { showRetry: true, showAccount: true }
       );
     } else if (failures.length === 3) {
       setBanner(
         'error',
         'Не удалось загрузить данные друзей',
-        formatUserError(failures[0], 'Проверь подключение и попробуй снова.'),
+        formatUserError(failures[0], ERROR_MESSAGES.REQUEST_FAILED),
         { showRetry: true, showAccount: false }
       );
     } else if (failures.length > 0) {
       setBanner(
         'error',
         'Часть данных не загрузилась',
-        formatUserError(failures[0], 'Некоторые блоки обновились с ошибкой.'),
+        formatUserError(failures[0], ERROR_MESSAGES.REQUEST_FAILED),
         { showRetry: true, showAccount: false }
       );
     } else {
       setBanner(
         'ready',
         'Раздел друзей готов',
-        'Все списки актуальны. Ищи друзей по @username, отвечай на заявки и приглашай в игры.',
+        'Все списки актуальны. Ищи друзей по точному @username, отвечай на заявки и отправляй приглашения в крестики-нолики.',
         { showRetry: false, showAccount: false }
       );
     }
@@ -1085,7 +1150,6 @@ export function initFriendsPage({
     return failures.length === 0;
   }
 
-  // Event bindings
   for (const btn of dom.filterBtns) {
     btn.addEventListener('click', () => applyFilter(btn.dataset.friendsFilter || 'all'));
   }
@@ -1108,7 +1172,7 @@ export function initFriendsPage({
     state.searchQuery = '';
     state.searchResults = [];
     state.hasSearched = false;
-    setStatus(dom.searchStatus, 'Введи никнейм или @username, чтобы найти друзей.');
+    setStatus(dom.searchStatus, 'Введи точный @username (3–24 латинских символа, цифры или «_»).');
     renderSearchResults();
     dom.searchInput?.focus();
   });
@@ -1122,7 +1186,7 @@ export function initFriendsPage({
 
     const query = normalizeSearchQuery(dom.searchInput?.value);
     if (!query) {
-      setStatus(dom.searchStatus, 'Введи хотя бы один символ логина @username для поиска.', 'error');
+      setStatus(dom.searchStatus, ERROR_MESSAGES.INVALID_USERNAME, 'error');
       dom.searchInput?.focus();
       return;
     }
@@ -1136,24 +1200,22 @@ export function initFriendsPage({
     }
 
     try {
-      const raw = await state.api.searchUsers(query);
+      const data = await callFriendsApi(state.api, 'searchUsers', query);
       if (token !== state.searchToken) return;
-      state.searchResults = unwrapArray(raw, ['users', 'results', 'items'])
-        .map(normalizeUser)
-        .filter(Boolean);
+      state.searchResults = (Array.isArray(data) ? data : []).map(normalizeUser).filter(Boolean);
       state.hasSearched = true;
       setStatus(
         dom.searchStatus,
         state.searchResults.length
-          ? `Найдено пользователей: ${state.searchResults.length}.`
-          : `По запросу «@${query}» никого не найдено.`
+          ? `Найден пользователь: @${state.searchResults[0].username}.`
+          : `Пользователь «@${query}» не найден.`
       );
       renderSearchResults();
     } catch (err) {
       if (token !== state.searchToken) return;
       state.searchResults = [];
       state.hasSearched = false;
-      setStatus(dom.searchStatus, formatUserError(err, 'Не удалось выполнить поиск пользователей.'), 'error');
+      setStatus(dom.searchStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
       dom.searchResults?.replaceChildren();
     } finally {
       if (token === state.searchToken && dom.searchSubmit) {
@@ -1176,13 +1238,17 @@ export function initFriendsPage({
     }
     const gameMeta = resolveGameMeta(gameId);
     if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = true;
-    setStatus(dom.quickInviteStatus, `Отправляем приглашение в «${gameMeta.name}»…`);
+    setStatus(dom.quickInviteStatus, 'Отправляем приглашение…');
     try {
-      await state.api.createGameInvite(friendUserId, gameMeta.id);
-      setStatus(dom.quickInviteStatus, `Приглашение в «${gameMeta.name}» отправлено.`, 'ok');
+      await callFriendsApi(state.api, 'createGameInvite', friendUserId, gameId);
+      setStatus(
+        dom.quickInviteStatus,
+        `Приглашение в «${gameMeta.name}» отправлено (действует 15 минут). После согласия друга комнату нужно создать вручную на странице игр.`,
+        'ok'
+      );
       await refreshAll({ preserveStatuses: true });
     } catch (err) {
-      setStatus(dom.quickInviteStatus, formatUserError(err, 'Не удалось отправить приглашение в игру.'), 'error');
+      setStatus(dom.quickInviteStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
     } finally {
       if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = !state.api || !state.friends.length;
     }
@@ -1201,20 +1267,24 @@ export function initFriendsPage({
     event.preventDefault();
     if (!state.api || !state.activeInviteUser) return;
     const selected = dom.inviteDialogGames?.querySelector('input[name="gameId"]:checked');
-    const gameId = selected ? selected.value : IMPLEMENTED_GAMES[0].id;
+    const gameId = selected ? selected.value : SUPPORTED_GAME_ID;
     const gameMeta = resolveGameMeta(gameId);
 
     if (dom.inviteDialogSubmitBtn) dom.inviteDialogSubmitBtn.disabled = true;
-    setStatus(dom.inviteDialogStatus, `Отправляем приглашение в «${gameMeta.name}»…`);
+    setStatus(dom.inviteDialogStatus, 'Отправляем приглашение…');
 
     try {
-      await state.api.createGameInvite(state.activeInviteUser.userId, gameMeta.id);
-      setStatus(dom.gameInvitesStatus, `Приглашение в «${gameMeta.name}» для @${state.activeInviteUser.username} отправлено.`, 'ok');
+      await callFriendsApi(state.api, 'createGameInvite', state.activeInviteUser.userId, gameId);
+      setStatus(
+        dom.gameInvitesStatus,
+        `Приглашение в «${gameMeta.name}» для @${state.activeInviteUser.username} отправлено (действует 15 минут). Комнату нужно создать вручную после согласия.`,
+        'ok'
+      );
       closeDialog(dom.inviteDialog);
       await refreshAll({ preserveStatuses: true });
     } catch (err) {
       if (dom.inviteDialogSubmitBtn) dom.inviteDialogSubmitBtn.disabled = false;
-      setStatus(dom.inviteDialogStatus, formatUserError(err, 'Не удалось отправить приглашение в игру.'), 'error');
+      setStatus(dom.inviteDialogStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
     }
   });
 

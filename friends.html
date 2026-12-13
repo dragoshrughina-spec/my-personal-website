@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css?v=ux41">
-<link rel="stylesheet" href="css/friends.css?v=42-1">
+<link rel="stylesheet" href="css/friends.css?v=42-2">
 </head>
 <body class="friends-page">
 <div class="wrap">
@@ -37,7 +37,7 @@
     <div class="friends-hero-copy">
       <span class="friends-eyebrow">👥 Сообщество · MVP</span>
       <h1>Друзья</h1>
-      <p class="friends-lead">Ищи знакомых по <code>@username</code>, принимай заявки и приглашай друзей в уже работающие игры сайта.</p>
+      <p class="friends-lead">Ищи знакомых по точному <code>@username</code>, принимай заявки и договаривайся о партии в крестики-нолики.</p>
     </div>
     <div class="friends-hero-actions">
       <button type="button" class="again friends-btn-secondary" id="friendsRefresh">↻ Обновить</button>
@@ -112,8 +112,9 @@
           </div>
           <div class="friends-invite-submit-row">
             <button type="submit" class="again friends-btn-primary" id="quickGameInviteSubmit">🎮 Пригласить в игру</button>
-            <p class="friends-hint">Доступны только уже реализованные игры сайта.</p>
+            <p class="friends-hint">В MVP поддерживаются только «Крестики-нолики (онлайн)».</p>
           </div>
+          <p class="friends-notice-box">Приглашение действует 15 минут и фиксирует согласие сыграть. Онлайн-комната Firebase не создаётся автоматически — после принятия откройте «Сыграть» → «С другом» вручную.</p>
           <p class="friends-status" id="quickGameInviteStatus" role="status" aria-live="polite"></p>
         </form>
 
@@ -137,14 +138,14 @@
           <h2 id="userSearchHeading">Поиск по @username</h2>
         </div>
         <form class="friends-search-form" id="userSearchForm" role="search" novalidate>
-          <label for="userSearchInput">Логин пользователя</label>
+          <label for="userSearchInput">Точный логин пользователя (@username)</label>
           <div class="friends-search-controls">
             <input id="userSearchInput" name="query" type="search" placeholder="Например: dragosh" autocomplete="off" maxlength="32">
             <button type="submit" class="again friends-btn-primary" id="userSearchSubmit">Найти</button>
             <button type="button" class="again friends-btn-secondary" id="userSearchClear" hidden>Сбросить</button>
           </div>
         </form>
-        <p class="friends-status" id="userSearchStatus" role="status" aria-live="polite">Введи никнейм или @username, чтобы найти друзей.</p>
+        <p class="friends-status" id="userSearchStatus" role="status" aria-live="polite">Введи точный @username (3–24 латинских символа, цифры или «_»).</p>
         <ul class="friends-list" id="userSearchResults" aria-labelledby="userSearchHeading"></ul>
       </section>
 
@@ -162,6 +163,7 @@
           <h2 id="outgoingRequestsHeading">Исходящие заявки</h2>
           <span class="friends-section-badge" id="outgoingSectionBadge">0</span>
         </div>
+        <p class="friends-hint">Отмена отправленной заявки в текущей версии не поддерживается — она исчезнет после ответа получателя.</p>
         <p class="friends-status" id="outgoingRequestsStatus" role="status" aria-live="polite">Загружаем исходящие заявки…</p>
         <ul class="friends-list" id="outgoingRequestsList" aria-labelledby="outgoingRequestsHeading"></ul>
       </section>
@@ -201,7 +203,7 @@
       <legend>Выбери доступную игру</legend>
       <div id="inviteDialogGames"></div>
     </fieldset>
-    <p class="friends-hint">Отображаются только игры, которые уже реализованы на сайте.</p>
+    <p class="friends-notice-box">В MVP поддерживаются только «Крестики-нолики (онлайн)». Принятие фиксирует согласие, но не создаёт комнату Firebase автоматически.</p>
     <p class="friends-status" id="inviteDialogStatus" role="status" aria-live="polite"></p>
     <div class="friends-dialog-actions">
       <button type="submit" class="again friends-btn-primary" id="inviteDialogSubmitBtn">Отправить приглашение</button>
@@ -214,6 +216,10 @@
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
-<script type="module" src="js/friends-ui.js?v=42-1"></script>
+<!-- Будущая интеграция после слияния PR #4 (codex/friends-backend-42):
+     1. js/community-session.js (подключается внутри js/friends-api.js)
+     2. <script type="module" src="js/friends-api.js"></script>
+     3. <script type="module" src="js/friends-ui.js?v=42-2"></script> -->
+<script type="module" src="js/friends-ui.js?v=42-2"></script>
 </body>
 </html>

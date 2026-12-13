@@ -637,6 +637,18 @@
   overflow-wrap: anywhere;
 }
 
+.friends-notice-box {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--fr-warn-bg);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 /* Native dialogs */
 
 .friends-dialog {
