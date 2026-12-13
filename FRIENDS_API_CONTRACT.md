@@ -1,0 +1,52 @@
+# Friends MVP · Sprint 04A
+
+Frontend imports the module once with `import { DragosFriendsAPI as friends } from './friends-api.js'`
+(from js/). After import the same frozen facade is available as `window.DragosFriendsAPI`.
+It reuses community-session.js. Do not pass credentials, actor IDs, sender names or room codes.
+No page loads the module automatically in this backend PR.
+
+## Types
+
+```ts
+type UUID = string
+type Time = string // ISO 8601 timestamp with offset
+type User = {userId: UUID, username: string, displayName: string, avatar: string}
+type Decision = 'accept' | 'decline'
+type Direction = 'incoming' | 'outgoing'
+type Game = 'games/tic-tac-toe-online.js'
+type RequestRow = {id: UUID, user: User, direction: Direction, createdAt: Time}
+type Invite = RequestRow & {
+  gameId: Game, expiresAt: Time, status: 'pending'|'accepted'|'declined'|'expired'
+}
+type Result<T> = Promise<
+  {ok:true, data:T, error:null} | {ok:false, data:null, error:{code:string}}
+>
+type ResponseRow = {id:UUID, status:'accepted'|'declined'}
+interface Friends {
+  searchUsers(query:string): Result<User[]>
+  listFriends(): Result<User[]>
+  listFriendRequests(): Result<RequestRow[]>
+  sendFriendRequest(username:string): Result<{id:UUID,status:'pending'}>
+  respondToFriendRequest(requestId:UUID,decision:Decision): Result<ResponseRow>
+  removeFriend(friendUserId:UUID): Result<{id:UUID,status:'removed'}>
+  listGameInvites(): Result<Invite[]>
+  createGameInvite(friendUserId:UUID,gameId:Game): Result<{id:UUID,status:'pending',expiresAt:Time}>
+  respondToGameInvite(inviteId:UUID,decision:Decision): Result<ResponseRow>
+}
+```
+
+- Authenticated, email-confirmed, complete, unblocked profiles only. Chat approvals are independent.
+- Search is exact, trimmed, case-insensitive with optional leading @, 3–24 ASCII letters/digits/underscores. Returns zero or one public card, excludes self. Render fields as text. Never infer privileges from profile strings.
+- Lists return all current visible rows newest creation first. user is the other party. Requests are pending only. One pair in either direction. Decline removes the pending link. Accept promotes it atomically. Refresh lists after writes. Removal returns the friend's userId and invalidates related invites.
+- Invite list includes the latest invitation per friendship in either direction. Show actions only for incoming pending rows. Use server time for enforcement (15 minutes). A new invitation replaces a terminal or expired record with a new ID. No history or delivery notifications. A repeated response fails.
+- Game is the literal existing multiplayer module path in games.html, used as an opaque key. Never execute or import a server-provided path. Acceptance records consent only. No Firebase room is created, joined or authorized. Future work must explicitly bridge room membership to authenticated players.
+- Client errors: AUTH_REQUIRED (sign in again), INVALID_INPUT (non-string or malformed UUID), REQUEST_FAILED (generic transport/server error, refresh before retry). RPC errors: PROFILE_REQUIRED, INVALID_USERNAME, SELF_REQUEST, PAIR_EXISTS, INVALID_DECISION, INVALID_GAME, INVITE_PENDING, EXPIRED, NOT_FOUND (missing, stale or forbidden target). No raw database messages are returned by the facade.
+- SQL entry point public.friends_mvp(operation, handle, target, decision, game_id). Only operation is mandatory. The facade maps arguments by name. No service credentials. No messaging, personal blocks, rate limiting or privacy preferences in this MVP. Review abuse limits and pagination before broad release.
+
+## Verification and rollback
+
+Run `node --test tests/friends-api.test.mjs` and `node tests/friends-db.mjs <absolute-path-to-pglite-dist/index.js>`.
+The second command loads the new SQL only into an in-memory PostgreSQL fixture with simulated auth.uid() and minimal synthetic tables.
+No live integration has been performed. Verify the migration and PostgREST named arguments in isolated Preview before release.
+Requires the existing 4.1 schema including private_community.account_admin_state.
+Before deployment close/revert this PR. After deployment disable client calls, revoke authenticated EXECUTE on public.friends_mvp(text,text,uuid,text,text) under separate authorization, preserve tables and data.
