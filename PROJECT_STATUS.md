@@ -1,5 +1,9 @@
 # Состояние DRAGOSVSEGDA
 
+## Sprint 04A · Friends MVP
+
+В codex/friends-backend-42 подготовлены RPC, миграция и модуль из FRIENDS_API_CONTRACT.md. Пройдены локальные проверки PGlite с имитацией auth.uid() и тест API с подменой SDK. Облачная миграция, подключение интерфейса и переход в Firebase-комнату не выполнялись.
+
 ## Sprint 03 · 13 декабря 2026
 
 В codex/reconcile-dev-v41 собрана база 4.1 из v2 (4d816e4) поверх origin/dev (c5dce60). Email и обработчик PKCE из локальной разработки сохранены в preview/auth. Проверки и границы имитации описаны в TESTING.md и SPRINT03.md. Слияние и публикация не выполнялись. Ниже исторические сведения dev.
