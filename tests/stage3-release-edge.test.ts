@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { exportJWK, generateKeyPair, SignJWT } from "npm:jose@6";
+
+Deno.test("release Edge authorization and public read contracts", async () => {
+  Deno.env.set("SUPABASE_URL", "https://isolated.invalid");
+  Deno.env.set("SUPABASE_ANON_KEY", "fixture-anon");
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "fixture-service");
+  const { privateKey, publicKey } = await generateKeyPair("RS256", { extractable: true });
+  const jwk = { ...await exportJWK(publicKey), kid: "fixture", alg: "RS256", use: "sig" };
+  const owner = "j8tdNlMHZjPpkNWJLch9F2l5TCw1";
+  const project = "ndnmdnm-4a4da";
+  const now = Math.floor(Date.now() / 1000);
+  const token = (uid: string, expiration = now + 60) => new SignJWT({ auth_time: now })
+    .setProtectedHeader({ alg: "RS256", kid: "fixture" })
+    .setIssuer("https://securetoken.google.com/" + project)
+    .setAudience(project).setSubject(uid).setIssuedAt(now).setExpirationTime(expiration).sign(privateKey);
+  const moderator = "00000000-0000-4000-8000-000000000001";
+  const ordinary = "00000000-0000-4000-8000-000000000002";
+  const calls: string[] = [];
+  let handler!: (r: Request) => Promise<Response>;
+  const originalFetch = globalThis.fetch;
+  const originalServe = Deno.serve;
+  try {
+    Object.defineProperty(Deno, "serve", { configurable: true, value: (fn: typeof handler) => { handler = fn; } });
+    globalThis.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      if (url.hostname === "www.googleapis.com") return Response.json({ keys: [jwk] });
+      assert.equal(url.hostname, "isolated.invalid");
+      calls.push(url.pathname);
+      if (url.pathname === "/auth/v1/user") {
+        const credential = request.headers.get("Authorization");
+        if (credential === "Bearer fixture-moderator") return Response.json({ id: moderator });
+        if (credential === "Bearer fixture-user") return Response.json({ id: ordinary });
+        return Response.json({ message: "fixture invalid token" }, { status: 401 });
+      }
+      if (url.pathname.endsWith("/admin_has_permission")) {
+        const args = await request.json();
+        return Response.json(args.p_user_id === moderator && args.p_permission === "comments.moderate");
+      }
+      if (url.pathname.endsWith("/admin_list_community_users")) return Response.json([{ id: ordinary, username: "fixture" }]);
+      if (url.pathname.endsWith("/admin_pending_delivery")) return Response.json(null);
+      if (url.pathname.endsWith("/community_chat_permissions")) return Response.json({ legend: false });
+      return Response.json([]);
+    };
+    await import("../supabase/functions/site-posts/index.ts");
+    const read = (query: string, jwt?: string) => handler(new Request("https://isolated.invalid/?" + query, {
+      headers: { Origin: "https://dragosvsegda.online", ...(jwt ? { Authorization: "Bearer " + jwt } : {}) },
+    }));
+    const valid = await token(owner);
+    const profiles = await read("mode=accounts", valid);
+    assert.equal(profiles.status, 200);
+    assert.deepEqual((await profiles.json()).accounts, [{ id: ordinary, username: "fixture" }]);
+    for (const invalid of [await token(ordinary), await token(owner, now - 1), "bad-token"]) {
+      assert.equal((await read("mode=accounts", invalid)).status, 401);
+    }
+    assert.equal((await read("mode=accounts", "fixture-moderator")).status, 401);
+    assert.equal((await read("mode=moderation", "fixture-moderator")).status, 200);
+    assert.equal((await read("mode=moderation", "fixture-user")).status, 401);
+    assert.equal((await read("mode=chat&room=legend", "fixture-user")).status, 404);
+    assert.equal((await read("mode=chat&room=public")).status, 200);
+    assert.equal((await read("mode=comments&id=" + ordinary)).status, 200);
+    assert.ok(calls.includes("/rest/v1/post_comments"));
+    assert.ok(calls.includes("/rest/v1/public_chat_messages"));
+    for (const [origin,status] of [["https://dragosvsegda.online",204],["https://example.invalid",403],["http://localhost:8765",403]] as const) {
+      const result = await handler(new Request("https://isolated.invalid/", { method: "OPTIONS", headers: { Origin: origin } }));
+      assert.equal(result.status,status);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    Object.defineProperty(Deno, "serve", { value: originalServe });
+  }
+});

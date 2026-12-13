@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Мой аккаунт — Драгош</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=ux31">
+</head>
+<body>
+<div class="wrap">
+
+<header>DRAGOSVSEGDA Preview</header>
+
+<main class="panel on" id="account">
+  <h1>Мой аккаунт</h1>
+  <p id="accountStatus" role="status">Проверяем вход…</p>
+  <p id="accountAccess" role="status" hidden></p>
+  <section id="accountAuth" hidden aria-labelledby="authHeading">
+    <div class="account-auth-options" role="group" aria-label="Вход и регистрация">
+      <button class="again" type="button" data-auth-mode="login" aria-pressed="true">Вход</button>
+      <button class="again" type="button" data-auth-mode="register" aria-pressed="false">Регистрация</button>
+      <button class="again" type="button" data-auth-mode="reset" aria-pressed="false">Забыли пароль?</button>
+    </div>
+    <h2 id="authHeading">Вход по почте</h2>
+    <form class="account-form" id="emailAuth" method="post">
+      <label>Электронная почта<input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+      <label id="emailPasswordLabel">Пароль<input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="again" type="submit">Войти</button>
+    </form>
+    <button class="again" id="googleSignIn" type="button">Войти через Google</button>
+    <p id="emailAuthStatus" role="status"></p>
+  </section>
+  <form class="account-form" id="newPassword" method="post" aria-labelledby="newPasswordHeading" hidden>
+    <h2 id="newPasswordHeading">Новый пароль</h2>
+    <label>Новый пароль<input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Повтори пароль<input type="password" name="confirmation" autocomplete="new-password" minlength="8" required></label>
+    <button class="again" type="submit">Сохранить пароль</button>
+    <button class="again" id="cancelRecovery" type="button">Отмена и выход</button>
+    <p id="recoveryStatus" role="status"></p>
+  </form>
+  <form id="communityProfile" hidden>
+    <label>Никнейм<input name="displayName" maxlength="40" autocomplete="nickname" required></label>
+    <label>Имя пользователя (@username)<input name="username" minlength="3" maxlength="24" placeholder="moy_nik" pattern="[A-Za-z0-9_]+" autocomplete="username" required></label>
+    <input type="hidden" name="avatar" value="🐾">
+    <fieldset class="avatar-picker"><legend>Эмодзи профиля</legend>
+      <p id="ownerBadge" hidden>👑 Владелец сайта</p>
+      <p class="avatar-preview" id="avatarPreview"></p>
+      <div id="avatarOptions"></div>
+    </fieldset>
+    <button class="again" type="submit">Сохранить профиль</button>
+    <p id="profileStatus" role="status"></p>
+  </form>
+  <section id="accountSupport" aria-labelledby="supportRequestsHeading" hidden>
+    <h2 id="supportRequestsHeading">Запросы поддержки</h2>
+    <p>Поддержка доступна только по твоему согласию. Разрешение действует 30 минут; его можно отозвать сразу.</p>
+    <p id="supportRequestsStatus" role="status" aria-live="polite"></p>
+    <ul id="supportRequestsList"></ul>
+  </section>
+  <button class="again" id="accountSignOut" type="button" hidden>Выйти</button>
+</main>
+
+<footer>© 2026 — Драгош. Сделано от скуки.</footer>
+</div>
+<script type="module" src="js/preview-start.js"></script>
+</body>
+</html>

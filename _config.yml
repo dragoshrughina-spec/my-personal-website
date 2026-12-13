@@ -1,0 +1,8 @@
+exclude:
+  - firebase
+  - supabase
+  - preview
+  - scripts
+  - tests
+  - deno.lock
+  - "*.md"
