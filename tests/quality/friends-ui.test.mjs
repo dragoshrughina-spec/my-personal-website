@@ -1134,3 +1134,128 @@ test('no personalized reads or actions when the shared auth client is missing or
     assert.deepEqual(calls, []);
   }
 });
+
+test('D-01: PROFILE_REQUIRED and AUTH_REQUIRED close open room/dialogs, drop mixed RPC lists and late searches, and disable social controls while keeping refresh retryable', async () => {
+  for (const authCode of ['PROFILE_REQUIRED', 'AUTH_REQUIRED']) {
+    const { doc, root, win } = createFakeDom();
+    const authClient = createMockAuthClient();
+    let roomOpen = false;
+    let roomCloseCalls = 0;
+    let inboxResetCalls = 0;
+    win.DragosFriendRoom = {
+      open() { roomOpen = true; },
+      close() { roomOpen = false; roomCloseCalls += 1; },
+    };
+    win.DragosFriendInbox = {
+      refresh() {},
+      reset() { inboxResetCalls += 1; },
+    };
+
+    let mode = 'ok';
+    let delayedSearch = null;
+    const peer = { userId: UUID_2, username: 'bobby', displayName: 'Bobby', avatar: '🦊' };
+    const api = {
+      listFriends: async () => ok([peer]),
+      listFriendRequests: async () =>
+        mode === 'mixed_fail'
+          ? ok([{ id: UUID_3, direction: 'incoming', createdAt: '2026-12-14T00:00:00Z', user: peer }])
+          : mode === 'ok'
+            ? ok([])
+            : fail(authCode),
+      // In mixed_fail mode, listFriends and listFriendRequests succeed while listGameInvites fails with authCode
+      listGameInvites: async () =>
+        mode === 'ok'
+          ? ok([{
+              id: UUID_4,
+              direction: 'outgoing',
+              gameId: SUPPORTED_GAME_ID,
+              status: 'accepted',
+              createdAt: '2026-12-14T00:00:00Z',
+              expiresAt: '2026-12-14T00:15:00Z',
+              user: peer,
+            }])
+          : fail(authCode),
+      searchUsers: async () => (delayedSearch ? delayedSearch.promise : ok([peer])),
+      sendFriendRequest: async () => ok({ id: UUID_3, status: 'pending' }),
+      respondToFriendRequest: async () => ok({ id: UUID_3, status: 'accepted' }),
+      removeFriend: async id => ok({ id, status: 'removed' }),
+      createGameInvite: async () => ok({ id: UUID_4, status: 'pending', expiresAt: '2026-12-14T00:15:00Z' }),
+      respondToGameInvite: async () => ok({ id: UUID_4, status: 'accepted' }),
+    };
+
+    const controller = initFriendsPage({ root, api, doc, win, authClient });
+    authClient.emit('INITIAL_SESSION', { user: { id: UUID_1 } });
+    await flushAsync();
+
+    // Populate search results, open profile modal, and open friend room
+    doc.getElementById('userSearchInput').value = 'bobby';
+    await doc.getElementById('userSearchForm').dispatchEvent({ type: 'submit' });
+    assert.equal(controller.getState().searchResults.length, 1);
+
+    const openRoomBtn = doc.getElementById('outgoingGameInvites').querySelectorAll('button')
+      .find(b => b.textContent === 'Открыть партию');
+    await openRoomBtn.click();
+    assert.equal(roomOpen, true);
+
+    const profileBtn = doc.getElementById('friendsList').querySelectorAll('button')
+      .find(b => b.textContent === 'Профиль');
+    await profileBtn.click();
+    assert.equal(doc.getElementById('friendProfileDialog').open, true);
+
+    // Start an in-flight search right before mixed fulfilled/authFailure refresh completes
+    delayedSearch = deferred();
+    doc.getElementById('userSearchInput').value = 'late_bobby';
+    const pendingSearch = doc.getElementById('userSearchForm').dispatchEvent({ type: 'submit' });
+
+    mode = 'mixed_fail';
+    const prevRoomCloses = roomCloseCalls;
+    const prevInboxResets = inboxResetCalls;
+    await controller.refresh();
+
+    // Even with mixed fulfilled RPCs, auth failure must wipe all lists, close room & dialogs, and disable controls
+    const st = controller.getState();
+    assert.equal(roomOpen, false);
+    assert.ok(roomCloseCalls > prevRoomCloses);
+    assert.ok(inboxResetCalls > prevInboxResets);
+    assert.equal(doc.getElementById('friendProfileDialog').open, false);
+    assert.deepEqual(st.friends, []);
+    assert.deepEqual(st.incomingRequests, []);
+    assert.deepEqual(st.outgoingInvites, []);
+    assert.deepEqual(st.searchResults, []);
+    assert.equal(doc.getElementById('userSearchInput').value, '');
+    assert.equal(doc.getElementById('userSearchResults').children.length, 0);
+    assert.equal(doc.getElementById('userSearchInput').disabled, true);
+    assert.equal(doc.getElementById('userSearchSubmit').disabled, true);
+    assert.equal(doc.getElementById('inviteFriendSelect').disabled, true);
+    assert.equal(doc.getElementById('inviteGameSelect').disabled, true);
+    assert.equal(doc.getElementById('quickGameInviteSubmit').disabled, true);
+    assert.equal(doc.getElementById('friendsRefresh').disabled, false, 'Manual refresh stays clickable to retry');
+    assert.equal(doc.getElementById('friendsGlobalBanner').dataset.state, 'auth');
+    assert.equal(doc.getElementById('userSearchStatus').textContent, ERROR_MESSAGES[authCode]);
+
+    // Late search resolution must NOT repopulate results or re-enable searchSubmit
+    delayedSearch.resolve(ok([peer]));
+    await pendingSearch;
+    await flushAsync();
+    assert.equal(controller.getState().searchResults.length, 0);
+    assert.equal(doc.getElementById('userSearchResults').children.length, 0);
+    assert.equal(doc.getElementById('userSearchSubmit').disabled, true);
+
+    // Recovery via manual refresh (or TOKEN_REFRESHED for AUTH_REQUIRED) restores normal state
+    delayedSearch = null;
+    mode = 'ok';
+    if (authCode === 'AUTH_REQUIRED') {
+      authClient.emit('TOKEN_REFRESHED', { user: { id: UUID_1 } });
+      await flushAsync();
+    } else {
+      await doc.getElementById('friendsRefresh').click();
+      await flushAsync();
+    }
+    assert.equal(controller.getState().friends.length, 1);
+    assert.equal(doc.getElementById('userSearchInput').disabled, false);
+    assert.equal(doc.getElementById('userSearchSubmit').disabled, false);
+    assert.equal(doc.getElementById('friendsGlobalBanner').dataset.state, 'ready');
+
+    controller.destroy();
+  }
+});

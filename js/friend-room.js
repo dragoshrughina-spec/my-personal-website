@@ -76,22 +76,35 @@ function schedule(room) {
   if (state.turn !== state.mark) room.timer = setTimeout(() => request(room), 4000);
 }
 
+const AUTH_ERROR_CODES = new Set(['AUTH_REQUIRED', 'PGRST301', 'PGRST303', '42501']);
+const UNAVAILABLE_MESSAGES = new Set(['AUTH_REQUIRED', 'PROFILE_REQUIRED', 'NOT_FOUND', 'ROOM_UNAVAILABLE', 'EXPIRED']);
+
 async function request(room, cell) {
   if (active !== room || room.busy || !dialog.open) return;
   clearTimeout(room.timer);
   room.busy = true;
+  const ticket = ++room.sequence;
   const moving = cell !== undefined;
   const abort = new AbortController();
   room.abort = abort;
   const deadline = setTimeout(() => abort.abort(), 12000);
   render(room, moving ? 'Сохраняем ход…' : room.state ? '' : 'Открываем партию…');
   try {
+    if (typeof client?.auth?.getSession === 'function') {
+      const sessionResult = await client.auth.getSession();
+      if (active !== room || room.sequence !== ticket || !dialog.open) return;
+      if (!sessionResult?.data?.session) {
+        const authError = new Error('AUTH_REQUIRED');
+        authError.code = 'AUTH_REQUIRED';
+        throw authError;
+      }
+    }
     const args = { p_invite_id: room.inviteId };
     const query = moving
       ? client.rpc('play_friend_move', { ...args, p_cell: cell, p_revision: room.state.revision })
       : client.rpc('friend_room', args);
     const { data, error } = await (query.abortSignal ? query.abortSignal(abort.signal) : query);
-    if (active !== room || !dialog.open) return;
+    if (active !== room || room.sequence !== ticket || !dialog.open) return;
     if (error) throw error;
     if (!data || !Array.isArray(data.board) || data.board.length !== 9 ||
         !data.board.every(value => ['', 'X', 'O'].includes(value)) ||
@@ -102,7 +115,7 @@ async function request(room, cell) {
     render(room);
     schedule(room);
   } catch (error) {
-    if (active !== room || !dialog.open) return;
+    if (active !== room || room.sequence !== ticket || !dialog.open) return;
     room.busy = false;
     if (moving && ['STALE_REVISION', 'GAME_OVER', 'WRONG_TURN', 'OCCUPIED'].includes(error?.message)) {
       // Resync without replaying an uncertain write.
@@ -110,7 +123,7 @@ async function request(room, cell) {
     }
     room.failed = true;
     room.state = null;
-    const unavailable = ['AUTH_REQUIRED', 'PROFILE_REQUIRED', 'NOT_FOUND', 'ROOM_UNAVAILABLE', 'EXPIRED'].includes(error?.message);
+    const unavailable = AUTH_ERROR_CODES.has(error?.code) || UNAVAILABLE_MESSAGES.has(error?.message);
     render(room, error?.message === 'EXPIRED' ? 'Срок партии истёк. Отправьте новое приглашение.' : unavailable ? 'Партия недоступна. Проверь приглашение и вход в аккаунт.'
       : moving ? 'Ход не подтверждён. Обнови поле, чтобы проверить результат.'
         : 'Не удалось загрузить партию. Проверь соединение и попробуй снова.');
@@ -123,6 +136,7 @@ function close() {
   const room = active;
   active = null;
   if (room) {
+    room.sequence += 1;
     clearTimeout(room.timer);
     room.abort?.abort();
   }
@@ -132,7 +146,7 @@ function close() {
 
 function open(inviteId) {
   if (active) close();
-  const room = { inviteId, state: null, failed: false, busy: false };
+  const room = { inviteId, state: null, failed: false, busy: false, sequence: 0 };
   active = room;
   render(room, 'Открываем партию…');
   dialog.showModal();

@@ -129,7 +129,23 @@
   roomStillOpen === true, searchResultsCount === 1 (при PROFILE_REQUIRED),
   searchInputDisabled === false, searchSubmitDisabled === false; при смешанном
   ответе успешные списки остаются отрисованными рядом с баннером блокировки.
-- Статус устранения: В РАБОТЕ (Этап 2).
+- Реализованное исправление:
+  В js/friends-ui.js добавлено состояние accessDeniedCode, проверка
+  canUseSocialControls() и функция isolateOnAuthFailure(). При любом отказе
+  AUTH_REQUIRED или PROFILE_REQUIRED (включая смешанные ответы Promise.allSettled
+  и индивидуальные действия поиска/заявок/приглашений) немедленно инкрементируются
+  searchToken/invitesToken (отбрасывая запаздывающие запросы), закрываются
+  DragosFriendRoom и диалоги профиля/приглашения, сбрасывается DragosFriendInbox,
+  очищаются все списки и выдача поиска, блокируются поля и кнопки социальных
+  действий (при сохранении активной кнопки ручного повтора #friendsRefresh и
+  #friendsRetryConnect). При событии TOKEN_REFRESHED после AUTH_REQUIRED выполняется
+  автоматическое восстановление загрузки.
+- Регрессионные тесты:
+  tests/quality/friends-ui.test.mjs (тест D-01 для PROFILE_REQUIRED и AUTH_REQUIRED,
+  смешанных ответов RPC, запаздывающего поиска и восстановления) + браузерная
+  проверка Playwright (afterBlockedRefresh / afterJwtExpiredRefresh: roomStillOpen=false,
+  searchResultsCount=0, searchInputDisabled=true, searchSubmitDisabled=true).
+- Статус устранения: ИСПРАВЛЕНО И ПРОВЕРЕНО.
 
 [D-02] СРЕДНИЙ (Medium) — Отсутствие проверки сессии и неверная классификация
 реальных ошибок PostgREST (PGRST301, PGRST303, 42501) в js/friend-room.js
@@ -142,7 +158,16 @@
 - Наблюдаемый дефект на базовом SHA:
   Отображается сообщение «Ход не подтверждён. Обнови поле, чтобы проверить
   результат.» вместо сообщения о недоступности партии и проверке входа в аккаунт.
-- Статус устранения: В РАБОТЕ (Этап 2).
+- Реализованное исправление:
+  В js/friend-room.js добавлены предварительная проверка client.auth.getSession(),
+  счётчик последовательности room.sequence против гонок устаревших ответов при
+  переоткрытии/закрытии комнаты, а также распознавание кодов PostgREST
+  (AUTH_REQUIRED, PGRST301, PGRST303, 42501) как недоступности партии по авторизации.
+- Регрессионные тесты:
+  Браузерная проверка Playwright (moveJwtExpiredStatus === "Партия недоступна.
+  Проверь приглашение и вход в аккаунт."; добавляется в постоянный браузерный
+  регрессионный набор).
+- Статус устранения: ИСПРАВЛЕНО И ПРОВЕРЕНО.
 
 [D-03] СРЕДНИЙ (Medium) — Неперехваченные исключения "supabaseUrl is required."
 при открытии preview/friends.html до настройки тестового Supabase
@@ -156,7 +181,7 @@
   уведомлений и игровой комнаты; баннер вводит в заблуждение текстом
   «Не удалось проверить вход. Проверь интернет и перезагрузи страницу.» вместо
   предложения подключить тестовый Supabase на главной странице Preview.
-- Статус устранения: ОЖИДАЕТ (Этап 3).
+- Статус устранения: В РАБОТЕ (Этап 3).
 
 [D-04] СРЕДНИЙ (Medium) — Отсутствие серверного ограничения (cooldown / лимита)
 на повторные заявки после отклонения и отсутствие LIMIT в списочных операциях SQL
@@ -191,7 +216,7 @@
 - Наблюдаемый дефект на базовом SHA:
   stagedInboxButton: `{ hidden: false, ariaLabel: null }`,
   inboxCallsOnSingleUnreadClick === 2.
-- Статус устранения: ОЖИДАЕТ (Этап 3).
+- Статус устранения: В РАБОТЕ (Этап 3).
 
 [D-06] НИЗКИЙ (Low) — Приглашение со статусом `accepted` остаётся активным в UI
 после истечения 30-минутного срока комнаты `friend_rooms`
@@ -235,14 +260,32 @@
 
 Контрольная точка #1 (Инициализация ветки и сохранение отчёта аудита):
 - Базовый коммит: 6f6b77da4c90d55bc33a4c4cd37a935c0f1619dd
-- Создана ветка: antigravity/ultra-v42-audit-fixes
+- Коммит checkpoint #1: d336e5beef5abe2f23e6046004b9565d4ef1b1d2
+- Создана и отправлена ветка: antigravity/ultra-v42-audit-fixes
 - Добавлен файл: docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt
 - Выполнены базовые проверки:
   * Воспроизведение D-01..D-06: подтверждено.
   * `node scripts/quality/check.mjs` -> Checked JS, HTML and local references: 57 12 187 (OK)
-  * `node scripts/quality/secrets.mjs` -> OK
+  * `node scripts/quality/secrets.mjs` -> Scanned tracked text files: 121 (OK)
 
-(Следующие контрольные точки будут дописаны по мере завершения этапов 2–6.)
+Контрольная точка #2 (Устранение D-01 и D-02 — изоляция сессий, смешанные ответы RPC,
+коды PostgREST в игровой комнате):
+- Изменённые файлы:
+  * js/friends-ui.js
+  * js/friend-room.js
+  * tests/quality/friends-ui.test.mjs
+  * docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt
+- Фактические результаты тестов:
+  * `node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs` -> 32/32 PASS
+  * `node scripts/quality/check.mjs` -> 57 JS, 12 HTML, 187 refs (OK)
+  * Браузерная перепроверка D-01/D-02:
+    - moveJwtExpiredStatus: "Партия недоступна. Проверь приглашение и вход в аккаунт."
+    - afterBlockedRefresh: roomStillOpen=false, searchResultsCount=0,
+      searchInputDisabled=true, searchSubmitDisabled=true
+    - afterJwtExpiredRefresh: roomStillOpen=false, searchInputDisabled=true,
+      searchSubmitDisabled=true
+
+(Следующие контрольные точки будут дописаны по мере завершения этапов 3–6.)
 
 ================================================================================
 РАЗДЕЛ 4. ОСТАЮЩИЕСЯ БЛОКЕРЫ ВЫПУСКА В PRODUCTION (ВНЕ КОДА КЛИЕНТА/РЕПОЗИТОРИЯ)
