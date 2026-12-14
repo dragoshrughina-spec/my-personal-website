@@ -1,0 +1,12 @@
+[data-demo-banner] {
+  text-align: center;
+  font: 600 .875rem/1.4 Rubik, sans-serif;
+  background: #241933;
+  color: #fff7e4;
+  padding: .45rem .75rem;
+  margin: .35rem auto;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 1.5rem;
+}
