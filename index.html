@@ -3,40 +3,160 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Моя визитка</title>
+<meta name="description" content="DRAGOSVSEGDA — личный сайт Драгоша: крестики-нолики, посты, чаты, ссылки и аккаунт.">
+<title>DRAGOSVSEGDA — Я Драгош</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css?v=chats-1">
+<link rel="stylesheet" href="css/design-tokens-v4.css?v=v4-1">
+<link rel="stylesheet" href="css/navigation-v4.css?v=v4-1">
+<link rel="stylesheet" href="css/home-v4.css?v=v4-1">
 <script src="js/tabs.js?v=pages-1"></script>
 </head>
-<body>
+<body class="dsv-home-page">
 <div class="wrap">
 
 <header class="site-navigation">
-<a class="account-entry" href="account.html">👤 Аккаунт</a>
-<nav aria-label="Разделы">
-  <a href="index.html" aria-current="page">Привет</a>
-  <a href="links.html">Ссылки</a>
-  <a href="games.html">Сыграть</a>
-  <a href="posts.html">Посты</a>
-  <a href="chats.html">Чаты</a>
-</nav>
+  <a class="dsv-skip-link" href="#hello">Перейти к содержимому</a>
+  <div class="dsv-nav-lead">
+    <a class="account-entry" href="account.html">👤 Аккаунт</a>
+    <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
+  </div>
+  <nav class="dsv-nav-links" aria-label="Разделы">
+    <a href="index.html" aria-current="page">Привет</a>
+    <a href="links.html">Ссылки</a>
+    <a href="games.html">Сыграть</a>
+    <a href="posts.html">Посты</a>
+    <a href="chats.html">Чаты</a>
+  </nav>
 </header>
 
-<main class="panel on hello" id="hello">
-  <div class="sticker">я тут</div>
-  <h1><span id="siteTitle">Я ДРАГОШ</span> <span class="wave">👋</span></h1>
-  <p id="siteDescription" style="white-space:pre-wrap">Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.
+<main class="dsv-home-main" id="hello">
+  <section class="dsv-hero" aria-labelledby="heroHeading">
+    <div class="dsv-hero-grid">
+      <div class="dsv-hero-copy">
+        <div class="dsv-hero-stickers">
+          <span class="dsv-sticker dsv-sticker--pink">я тут</span>
+          <span class="dsv-sticker dsv-sticker--stamp">DRAGOSVSEGDA · v4</span>
+        </div>
+        <h1 id="heroHeading" class="dsv-hero-title"><span id="siteTitle">Я ДРАГОШ</span><span class="wave" aria-hidden="true">👋</span></h1>
+        <p id="siteDescription" class="dsv-hero-bio">Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.
 
 Со временем, в течение года, я превращу этот сайт в какой-то лютый бред.
 
 Что здесь будет дальше? Я и сам не знаю.
 
 Короче, добро пожаловать. Мяу.</p>
+        <div class="dsv-hero-actions">
+          <a class="dsv-btn dsv-btn--primary" href="games.html">🎮 Сыграть</a>
+          <a class="dsv-btn dsv-btn--secondary" href="chats.html">💬 Заглянуть в чаты</a>
+        </div>
+      </div>
+
+      <aside class="dsv-hero-stage" aria-label="Игровая карточка и профиль">
+        <div class="dsv-stage-tape" aria-hidden="true"></div>
+        <div class="dsv-mini-board" aria-hidden="true">
+          <span class="dsv-mini-cell dsv-mini-cell--win">✕</span>
+          <span class="dsv-mini-cell dsv-mini-cell--o">◯</span>
+          <span class="dsv-mini-cell"></span>
+          <span class="dsv-mini-cell dsv-mini-cell--o">◯</span>
+          <span class="dsv-mini-cell dsv-mini-cell--win">✕</span>
+          <span class="dsv-mini-cell"></span>
+          <span class="dsv-mini-cell"></span>
+          <span class="dsv-mini-cell dsv-mini-cell--o">◯</span>
+          <span class="dsv-mini-cell dsv-mini-cell--win">✕</span>
+        </div>
+        <div class="dsv-emoji-strip" aria-hidden="true">
+          <span class="dsv-emoji-chip">🐾</span>
+          <span class="dsv-emoji-chip">😺</span>
+          <span class="dsv-emoji-chip">🦊</span>
+          <span class="dsv-emoji-chip">🎮</span>
+          <span class="dsv-emoji-chip">🎵</span>
+          <span class="dsv-emoji-chip">🚀</span>
+        </div>
+        <div class="dsv-stage-footer">
+          <p class="dsv-stage-caption">Выбери эмодзи и ник в профиле или сразу зови друзей в игру.</p>
+          <a class="dsv-stage-link" href="account.html">👤 Настроить аккаунт</a>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="dsv-sections" aria-labelledby="sectionsHeading">
+    <div class="dsv-section-head">
+      <h2 id="sectionsHeading">Куда пойти дальше</h2>
+      <p class="dsv-section-lead">Все живые разделы сайта</p>
+    </div>
+
+    <div class="dsv-cards-grid">
+      <a class="dsv-card dsv-card--featured dsv-card--games" href="games.html">
+        <div class="dsv-card-body">
+          <div class="dsv-card-top">
+            <span class="dsv-card-icon" aria-hidden="true">🎮</span>
+            <span class="dsv-card-tag">Игры</span>
+          </div>
+          <h3 class="dsv-card-title">Сыграть</h3>
+          <p class="dsv-card-desc">Крестики-нолики против бота и онлайн-комнаты по коду для партии с другом.</p>
+          <span class="dsv-card-cta">Открыть игры <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+        </div>
+      </a>
+
+      <a class="dsv-card dsv-card--featured dsv-card--chats" href="chats.html">
+        <div class="dsv-card-body">
+          <div class="dsv-card-top">
+            <span class="dsv-card-icon" aria-hidden="true">💬</span>
+            <span class="dsv-card-tag">Общение</span>
+          </div>
+          <h3 class="dsv-card-title">Чаты</h3>
+          <p class="dsv-card-desc">«Мой чатик», открытый для чтения, и подача заявки на участие в переписке.</p>
+          <span class="dsv-card-cta">Перейти в чаты <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+        </div>
+      </a>
+
+      <a class="dsv-card dsv-card--compact dsv-card--posts" href="posts.html">
+        <div class="dsv-card-body">
+          <div class="dsv-card-top">
+            <span class="dsv-card-icon" aria-hidden="true">📝</span>
+            <span class="dsv-card-tag">Лента</span>
+          </div>
+          <h3 class="dsv-card-title">Посты</h3>
+          <p class="dsv-card-desc">Заметки владельца с фотографиями и гостевыми комментариями.</p>
+          <span class="dsv-card-cta">Читать посты <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+        </div>
+      </a>
+
+      <a class="dsv-card dsv-card--compact dsv-card--links" href="links.html">
+        <div class="dsv-card-body">
+          <div class="dsv-card-top">
+            <span class="dsv-card-icon" aria-hidden="true">🔗</span>
+            <span class="dsv-card-tag">Контакты</span>
+          </div>
+          <h3 class="dsv-card-title">Ссылки</h3>
+          <p class="dsv-card-desc">Steam, Telegram, Instagram, TikTok, Chess.com и другие площадки.</p>
+          <span class="dsv-card-cta">Все ссылки <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+        </div>
+      </a>
+
+      <a class="dsv-card dsv-card--compact dsv-card--account" href="account.html">
+        <div class="dsv-card-body">
+          <div class="dsv-card-top">
+            <span class="dsv-card-icon" aria-hidden="true">👤</span>
+            <span class="dsv-card-tag">Профиль</span>
+          </div>
+          <h3 class="dsv-card-title">Аккаунт</h3>
+          <p class="dsv-card-desc">Вход, никнейм, уникальный @username и свой эмодзи профиля.</p>
+          <span class="dsv-card-cta">Открыть аккаунт <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+        </div>
+      </a>
+    </div>
+  </section>
 </main>
 
-<footer>© 2026 — Драгош. Сделано от скуки.</footer>
+<footer class="dsv-footer">
+  <p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p>
+  <p class="dsv-footer-note">DRAGOSVSEGDA · личная площадка</p>
+</footer>
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 </body>
