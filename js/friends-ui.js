@@ -696,6 +696,7 @@ export function initFriendsPage({
     cancelScheduledAuthRefresh();
     state.authEpoch += 1;
     win?.DragosFriendRoom?.close();
+    win?.DragosFriendInbox?.reset();
     state.loadToken += 1;
     state.searchToken += 1;
     state.invitesToken += 1;
@@ -1384,6 +1385,9 @@ export function initFriendsPage({
     renderFriendSelectOptions();
     if (state.hasSearched) renderSearchResults();
 
+    if (authFailure || failures.length === 3) win?.DragosFriendInbox?.reset();
+    else win?.DragosFriendInbox?.refresh();
+
     if (authFailure) {
       setBanner(
         'auth',
@@ -1691,6 +1695,7 @@ export function initFriendsPage({
   function destroy() {
     state.destroyed = true;
     win?.DragosFriendRoom?.close();
+    win?.DragosFriendInbox?.reset();
     cancelScheduledAuthRefresh();
     if (typeof state.authSubscription?.unsubscribe === 'function') {
       state.authSubscription.unsubscribe();

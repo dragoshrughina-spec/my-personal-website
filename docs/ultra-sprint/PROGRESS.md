@@ -62,3 +62,12 @@ node scripts/quality/check.mjs — 51 JS, 12 HTML, 184 ссылки. tests/ultra
 PGlite friend-rooms — проверены очередь ходов, чужой доступ, бан, повтор, срок, победа, ничья, реванш и разрыв дружбы. Playwright + PGlite — 9 методов Friends и X/O в одной комнате, 2 имитированные сессии, очистка при смене. Исправлена сортировка ключей в тестовом транспорте, сохранены проверки версий. UI и изоляция 17/17. Демо 48 размеров, ход и Esc на 320. Облако не проверено.
 
 Далее — F — события заявок и игр и персональный центр уведомлений.
+
+## F - Deliver server-authored events in a private Friends inbox
+Персональные уведомления в разделе друзей. Пять типов событий, серверные триггеры, индикатор, переходы, прочтение по одному и всех. Последние 50 событий, без рассылок, личных сообщений и постоянного опроса.
+
+Файлы — FRIENDS_API_CONTRACT.md friends.html css/friends.css js/friends-ui.js js/friend-notifications.js preview/build.mjs preview/demo-build.mjs preview/demo/community-session.js tests/friends-integration.mjs tests/ultra-preview.mjs tests/quality/preview.test.mjs supabase/migrations/20261214010000_friend_notifications.sql tests/friend-notifications.mjs
+
+PGlite friend-notifications на девяти миграциях проверил 5 типов, повторные приглашения, изоляцию, бан, лимит 50 и права. Playwright + локальный SQL — доставка, переход, read/read_all и выход. Демо 48 сочетаний и диалоги 320 px. UI + Preview 17/17. Синтетические личности, не облако.
+
+Далее — G — CI интеграционных веток, поиск случайных секретов, инструкции и откат.

@@ -847,3 +847,45 @@
     animation: none !important;
   }
 }
+
+/* Personal inbox, scoped to Friends. */
+.friends-hero-actions { max-width: 100%; }
+#friendAlerts[hidden] { display: none; }
+#friendAlertCount:not(:empty) {
+  padding: 2px 7px;
+  background: var(--lemon);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 1em;
+}
+#friendInbox .friends-dialog-head { justify-content: space-between; flex-wrap: wrap; }
+#friendInboxList {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  gap: 12px;
+}
+#friendInboxList li {
+  display: grid;
+  min-width: 0;
+  background: var(--fr-surface-alt);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+#friendInboxList li.unread { background: var(--fr-surface-tint); }
+#friendInboxList button {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  padding: 14px;
+  border-radius: 12px;
+  border: none;
+  cursor: pointer;
+}
+#friendInboxList time { font-size: .83rem; color: var(--fr-ink-soft); }
+#friendInboxList strong { text-decoration: underline; }

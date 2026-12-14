@@ -13,3 +13,5 @@
 - D - Build and exercise a network-isolated local 4.2 demo — node scripts/quality/check.mjs — 51 JS, 12 HTML, 184 ссылки. tests/ultra-preview.mjs — 48 сочетаний страницы и ширины, 16 снимков, проверка CSP, навигации и Friends, без ошибок выполнения. Сессии имитированы.
 
 - E - Authorize private friend games and verify both players locally — PGlite friend-rooms — проверены очередь ходов, чужой доступ, бан, повтор, срок, победа, ничья, реванш и разрыв дружбы. Playwright + PGlite — 9 методов Friends и X/O в одной комнате, 2 имитированные сессии, очистка при смене. Исправлена сортировка ключей в тестовом транспорте, сохранены проверки версий. UI и изоляция 17/17. Демо 48 размеров, ход и Esc на 320. Облако не проверено.
+
+- F - Deliver server-authored events in a private Friends inbox — PGlite friend-notifications на девяти миграциях проверил 5 типов, повторные приглашения, изоляцию, бан, лимит 50 и права. Playwright + локальный SQL — доставка, переход, read/read_all и выход. Демо 48 сочетаний и диалоги 320 px. UI + Preview 17/17. Синтетические личности, не облако.

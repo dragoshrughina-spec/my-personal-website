@@ -46,16 +46,19 @@ try {
   }
   await db.exec(await readFile(new URL('../supabase/migrations/20261213000000_friends_mvp.sql',import.meta.url),'utf8'));
   await db.exec(await readFile('supabase/migrations/20261214000000_friend_rooms.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261214010000_friend_notifications.sql','utf8'));
   await isolatedBrowser(browser, async page => {
     page.setDefaultTimeout(5000);
     const errors=[], methods=new Set();
     page.on('pageerror',e=>errors.push(e.message));
     await page.exposeFunction('localRpc',async(id,name,args)=>{
-      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move'].includes(name));
+      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move','friend_notifications'].includes(name));
       const keys=Object.keys(args);
       if(name==='friends_mvp'){
         assert.ok(keys.every(k=>allowed.has(k)));
         methods.add(args.operation);
+      } else if(name==='friend_notifications') {
+        assert.deepEqual([...keys].sort(),args.p_action==='read'?['p_action','p_id']:['p_action']);
       } else assert.deepEqual([...keys].sort(),name==='friend_room'?['p_invite_id']:['p_cell','p_invite_id','p_revision']);
       try {
         const data=await db.transaction(async tx=>{
@@ -101,6 +104,14 @@ try {
     assert.equal(duplicate.error.code,'PAIR_EXISTS');
     await login(1);
     await see('#incomingRequestsList','@alice');
+    await see('#friendAlertCount','1');
+    await page.click('#friendAlerts');
+    await see('#friendInboxList','@alice');
+    await click('#friendInboxList','Заявка в друзья');
+    await page.locator('#friendInbox').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#friendAlertCount').textContent(),'');
+    await page.click('[data-friends-filter="all"]');
+    await see('#friendsGlobalBanner','Раздел друзей готов');
     await click('#incomingRequestsList','Отклонить');
     await see('#countIncoming','0');
     await login(0);
@@ -110,6 +121,12 @@ try {
     await see('#friendsList','@alice');
     await login(0);
     await see('#friendsList','@bobby');
+    await see('#friendAlertCount','1');
+    await page.click('#friendAlerts');
+    await see('#friendInboxList','Теперь вы друзья');
+    await page.click('#friendReadAll');
+    await see('#friendInboxStatus','Всё прочитано');
+    await page.click('#friendInboxClose');
     await page.selectOption('#inviteFriendSelect',ids[1]);
     await page.click('#quickGameInviteSubmit');
     await see('#outgoingGameInvites','@bobby');
@@ -136,10 +153,15 @@ try {
     await click('#friendsList','Подтвердить');
     await see('#countFriends','0');
     await see('#countInvites','0');
+    await page.click('#friendAlerts');
+    await see('#friendInboxList','@alice');
     await page.evaluate(()=>window.switchUser(null));
+    assert.equal(await page.locator('#friendInbox').isVisible(),false);
+    assert.equal(await page.locator('#friendInboxList').textContent(),'');
+    assert.equal(await page.locator('#friendAlerts').isVisible(),false);
     await see('#friendsGlobalBanner','Требуется вход');
     assert.equal(methods.size,9);
     assert.deepEqual(errors,[]);
-    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, two simulated identities');
+    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, notification delivery/read and sign-out, two simulated identities');
   });
 } finally { await db.close(); }

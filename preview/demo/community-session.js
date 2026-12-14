@@ -16,6 +16,10 @@ const state = JSON.parse(sessionStorage.getItem(key)) || {
   friends:[luna], requests:[row(orion,'incoming'),row(people[3],'outgoing')],
   invites:[invitation(luna,'incoming')]
 };
+state.notifications ??= [
+  {id:crypto.randomUUID(),kind:'friend_request',username:orion.username,createdAt:now(),read:false},
+  {id:crypto.randomUUID(),kind:'game_invite',username:luna.username,createdAt:new Date(Date.now()-60000).toISOString(),read:false}
+];
 function save() { sessionStorage.setItem(key,JSON.stringify(state)); }
 save();
 const session = () => state.signedIn ? {user:{id:uuid(1)}} : null;
@@ -28,6 +32,17 @@ function sign(active) {
 }
 const fail = message => ({error:{code:'P0001',message}});
 function ok(data) { save(); return {data:structuredClone(data),error:null}; }
+function notifications({p_action:action,p_id:id}) {
+  const items=state.notifications;
+  if(action==='read') {
+    const item=items.find(n=>n.id===id);
+    if(!item) return fail('NOT_FOUND');
+    item.read=true;
+  } else if(action==='read_all') {
+    for(const item of items) item.read=true;
+  } else if(action!=='list') return fail('INVALID_OPERATION');
+  return ok({unread:items.filter(n=>!n.read).length,items});
+}
 function friends({operation,target,handle,decision,game_id}) {
   const match = people.find(p=>p.username===handle?.trim().toLowerCase().replace(/^@/,''));
   const friend = state.friends.find(p=>p.userId===target);
@@ -154,6 +169,7 @@ export const client={
     if(!session()) return fail('AUTH_REQUIRED');
     switch(name){
       case 'friends_mvp': return friends(args);
+      case 'friend_notifications': return notifications(args);
       case 'friend_room': return friendRoom(args,false);
       case 'play_friend_move': return friendRoom(args,true);
       case 'community_account_can_participate': return ok(true);

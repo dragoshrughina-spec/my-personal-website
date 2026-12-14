@@ -54,3 +54,7 @@ Before deployment close/revert this PR. After deployment disable client calls, r
 ### Private game (4.2)
 
 Authenticated shared-client RPCs: friend_room(p_invite_id uuid) and play_friend_move(p_invite_id uuid, p_cell int, p_revision int). Cell indices 0–8, row-major. Both return {roomId, board: nine strings (empty, X or O), mark, turn, result: null|X|O|draw, revision, expiresAt}. No actor ID or code is accepted. Sender X opens. Room expires after 30 minutes. Removing a friendship invalidates the room. New invitations for that pair are refused during play. Reopen from the same invitation to resume. On uncertain write, reload the board without replaying the move. Regular Firebase rooms use a different identity and remain independent.
+
+### Personal notification center (4.2)
+
+Apply 20261214010000_friend_notifications.sql after the private game migration in authorized environments only. Shared client RPC friend_notifications(p_action text, p_id uuid default null) supports list, read (requires p_id) and read_all. It returns {unread,items:[{id,kind,username,createdAt,read}]}. The last 50 events of the authenticated recipient survive. A hidden account has null username. Events originate only in server triggers. Kind maps locally to a fixed section (friend_request → requests, friend_accepted → friends, game_invite/game_accepted/game_declined → games). Refresh on Friends load, explicit update and opening the inbox. No global polling, push or private messaging. Future event families require server validation and a safe client mapping.

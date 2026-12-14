@@ -57,6 +57,19 @@ try {
     }
     await page.goto(base+'friends.html');
     await page.locator('#friendsList').filter({hasText:'@luna'}).waitFor();
+    await page.setViewportSize({width:320,height:800});
+    await page.waitForSelector('#friendAlertCount:text-is("2")');
+    await page.click('#friendAlerts');
+    await page.waitForSelector('#friendInboxList li.unread');
+    assert.ok(await page.locator('#friendInbox').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    if(shots) await page.screenshot({path:join(shots,'inbox-320.png')});
+    await page.locator('#friendInboxList button').filter({hasText:'@orion'}).click();
+    await page.waitForSelector('#friendAlertCount:text-is("1")');
+    await page.click('#friendAlerts');
+    await page.click('#friendReadAll');
+    await page.waitForSelector('#friendInboxStatus:text-is("Всё прочитано.")');
+    await page.keyboard.press('Escape');
+    await page.click('[data-friends-filter="all"]');
     await page.fill('#userSearchInput','@pixel');
     await page.click('#userSearchSubmit');
     await page.locator('#userSearchResults button').filter({hasText:'Добавить'}).click();
