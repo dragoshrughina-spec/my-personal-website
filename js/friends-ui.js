@@ -1,6 +1,6 @@
 /* DRAGOSVSEGDA 4.2 — Friends System Frontend UI (Sprint 04C.2)
  *
- * Будущая интеграция после слияния PR #4 (codex/friends-backend-42):
+ * Порядок загрузки:
  *   1. js/community-session.js (единый клиент Supabase; также импортируется внутри js/friends-api.js)
  *   2. js/friends-api.js (устанавливает window.DragosFriendsAPI)
  *   3. js/friends-ui.js
@@ -50,7 +50,7 @@ export const ERROR_MESSAGES = Object.freeze({
   EXPIRED: 'Срок действия приглашения (15 минут) истёк. Отправь новое приглашение.',
   NOT_FOUND: 'Пользователь, заявка или приглашение не найдены либо устарели. Обнови список.',
   REQUEST_FAILED: 'Не удалось выполнить запрос к серверу. Обнови список и попробуй ещё раз.',
-  API_UNAVAILABLE: 'Сервис друзей ещё не подключён.',
+  API_UNAVAILABLE: 'Друзья временно недоступны.',
 });
 
 const INVITE_STATUS_LABELS = Object.freeze({
@@ -752,7 +752,7 @@ export function initFriendsPage({
   function renderFriendsList({ preserveStatus = false } = {}) {
     if (!dom.friendsList) return;
     if (!state.api) {
-      renderEmptyBox(dom.friendsList, 'Список друзей станет доступен после подключения window.DragosFriendsAPI.');
+      renderEmptyBox(dom.friendsList, 'Список друзей станет доступен после восстановления связи.');
       return;
     }
     if (!state.friends.length) {
@@ -935,7 +935,7 @@ export function initFriendsPage({
   function renderIncomingRequests({ preserveStatus = false } = {}) {
     if (!dom.incomingList) return;
     if (!state.api) {
-      renderEmptyBox(dom.incomingList, 'Входящие заявки станут доступны после подключения API.');
+      renderEmptyBox(dom.incomingList, 'Входящие заявки станут доступны после восстановления связи.');
       return;
     }
     if (!state.incomingRequests.length) {
@@ -1016,7 +1016,7 @@ export function initFriendsPage({
   function renderOutgoingRequests({ preserveStatus = false } = {}) {
     if (!dom.outgoingList) return;
     if (!state.api) {
-      renderEmptyBox(dom.outgoingList, 'Исходящие заявки станут доступны после подключения API.');
+      renderEmptyBox(dom.outgoingList, 'Исходящие заявки станут доступны после восстановления связи.');
       return;
     }
     if (!state.outgoingRequests.length) {
@@ -1123,8 +1123,8 @@ export function initFriendsPage({
   function renderGameInvites({ preserveStatus = false } = {}) {
     if (!dom.incomingGameInvites || !dom.outgoingGameInvites) return;
     if (!state.api) {
-      renderEmptyBox(dom.incomingGameInvites, 'Входящие приглашения появятся после подключения API.');
-      renderEmptyBox(dom.outgoingGameInvites, 'Отправленные приглашения появятся после подключения API.');
+      renderEmptyBox(dom.incomingGameInvites, 'Входящие приглашения появятся после восстановления связи.');
+      renderEmptyBox(dom.outgoingGameInvites, 'Отправленные приглашения появятся после восстановления связи.');
       return;
     }
 
@@ -1262,15 +1262,15 @@ export function initFriendsPage({
     setControlsEnabled(false);
     setBanner(
       'unavailable',
-      'Сервис друзей ещё не подключён',
-      'Интерфейс ожидает модуль window.DragosFriendsAPI (js/friends-api.js). Когда серверный клиент подключён, нажми «Проверить подключение».',
+      'Друзья временно недоступны',
+      'Проверь интернет и обнови страницу. Если это не поможет, загляни чуть позже.',
       { showRetry: true, showAccount: true }
     );
-    setStatus(dom.friendsListStatus, 'Недоступно: window.DragosFriendsAPI не обнаружен.', 'error');
-    setStatus(dom.searchStatus, 'Поиск недоступен без подключения к window.DragosFriendsAPI.');
-    setStatus(dom.incomingStatus, 'Недоступно без подключения к window.DragosFriendsAPI.');
-    setStatus(dom.outgoingStatus, 'Недоступно без подключения к window.DragosFriendsAPI.');
-    setStatus(dom.gameInvitesStatus, 'Игровые приглашения недоступны без подключения к window.DragosFriendsAPI.');
+    setStatus(dom.friendsListStatus, 'Не удалось загрузить друзей.', 'error');
+    setStatus(dom.searchStatus, 'Поиск недоступен до восстановления связи.');
+    setStatus(dom.incomingStatus, 'Недоступно до восстановления связи.');
+    setStatus(dom.outgoingStatus, 'Недоступно до восстановления связи.');
+    setStatus(dom.gameInvitesStatus, 'Игровые приглашения недоступны до восстановления связи.');
     renderFriendsList();
     renderFriendSelectOptions();
     renderIncomingRequests();
