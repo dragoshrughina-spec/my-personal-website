@@ -26,3 +26,12 @@ SHA и ветка сверены, рабочие изменения старых
 16/16 Friends UI, PGlite friends-schema с шестью миграциями 4.1 и Friends, девять операций, grants, RLS и профили. Supabase get_project подтвердил имя и ID. История и каталог — тайм-аут, нет проверки HTTP и двух одновременных транзакций.
 
 Далее — B. Проверить дизайн V4 и сохранить перенос страниц.
+
+## B - Apply selective V4 design to eight public pages and isolated preview
+Перенесены оформление и навигация 8a30fa2 на базу Friends. Состояние аккаунта и скрипты 4.1 сохранены. В Preview разрешены только три дополнительных CSS.
+
+Файлы — index.html account.html button.html games.html chats.html friends.html links.html posts.html css/design-tokens-v4.css css/home-v4.css css/navigation-v4.css css/links-v4.css css/public-v4.css DESIGN_HANDOFF.md preview/build.mjs tests/quality/preview.test.mjs TESTING.md
+
+Проверка прежних ID и скриптов на восьми страницах и статических ссылок пройдена. Изоляция Preview 1/1, 21 файл.
+
+Далее — C. Проверить навигацию, клавиатуру и переполнение на шести ширинах. D. Сохранить сборщик и сервер демо.

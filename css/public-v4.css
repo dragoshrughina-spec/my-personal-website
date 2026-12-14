@@ -1,0 +1,143 @@
+/* Shared V4 layer, loaded only on the eight public pages. */
+:root { --dsv-online: #087444; }
+.dsv-public {
+  background-color: var(--dsv-bg);
+  background-image: radial-gradient(var(--dsv-bg-dot) 1.4px, transparent 1.4px);
+  background-size: 24px 24px;
+  color: var(--dsv-ink);
+  font-family: var(--dsv-font-sans);
+}
+.dsv-public::before { display: none; }
+.dsv-public .wrap {
+  max-width: var(--dsv-container-home);
+  padding: clamp(12px, 2.3vw, 22px) clamp(12px, 2.6vw, 24px) 48px;
+}
+.dsv-public :is(main, section, :focus) { scroll-margin-top: 110px; }
+.dsv-public .site-navigation .account-entry {
+  max-width: min(235px, 26vw);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dsv-public .account-entry[data-account-state="signed-in"]::before {
+  background: var(--dsv-online);
+  border: 2px solid var(--dsv-surface);
+  box-shadow: 0 0 0 1px var(--dsv-ink);
+}
+.dsv-public .site-navigation .dsv-nav-links { flex-wrap: wrap; }
+.dsv-public .dsv-brand-stamp { display: none; }
+.dsv-public .site-navigation .dsv-nav-links a { padding-inline: clamp(6px, 1vw, 13px); }
+.dsv-public .panel {
+  border-color: var(--dsv-ink);
+  background: var(--dsv-surface);
+  padding: clamp(16px, 3.5vw, 36px);
+  box-shadow: var(--dsv-shadow-md);
+  border-radius: var(--dsv-radius-lg);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dsv-public .panel > h1 {
+  font-size: clamp(1.5rem, 4.5vw, 2.875rem);
+  line-height: var(--dsv-leading-snug);
+  overflow-wrap: anywhere;
+}
+.dsv-public .panel > h2 { font-size: var(--dsv-text-xl); }
+.dsv-public .panel .again { min-height: var(--dsv-touch-min); max-width: 100%; }
+.dsv-public :is(.post-comments, #communityProfile, #chatSend) :is(input, textarea, select) {
+  min-height: var(--dsv-touch-min);
+  background: var(--dsv-surface);
+  border-radius: var(--dsv-radius-sm);
+  font-size: max(16px, 1em);
+}
+.dsv-public :is(.post-comments, #mineStats, #accountSupport) {
+  background: var(--dsv-surface-tint);
+  border: var(--dsv-border-thin) solid var(--dsv-ink);
+  border-radius: var(--dsv-radius-md);
+  padding: clamp(12px, 2vw, 20px);
+  margin-block: var(--dsv-space-4);
+}
+.dsv-public .post-comments summary { padding-block: 8px; }
+.dsv-public .chat-messages li {
+  padding: 12px 16px;
+  border: var(--dsv-border-thin) solid var(--dsv-ink);
+  border-radius: 4px 18px 18px;
+  margin-block: 10px;
+  background: var(--dsv-surface-tint);
+}
+.dsv-public .chat-messages li:nth-child(even) { background: var(--dsv-surface-alt); }
+.dsv-public .game-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(14px, 2vw, 22px);
+  box-shadow: var(--dsv-shadow-sm);
+  border: var(--dsv-border-w) solid var(--dsv-ink);
+  color: var(--dsv-ink);
+  background: var(--dsv-accent-lemon);
+}
+.dsv-public .game-card:nth-child(2) { background: var(--dsv-accent-pink); }
+.dsv-public .game-card:nth-child(3) { background: var(--dsv-accent-mint); }
+.dsv-public .game-card :is(a, strong) {
+  margin-top: auto;
+  padding: 8px 14px;
+  background: var(--dsv-surface);
+  color: var(--dsv-ink);
+  min-height: var(--dsv-touch-min);
+  border: var(--dsv-border-thin) solid var(--dsv-ink);
+  border-radius: var(--dsv-radius-pill);
+  font-weight: 700;
+}
+.dsv-public .game-card a:hover { box-shadow: var(--dsv-shadow-xs); }
+.dsv-public .game-card strong { background: transparent; border-style: dashed; }
+.dsv-public .game-card h2 { font-size: clamp(1rem, 2vw, 1.25rem); }
+.dsv-public .game-center { grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); }
+.dsv-public .score div { min-width: 0; }
+.dsv-public .dsv-card--friends { --card-accent: var(--dsv-accent-peach); }
+.dsv-public .dsv-card--account { --card-accent: var(--dsv-surface-tint); }
+.dsv-public .dsv-footer-copy { margin: 0; }
+.dsv-public:not(.dsv-home-page) .dsv-footer { text-align: center; }
+@media (min-width: 900px) {
+  .dsv-home-page .dsv-card--featured { grid-column: span 2; }
+  .dsv-public :is(#account, #links, #posts, #chats, #buttonGame) {
+    max-width: 800px;
+    margin-inline: auto;
+  }
+}
+@media (min-width: 680px) and (max-width: 899px) {
+  .dsv-home-page .dsv-card--games { grid-column: auto; }
+}
+@media (max-width: 859px) {
+  .dsv-public .site-navigation {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+  }
+  .dsv-public .site-navigation .account-entry { max-width: 100%; }
+  .dsv-public .site-navigation .dsv-nav-lead { justify-content: space-between; }
+  .dsv-public .site-navigation .dsv-nav-links {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+  }
+  .dsv-public .site-navigation .dsv-nav-links a { padding-inline: 2px; }
+  .dsv-public :is(main, section, :focus) { scroll-margin-top: 12px; }
+}
+@media (min-width: 600px) and (max-width: 859px) {
+  .dsv-public .site-navigation .dsv-nav-links { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (min-width: 480px) and (max-width: 859px) {
+  .dsv-public .dsv-brand-stamp { display: inline-flex; }
+}
+@media (max-width: 400px) {
+  .dsv-public .press-game > h1 { font-size: clamp(1rem, 4.8vw, 1.25rem); }
+  .dsv-public .score { font-size: 0.875rem; gap: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsv-public *, .dsv-public *::before, .dsv-public *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}

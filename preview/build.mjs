@@ -59,7 +59,9 @@ assets['friends.html'] = (await read('friends.html'))
   .replace(/^<script .*src="js\/(?:site-settings|account-indicator)\.js.*\n/gm, '')
   .replace('<a class="account-entry" href="account.html">Войти</a>', '<a href="account.html">Аккаунт</a>');
 assets['account.html'] = html.replace('</header>', ' <a href="friends.html">Друзья</a></header>');
-assets['css/friends.css'] = await read('css/friends.css');
+for (const style of ['friends','design-tokens-v4','navigation-v4','public-v4']) {
+  assets['css/'+style+'.css'] = await read('css/'+style+'.css');
+}
 assets['js/friends-api.js'] = await read('js/friends-api.js');
 // The isolated Preview has no Firebase games page. Keep the game ID, omit the link.
 assets['js/friends-ui.js'] = await from('js/friends-ui.js', /href: 'games\.html#game'/, "href: ''");

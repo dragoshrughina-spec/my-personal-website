@@ -5,3 +5,5 @@
 - Save recovery plan and verified 4.2 sources — SHA и ветка сверены, рабочие изменения старых веток не тронуты.
 
 - A - Require confirmed Friends auth and test the 4.1 migration chain — 16/16 Friends UI, PGlite friends-schema с шестью миграциями 4.1 и Friends, девять операций, grants, RLS и профили. Supabase get_project подтвердил имя и ID. История и каталог — тайм-аут, нет проверки HTTP и двух одновременных транзакций.
+
+- B - Apply selective V4 design to eight public pages and isolated preview — Проверка прежних ID и скриптов на восьми страницах и статических ссылок пройдена. Изоляция Preview 1/1, 21 файл.
