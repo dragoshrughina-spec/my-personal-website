@@ -53,11 +53,42 @@ assets['community-admin.html']=(await read('admin.html'))
   .replace(/<button[^>]*id="logout"[^>]*>[^<]*<\/button>/, '')
   .replace(/<button[^>]*data-admin-view="(?:appearance|links|posts)"[^>]*>[^<]*<\/button>\n?/g, '');
 
-assets['friends.html'] = (await read('friends.html'))
+const friendsSource = await read('friends.html');
+if (!/<script type="module">[\s\S]*?\.\/js\/friends-ui\.js/.test(friendsSource)) {
+  throw new Error('Preview source changed: friends.html inline module');
+}
+assets['friends.html'] = friendsSource
   .replace(/^<link rel="(?:icon|apple-touch-icon|manifest)".*\n/gm, '')
   .replace(/<nav [^>]*>[\s\S]*?<\/nav>/, '<nav><a href="index.html">Настройка Preview</a></nav>')
   .replace(/^<script .*src="js\/(?:site-settings|account-indicator)\.js.*\n/gm, '')
-  .replace('<a class="account-entry" href="account.html">Войти</a>', '<a href="account.html">Аккаунт</a>');
+  .replace('<a class="account-entry" href="account.html">Войти</a>', '<a href="account.html">Аккаунт</a>')
+  .replace(
+    /(<script type="module">\n)([\s\S]*?)(<\/script>)/,
+    (_, openTag, body, closeTag) =>
+      openTag +
+      '  import { projectUrl } from "./js/preview-config.js";\n' +
+      '  if (!projectUrl) {\n' +
+      '    const banner = document.getElementById("friendsGlobalBanner");\n' +
+      '    if (banner) banner.dataset.state = "setup";\n' +
+      '    document.getElementById("friendsGlobalTitle").textContent = "Подключи тестовый Supabase";\n' +
+      '    document.getElementById("friendsGlobalText").textContent = "Сначала укажи тестовый проект Supabase на странице настройки Preview.";\n' +
+      '    const link = document.getElementById("friendsAccountLink");\n' +
+      '    link.href = "./";\n' +
+      '    link.textContent = "Подключить тестовый Supabase";\n' +
+      '    link.hidden = false;\n' +
+      '    for (const id of ["friendsRefresh", "userSearchInput", "userSearchSubmit", "inviteFriendSelect", "inviteGameSelect", "quickGameInviteSubmit"]) {\n' +
+      '      const control = document.getElementById(id);\n' +
+      '      if (control) control.disabled = true;\n' +
+      '    }\n' +
+      '    for (const id of ["friendsListStatus", "incomingRequestsStatus", "outgoingRequestsStatus", "gameInvitesStatus", "userSearchStatus"]) {\n' +
+      '      const status = document.getElementById(id);\n' +
+      '      if (status) status.textContent = "Сначала настрой тестовый Supabase.";\n' +
+      '    }\n' +
+      '  } else {\n' +
+      body +
+      '  }\n' +
+      closeTag
+  );
 assets['account.html'] = html.replace('</header>', ' <a href="friends.html">Друзья</a></header>');
 for (const style of ['friends','friend-room','design-tokens-v4','navigation-v4','public-v4']) {
   assets['css/'+style+'.css'] = await read('css/'+style+'.css');

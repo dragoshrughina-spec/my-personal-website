@@ -50,7 +50,8 @@ function entry(item) {
   const owner = generation;
   action.addEventListener('click', async () => {
     if (owner !== generation || pending || !dialog.open) return;
-    if (!item.read && !await request('read', item.id)) return;
+    const updatedInbox = !item.read;
+    if (updatedInbox && !await request('read', item.id)) return;
     if (owner !== generation || !dialog.open) return;
     dialog.close();
     document.querySelector('[data-friends-filter="' + filter + '"]').click();
@@ -58,11 +59,17 @@ function entry(item) {
     destination.tabIndex = -1;
     destination.focus();
     destination.scrollIntoView({ block: 'start' });
-    byId('friendsRefresh').click();
+    const refreshBtn = byId('friendsRefresh');
+    if (refreshBtn && !refreshBtn.disabled) {
+      if (updatedInbox) refreshBtn.dispatchEvent(new MouseEvent('click', { detail: -1 }));
+      else refreshBtn.click();
+    }
   });
   li.append(action);
   return li;
 }
+
+const HIDE_ON_ERROR_CODES = new Set(['AUTH_REQUIRED', 'PGRST202', '42883', 'PGRST301', 'PGRST303', '42501']);
 
 async function request(action = 'list', id) {
   const ticket = ++sequence;
@@ -73,24 +80,49 @@ async function request(action = 'list', id) {
   list.inert = true;
   status.textContent = action === 'list' ? 'Загружаем уведомления…' : 'Сохраняем…';
   try {
+    if (!client) {
+      const err = new Error('AUTH_REQUIRED');
+      err.code = 'AUTH_REQUIRED';
+      throw err;
+    }
+    if (typeof client.auth?.getSession === 'function') {
+      const sessionResult = await client.auth.getSession();
+      if (ticket !== sequence) return false;
+      if (!sessionResult?.data?.session) {
+        const err = new Error('AUTH_REQUIRED');
+        err.code = 'AUTH_REQUIRED';
+        throw err;
+      }
+    }
     const args = { p_action: action };
     if (id) args.p_id = id;
     const rpc = client.rpc('friend_notifications', args);
     const { data, error } = await (rpc.abortSignal ? rpc.abortSignal(abort.signal) : rpc);
     if (ticket !== sequence) return false;
-    if (error || !Array.isArray(data?.items) || !Number.isInteger(data.unread)) throw Error();
+    if (error) throw error;
+    if (!Array.isArray(data?.items) || !Number.isInteger(data.unread)) throw Error();
     list.replaceChildren(...data.items.filter(item => targets.has(item.kind)).map(entry));
     count.textContent = data.unread ? String(data.unread) : '';
     button.setAttribute('aria-label', 'Уведомления. Непрочитанных ' + data.unread);
+    button.hidden = false;
     status.textContent = !list.childElementCount ? 'Здесь пока тихо.' :
       data.unread ? 'Непрочитанных — ' + data.unread : 'Всё прочитано.';
     all.disabled = !data.unread;
     return true;
-  } catch {
+  } catch (error) {
     if (ticket !== sequence) return false;
     list.replaceChildren();
     count.textContent = '';
-    button.removeAttribute('aria-label');
+    all.disabled = true;
+    const shouldHide = !dialog.open || HIDE_ON_ERROR_CODES.has(error?.code) ||
+      ['AUTH_REQUIRED', 'PROFILE_REQUIRED'].includes(error?.message);
+    if (shouldHide) {
+      if (dialog.open) dialog.close();
+      button.hidden = true;
+      button.removeAttribute('aria-label');
+    } else {
+      button.setAttribute('aria-label', 'Уведомления');
+    }
     status.textContent = 'Нет подтверждения от сервера. Закрой и снова открой уведомления.';
     return false;
   } finally {
@@ -116,7 +148,6 @@ all.addEventListener('click', () => {
 window.DragosFriendInbox = Object.freeze({
   reset,
   refresh() {
-    button.hidden = false;
     if (!pending || !dialog.open) void request();
   },
 });

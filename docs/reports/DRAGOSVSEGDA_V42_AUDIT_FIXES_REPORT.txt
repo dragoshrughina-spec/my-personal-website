@@ -181,7 +181,21 @@
   уведомлений и игровой комнаты; баннер вводит в заблуждение текстом
   «Не удалось проверить вход. Проверь интернет и перезагрузи страницу.» вместо
   предложения подключить тестовый Supabase на главной странице Preview.
-- Статус устранения: В РАБОТЕ (Этап 3).
+- Реализованное исправление:
+  1) В preview/auth/community-session.js вызов createClient выполняется только при
+     непустом projectUrl (иначе экспортируется null без исключения при загрузке
+     модулей). В js/friends-api.js, js/friend-room.js и js/friend-notifications.js
+     обеспечена безопасная проверка наличия клиента и сессии.
+  2) В preview/build.mjs инициализационный модуль preview/friends.html проверяет
+     projectUrl из ./js/preview-config.js: если тестовый Supabase ещё не настроен,
+     интерфейс без сетевых запросов и ошибок консоли отображает баннер настройки
+     «Подключи тестовый Supabase», кнопку-ссылку «Подключить тестовый Supabase»
+     (href="./") и блокирует элементы управления до настройки стенда.
+- Регрессионные тесты:
+  tests/quality/preview.test.mjs + браузерная проверка Playwright с пустым
+  localStorage (friendsErrors === [], friendsBannerTitle === "Подключи тестовый Supabase",
+  проверка совместимости tests/preview-auth.mjs — PASS).
+- Статус устранения: ИСПРАВЛЕНО И ПРОВЕРЕНО.
 
 [D-04] СРЕДНИЙ (Medium) — Отсутствие серверного ограничения (cooldown / лимита)
 на повторные заявки после отклонения и отсутствие LIMIT в списочных операциях SQL
@@ -199,7 +213,7 @@
   3 цикла send->decline подряд проходят без ошибки и создают 3 непрочитанных
   уведомления; списочные операции `friends`, `requests`, `invites` не имеют
   верхнего `LIMIT`.
-- Статус устранения: ОЖИДАЕТ (Этап 4).
+- Статус устранения: В РАБОТЕ (Этап 4).
 
 [D-05] НИЗКИЙ–СРЕДНИЙ (Low–Medium) — Преждевременный показ кнопки уведомлений
 без aria-label при ошибке миграции/сети и двойной RPC-вызов при чтении уведомления
@@ -216,7 +230,19 @@
 - Наблюдаемый дефект на базовом SHA:
   stagedInboxButton: `{ hidden: false, ariaLabel: null }`,
   inboxCallsOnSingleUnreadClick === 2.
-- Статус устранения: В РАБОТЕ (Этап 3).
+- Реализованное исправление:
+  1) В js/friend-notifications.js кнопка #friendAlerts раскрывается (hidden=false)
+     только после успешного получения валидного ответа RPC одновременно с установкой
+     aria-label. При отсутствии функции (PGRST202/42883), ошибках авторизации или
+     ошибке фоновой загрузки кнопка скрывается; при временном сбое внутри открытого
+     диалога сохраняется корректный aria-label="Уведомления".
+  2) При переходе по непрочитанному уведомлению обновление списков друзей
+     запускается с флагом skipInbox (MouseEvent detail=-1 -> refreshAll({ skipInbox: true })),
+     исключая повторный RPC-запрос списка уведомлений.
+- Регрессионные тесты:
+  Браузерная проверка Playwright (stagedInboxButton.hidden === true при PGRST202;
+  inboxCallsOnSingleUnreadClick === 1; tests/ultra-preview.mjs 8 страниц × 6 ширин — PASS).
+- Статус устранения: ИСПРАВЛЕНО И ПРОВЕРЕНО.
 
 [D-06] НИЗКИЙ (Low) — Приглашение со статусом `accepted` остаётся активным в UI
 после истечения 30-минутного срока комнаты `friend_rooms`
@@ -228,7 +254,7 @@
 - Наблюдаемый дефект на базовом SHA:
   `friends_mvp('invites')` возвращает `status: "accepted"`, UI рисует кнопку
   «Открыть партию», нажатие на которую завершается ошибкой `EXPIRED`.
-- Статус устранения: ОЖИДАЕТ (Этап 4).
+- Статус устранения: В РАБОТЕ (Этап 4).
 
 [D-07] НИЗКИЙ (Low) — Публикация служебного каталога `docs/` в GitHub Pages и
 отсутствие версионирования `?v=` у части локальных ассетов `friends.html`
@@ -270,6 +296,7 @@
 
 Контрольная точка #2 (Устранение D-01 и D-02 — изоляция сессий, смешанные ответы RPC,
 коды PostgREST в игровой комнате):
+- Коммит checkpoint #2: 8d3a522025d36ef66ff0b9a6a2d515c0ff04c355
 - Изменённые файлы:
   * js/friends-ui.js
   * js/friend-room.js
@@ -285,7 +312,24 @@
     - afterJwtExpiredRefresh: roomStillOpen=false, searchInputDisabled=true,
       searchSubmitDisabled=true
 
-(Следующие контрольные точки будут дописаны по мере завершения этапов 3–6.)
+Контрольная точка #3 (Устранение D-03 и D-05 — ненастроенный Preview и центр уведомлений):
+- Изменённые файлы:
+  * preview/auth/community-session.js
+  * preview/build.mjs
+  * js/friends-api.js
+  * js/friend-notifications.js
+  * tests/quality/preview.test.mjs
+  * docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt
+- Фактические результаты тестов:
+  * `node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs` -> 32/32 PASS
+  * `node tests/preview-auth.mjs /usr/bin/google-chrome` -> PASS
+  * `node tests/ultra-preview.mjs /usr/bin/google-chrome` -> PASS (8 pages × 6 widths)
+  * Браузерная перепроверка D-03/D-05:
+    - Unconfigured Preview friends.html: friendsErrors=[], banner="Подключи тестовый Supabase"
+    - Notification inbox: stagedInboxButton.hidden=true при PGRST202,
+      inboxCallsOnSingleUnreadClick=1
+
+(Следующие контрольные точки будут дописаны по мере завершения этапов 4–6.)
 
 ================================================================================
 РАЗДЕЛ 4. ОСТАЮЩИЕСЯ БЛОКЕРЫ ВЫПУСКА В PRODUCTION (ВНЕ КОДА КЛИЕНТА/РЕПОЗИТОРИЯ)

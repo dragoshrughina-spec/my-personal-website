@@ -53,7 +53,8 @@ test('isolated account build and overwrite guard', t => {
     const result = runInNewContext(config+'\n;[projectUrl,validateConfig(ref,key),validateConfig(ref,"invalid")]',{...context,ref,key},{timeout:1000});
     assert.ok(result[0]===(ref===preview?'https://'+preview+'.supabase.co':'') && result[1]===(ref===preview) && !result[2]);
   }
-  assert.ok(read('js/community-session.js').includes('createClient(projectUrl, publishableKey'));
+  assert.ok(read('js/community-session.js').includes('projectUrl ? createClient(projectUrl, publishableKey'));
+  assert.match(read('friends.html'), /import \{ projectUrl \} from "\.\/js\/preview-config\.js"[\s\S]+Подключить тестовый Supabase/);
   assert.ok(read('account.html').includes('js/preview-start.js'));
   writeFileSync(join(root,'index.html'),'sentinel');
   const second = build();

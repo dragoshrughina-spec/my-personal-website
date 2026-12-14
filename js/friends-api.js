@@ -9,8 +9,8 @@ async function call(operation, args = {}) {
   if (Object.values(args).some(value => typeof value !== 'string') ||
       ('target' in args && !uuid.test(args.target))) return fail('INVALID_INPUT');
   try {
-    const session = await client.auth.getSession();
-    if (!session.data?.session) return fail('AUTH_REQUIRED');
+    const session = await client?.auth?.getSession();
+    if (!session?.data?.session) return fail('AUTH_REQUIRED');
     const { data, error } = await client.rpc('friends_mvp', { operation, ...args });
     if (error) {
       if (error.code === 'P0001' && errors.has(error.message)) return fail(error.message);
