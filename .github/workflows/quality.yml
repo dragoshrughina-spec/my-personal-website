@@ -1,9 +1,9 @@
 name: Quality
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, codex/reconcile-dev-v41, codex/ultra-development-v42, 'codex/*integration*']
   push:
-    branches: [dev]
+    branches: [dev, codex/reconcile-dev-v41, codex/ultra-development-v42, 'codex/*integration*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,9 +19,38 @@ jobs:
         with:
           node-version: '24'
       - run: node scripts/quality/check.mjs
-      - run: node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs
+      - run: node scripts/quality/secrets.mjs
+      - run: node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
       - run: deno check --frozen supabase/functions/site-posts/index.ts
       - run: deno test --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY tests/*edge*.test.ts
+
+  friends:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Local database and browser drivers in runner temp
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --no-save --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1 playwright@1.58.2
+      - name: Synthetic PostgreSQL, isolated preview and offline UI
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/qa/node_modules"
+          pg="$tools/@electric-sql/pglite/dist/index.js"
+          export PLAYWRIGHT_PATH="$tools/playwright/index.js"
+          browser="$(command -v google-chrome)"
+          for test in friends-db friends-schema friend-rooms friend-notifications; do
+            node "tests/$test.mjs" "$pg"
+          done
+          node preview/build.mjs "$RUNNER_TEMP/friends-preview"
+          node tests/friends-integration.mjs "$RUNNER_TEMP/friends-preview" "$pg" "$browser"
+          node tests/ultra-preview.mjs "$browser"

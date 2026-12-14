@@ -71,3 +71,12 @@ PGlite friend-rooms — проверены очередь ходов, чужой
 PGlite friend-notifications на девяти миграциях проверил 5 типов, повторные приглашения, изоляцию, бан, лимит 50 и права. Playwright + локальный SQL — доставка, переход, read/read_all и выход. Демо 48 сочетаний и диалоги 320 px. UI + Preview 17/17. Синтетические личности, не облако.
 
 Далее — G — CI интеграционных веток, поиск случайных секретов, инструкции и откат.
+
+## G - Gate integration branches on isolated SQL, browser and credential checks
+Добавлены CI для интеграционных веток, эвристический поиск секретов, команды локального QA и безопасный порядок трёх будущих миграций. Актуальный локальный сервер 127.0.0.1:8795, каталог %TEMP%/dragos-v42-ultra-799e3d3.
+
+Файлы — .github/workflows/quality.yml scripts/quality/secrets.mjs tests/quality/secrets.test.mjs TESTING.md PROJECT_STATUS.md docs/ultra-sprint/FRIENDS_PREVIEW.md
+
+Локально Node 31/31. Проверено 57 JS, 12 HTML и 187 ссылок. PGlite friends-db PASS, остальные результаты выше. npx.cmd не запустил Deno, прямой запуск установленного Deno 2.9.9 дал check --frozen OK, Edge 3/3 --deny-net. HTTP 200 + CSP для главной, друзей, обоих модулей, CSS и favicon. 18 локальных скриншотов. Результат GitHub Actions проверить отдельно.
+
+Далее — H — описать будущий локальный координатор по официальным интерфейсам и сверить CI.

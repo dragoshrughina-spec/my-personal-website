@@ -13,7 +13,7 @@ node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs
 
 Для preview/setup.html и preview/auth/account.html пути считаются относительно корня результата. Генерируемый preview-config.js проверяется в составе сборки. Тест запускает preview/build.mjs во временном каталоге, сверяет 21 файл, ищет известные признаки конфигурации, проверяет выбор проекта с фиктивным ключом и отказ перезаписи. После теста каталог удаляется. Проверка по шаблонам не гарантирует поиск произвольного секрета. Тесты не проверяют работающую авторизацию и облачные политики.
 
-Quality запускается на PR в dev, push в dev и через workflow_dispatch при доступности workflow в основной ветке GitHub. Доступ только contents: read. На ubuntu-latest проверки Node и Deno обязательны. Добавляйте сценарии в tests/quality/*.test.mjs через node:test, используйте временные файлы и синтетические данные.
+Quality запускается на PR и push для dev, codex/reconcile-dev-v41, codex/ultra-development-v42 и codex/*integration* и через workflow_dispatch при доступности workflow в основной ветке GitHub. Доступ только contents: read. На ubuntu-latest проверки Node и Deno обязательны. Добавляйте сценарии в tests/quality/*.test.mjs через node:test, используйте временные файлы и синтетические данные.
 
 ## Edge 4.1
 
@@ -43,3 +43,28 @@ Preview собирается командой `node preview/build.mjs work/accou
 ## Friends 04C.4
 
 После сборки в пустой каталог выполните `node tests/friends-integration.mjs work/account-preview PGLITE BROWSER` с абсолютными путями к dist/index.js установленного PGlite и браузеру. Для Playwright используется тот же PLAYWRIGHT_PATH. Тест перехватывает обращения страницы, заменяет SDK синтетическими сессиями и передаёт именованные аргументы RPC в PostgreSQL в памяти. Не проверяет облачные Auth, PostgREST и Firebase. SQL не входит в публичные файлы Preview.
+
+## 4.2 · проверка интеграции
+
+Из корня на Windows, после установки путей $pg (абсолютный путь к PGlite dist/index.js), $edge (msedge.exe) и $env:PLAYWRIGHT_PATH (playwright/index.js). При ненулевом коде остановитесь.
+
+```powershell
+node scripts/quality/secrets.mjs
+node scripts/quality/check.mjs
+node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs
+foreach ($test in 'friends-db','friends-schema','friend-rooms','friend-notifications') {
+  node "tests/$test.mjs" $pg
+  if ($LASTEXITCODE -ne 0) { throw $test }
+}
+$build = Join-Path $env:TEMP ("friends-check-" + [guid]::NewGuid())
+node preview/build.mjs $build
+node tests/friends-integration.mjs $build $pg $edge
+node tests/ultra-preview.mjs $edge
+git diff --check
+```
+
+CI устанавливает только во временный каталог runner PGlite 0.6.1 и Playwright 1.58.2, использует системный Chrome и не требует секретов проекта. Для Deno см. команды выше. Проверяются файлы рабочего дерева под контролем Git, включая обнаружение распространённых форм приватных ключей и токенов в тексте без их печати. Фильтр эвристический, история Git, бинарные файлы и произвольные форматы секретов вне покрытия. Перед коммитом добавьте новые файлы в индекс явно.
+
+В тестах SQL выполняется в памяти с синтетическими схемами и ролями. Проверяются три миграции Friends поверх локальной цепочки 4.1. Браузерная интеграция передаёт именованные аргументы в PostgreSQL без HTTP PostgREST. Вторая сборка полностью автономна, см. [запуск демо](docs/ultra-sprint/PREVIEW.md). Для настоящего облачного теста требуется [отдельный допуск](docs/ultra-sprint/FRIENDS_PREVIEW.md). Не запускать эти шаги на рабочей базе.
+
+Для отката локального клиента остановите демонстрационный сервер, выберите предыдущую чистую контрольную точку в отдельном каталоге и соберите заново. Не сбрасывайте чужие ветки. Вместе с изменениями интерфейса переносите только совместимые версии API и схемы. Внешних изменений для отката в этом спринте нет.

@@ -1,5 +1,9 @@
 # Состояние DRAGOSVSEGDA
 
+## 4.2 · Ultra Sprint · 14 декабря 2026
+
+В codex/ultra-development-v42 на базе c9881fd объединены выборочный дизайн V4, друзья, приватные крестики-нолики и уведомления в разделе друзей. [Локальное демо](docs/ultra-sprint/PREVIEW.md) использует синтетические данные. Отдельно проверены Playwright с имитацией двух сессий и PGlite. Рабочая версия и облачные базы не менялись. Нужна отдельная проверка облачных Auth, HTTP PostgREST, параллельных транзакций и трёх миграций по [инструкции](docs/ultra-sprint/FRIENDS_PREVIEW.md). [Подтверждения](docs/ultra-sprint/TEST_EVIDENCE.md).
+
 ## Sprint 04C.4 · Friends integration
 
 В codex/friends-full-integration-42 объединены f5e77a2 и 284ada9. friends.html загружает фасад перед UI. Собран изолированный Preview. Playwright проверил девять методов через локальную SQL-функцию в PGlite с двумя имитированными сессиями. Облачная миграция, реальные PostgREST и Auth, передача доступа к Firebase-комнате не выполнялись.
