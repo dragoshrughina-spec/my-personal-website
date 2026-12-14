@@ -80,3 +80,10 @@ PGlite friend-notifications на девяти миграциях провери�
 Локально Node 31/31. Проверено 57 JS, 12 HTML и 187 ссылок. PGlite friends-db PASS, остальные результаты выше. npx.cmd не запустил Deno, прямой запуск установленного Deno 2.9.9 дал check --frozen OK, Edge 3/3 --deny-net. HTTP 200 + CSP для главной, друзей, обоих модулей, CSS и favicon. 18 локальных скриншотов. Результат GitHub Actions проверить отдельно.
 
 Далее — H — описать будущий локальный координатор по официальным интерфейсам и сверить CI.
+
+## Post-Audit Remediation (D-01..D-08) · antigravity/ultra-v42-audit-fixes
+По итогам независимого аудита `6f6b77da4c90d55bc33a4c4cd37a935c0f1619dd` устранены все восемь дефектов D-01..D-08 без изменения базовых веток и облачных баз: изоляция UI при `AUTH_REQUIRED`/`PROFILE_REQUIRED` и смешанных ответах RPC, обработка реальных кодов PostgREST (`PGRST301`/`PGRST303`/`42501`) в игровой комнате, безопасная инициализация ненастроенного Preview, защита от спама заявок после отклонения (`RATE_LIMITED`, лимит 20 ожидающих заявок, `LIMIT 200`), устранение преждевременного показа кнопки уведомлений и двойного RPC, перевод истёкших комнат в статус `expired`, исключение `docs/` из `_config.yml`, версионирование ассетов `friends.html`, расширение сканера секретов на неотслеживаемые файлы и включение браузерных регрессий 4.1 и 4.2 в GitHub Actions.
+
+Файлы — js/friends-ui.js js/friend-room.js js/friend-notifications.js js/friends-api.js preview/auth/community-session.js preview/build.mjs preview/demo/community-session.js supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql friends.html _config.yml scripts/quality/secrets.mjs .github/workflows/quality.yml FRIENDS_API_CONTRACT.md TESTING.md PROJECT_STATUS.md tests/friends-remediation-sql.mjs tests/friends-regressions.mjs tests/friends-integration.mjs tests/friends-api.test.mjs tests/quality/friends-ui.test.mjs tests/quality/preview.test.mjs tests/quality/secrets.test.mjs docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt
+
+Подробный отчёт и результаты проверок — docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt.

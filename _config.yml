@@ -4,5 +4,6 @@ exclude:
   - preview
   - scripts
   - tests
+  - docs
   - deno.lock
   - "*.md"

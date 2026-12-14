@@ -43,7 +43,7 @@ test('isolated account build and overwrite guard', t => {
       if (!/^(https:\/\/|#|\.\/$)/.test(url)) assert.ok(expected.includes(url.split(/[?#]/)[0]),page+' local asset');
     }
   }
-  assert.match(read('friends.html'), /await import\("\.\/js\/friends-api\.js"\)[\s\S]+await import\("\.\/js\/friends-ui\.js/);
+  assert.match(read('friends.html'), /await import\("\.\/js\/friends-api\.js(?:\?v=[\w-]+)?"\)[\s\S]+await import\("\.\/js\/friends-ui\.js\?v=/);
   assert.ok(read('js/friends-api.js').includes("from './community-session.js'"));
   assert.ok(read('account.html').includes('href="friends.html"'));
   const config = read('js/preview-config.js').replace(/^export /gm,'');

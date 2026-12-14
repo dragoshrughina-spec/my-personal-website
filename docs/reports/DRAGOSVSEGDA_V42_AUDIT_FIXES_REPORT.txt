@@ -289,18 +289,29 @@
 
 [D-07] НИЗКИЙ (Low) — Публикация служебного каталога `docs/` в GitHub Pages и
 отсутствие версионирования `?v=` у части локальных ассетов `friends.html`
-- Файлы: _config.yml, friends.html, preview/demo-build.mjs (при необходимости)
+- Файлы: _config.yml, friends.html, tests/quality/preview.test.mjs,
+  tests/quality/secrets.test.mjs
 - Сценарий воспроизведения:
   1) Проверить `exclude` в `_config.yml`: указан только шаблон `"*.md"` (корневой),
      из-за чего Jekyll публикует `docs/ultra-sprint/*` и `docs/reports/*`.
   2) Проверить `friends.html`: `css/friend-room.css`, `js/friend-notifications.js`,
      `js/friend-room.js`, `./js/friends-api.js` подключены без cache-busting `?v=`.
-- Статус устранения: В РАБОТЕ (Этап 5).
+- Реализованное исправление:
+  1) В `_config.yml` добавлено исключение `- docs`.
+  2) В `friends.html` проставлены параметры `?v=` для `css/friend-room.css?v=42-1`,
+     `js/friend-notifications.js?v=42-2`, `js/friend-room.js?v=42-2`,
+     `./js/friends-api.js?v=42-2` и обновлён `./js/friends-ui.js?v=42-3&rooms=2`
+     с сохранением совместимости со сборщиками `preview/build.mjs` и
+     `preview/demo-build.mjs`.
+- Регрессионные тесты:
+  tests/quality/secrets.test.mjs (тест D-07), tests/quality/preview.test.mjs,
+  tests/ultra-preview.mjs.
+- Статус устранения: ИСПРАВЛЕНО И ПРОВЕРЕНО.
 
 [D-08] НИЗКИЙ (Low) — Неполнота регрессионных проверок 4.1 в GitHub Actions и
 ограничения сканера секретов `scripts/quality/secrets.mjs`
 - Файлы: .github/workflows/quality.yml, scripts/quality/secrets.mjs,
-  tests/quality/secrets.test.mjs, TESTING.md
+  tests/quality/secrets.test.mjs, tests/friends-regressions.mjs, TESTING.md
 - Сценарий воспроизведения:
   1) В `.github/workflows/quality.yml` не запускаются существующие браузерные
      регрессионные тесты 4.1 (`tests/preview-auth.mjs`,
@@ -309,7 +320,21 @@
   2) `scripts/quality/secrets.mjs` вызывает `git ls-files -z` без
      `--others --exclude-standard` (не проверяет новые неотслеживаемые файлы) и
      падает с `ENOENT`, если отслеживаемый файл удалён в рабочем дереве до коммита.
-- Статус устранения: В РАБОТЕ (Этап 5).
+- Реализованное исправление:
+  1) В `scripts/quality/secrets.mjs` выделена функция `scanWorkingTree(cwd)`,
+     использующая `git ls-files -z --cached --others --exclude-standard` и
+     проверяющая `statSync(fullPath).isFile()` с защитой от удалённых файлов.
+  2) Добавлен постоянный браузерный регрессионный набор
+     `tests/friends-regressions.mjs` (Playwright: D-01, D-02, D-03, D-05).
+  3) В `.github/workflows/quality.yml` включён шаблон веток `'antigravity/*'`,
+     добавлены `friends-remediation-sql`, `friends-regressions`, а также все три
+     браузерных регрессионных теста версии 4.1 (`preview-auth`,
+     `game-center-mobile`, `game-admin-release`); обновлена документация `TESTING.md`.
+- Регрессионные тесты:
+  tests/quality/secrets.test.mjs (тест D-08 во временном git-репозитории с
+  неотслеживаемым, игнорируемым и удалённым файлами) + полный прогон всех 11
+  SQL/браузерных наборов и GitHub Actions.
+- Статус устранения: ИСПРАВЛЕНО И ПРОВЕРЕНО.
 
 ================================================================================
 РАЗДЕЛ 3. ХРОНОЛОГИЯ ВЫПОЛНЕНИЯ ИСПРАВЛЕНИЙ И КОНТРОЛЬНЫЕ ТОЧКИ (CHECKPOINTS)
@@ -363,6 +388,7 @@
 
 Контрольная точка #4 (Устранение D-04 и D-06 — SQL-защита от спама заявок, LIMIT 200 и
 жизненный цикл истёкших игровых комнат):
+- Коммит checkpoint #4: 7f6369451a1b83eb26ceb647c7edc68f75e3d822
 - Добавленные / изменённые файлы:
   * supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql
   * js/friends-api.js
@@ -381,7 +407,38 @@
   * `node tests/friends-integration.mjs` (Preview UI -> Friends API -> PGlite SQL) -> PASS
   * `node scripts/quality/check.mjs` -> 58 JS, 12 HTML, 187 refs (OK)
 
-(Следующие контрольные точки будут дописаны по мере завершения этапов 5–6.)
+Контрольная точка #5 (Устранение D-07 и D-08 — упаковка GitHub Pages, сканер секретов,
+постоянный браузерный набор регрессий и контур CI GitHub Actions):
+- Добавленные / изменённые файлы:
+  * _config.yml
+  * friends.html
+  * scripts/quality/secrets.mjs
+  * tests/quality/secrets.test.mjs
+  * tests/quality/preview.test.mjs
+  * tests/friends-regressions.mjs
+  * .github/workflows/quality.yml
+  * TESTING.md
+  * PROJECT_STATUS.md
+  * docs/ultra-sprint/PROGRESS.md
+  * docs/ultra-sprint/TEST_EVIDENCE.md
+  * docs/ultra-sprint/RESUME.md
+  * docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt
+- Фактические результаты полного локального прогона:
+  * `node scripts/quality/check.mjs` -> Checked JS, HTML and local references: 59 12 187
+  * `node scripts/quality/secrets.mjs` -> Scanned working tree text files: 124 (0 findings)
+  * `node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs` -> 35/35 PASS
+  * `node tests/friends-db.mjs` -> PASS
+  * `node tests/friends-schema.mjs` -> PASS
+  * `node tests/friend-rooms.mjs` -> PASS
+  * `node tests/friend-notifications.mjs` -> PASS
+  * `node tests/friends-remediation-sql.mjs` -> PASS
+  * `node tests/friends-integration.mjs` -> PASS
+  * `node tests/friends-regressions.mjs` -> PASS
+  * `node tests/ultra-preview.mjs` -> PASS (8 pages × 6 widths = 48 проверок)
+  * `node tests/preview-auth.mjs` -> PASS
+  * `node tests/game-center-mobile.mjs` -> PASS (360×800, 390×844, 768×1024, 1280×844; overflow=[])
+  * `node tests/game-admin-release.mjs` -> PASS (owner/moderator/member/guest)
+  * `git diff --stat 6f6b77da4c90d55bc33a4c4cd37a935c0f1619dd -- js/account.js js/chats.js js/posts.js js/button-game.js games/ firebase/ admin.html supabase/functions/` -> 0 изменений (100% сохранение модулей 4.1).
 
 ================================================================================
 РАЗДЕЛ 4. ОСТАЮЩИЕСЯ БЛОКЕРЫ ВЫПУСКА В PRODUCTION (ВНЕ КОДА КЛИЕНТА/РЕПОЗИТОРИЯ)
