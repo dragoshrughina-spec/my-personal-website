@@ -880,7 +880,9 @@ test('R-03: expired invitation response refreshes invite list, removes pending a
     },
   };
 
-  const controller = initFriendsPage({ root, api, doc, win });
+  const authClient = createMockAuthClient();
+  const controller = initFriendsPage({ root, api, doc, win, authClient });
+  authClient.emit('INITIAL_SESSION', { user: { id: UUID_1 } });
   await flushAsync();
 
   const initialButtons = doc.getElementById('incomingGameInvites').querySelectorAll('button');
@@ -916,7 +918,9 @@ test('R-04: clicking search Reset mid-flight increments searchToken, restores bu
     respondToGameInvite: async () => ok({ id: UUID_3, status: 'accepted' }),
   };
 
-  const controller = initFriendsPage({ root, api, doc, win });
+  const authClient = createMockAuthClient();
+  const controller = initFriendsPage({ root, api, doc, win, authClient });
+  authClient.emit('INITIAL_SESSION', { user: { id: UUID_1 } });
   await flushAsync();
 
   const input = doc.getElementById('userSearchInput');
@@ -960,7 +964,9 @@ test('PROFILE_REQUIRED shows neutral access/profile/review wording in both error
     respondToGameInvite: async () => fail('PROFILE_REQUIRED'),
   };
 
-  const controller = initFriendsPage({ root, api, doc, win });
+  const authClient = createMockAuthClient();
+  const controller = initFriendsPage({ root, api, doc, win, authClient });
+  authClient.emit('INITIAL_SESSION', { user: { id: UUID_1 } });
   await flushAsync();
 
   assert.equal(doc.getElementById('friendsGlobalBanner').dataset.state, 'auth');
@@ -1105,3 +1111,26 @@ for (const initialId of [UUID_2, null]) {
     });
   });
 }
+
+test('no personalized reads or actions when the shared auth client is missing or fails', async t => {
+  for (const loadAuthClient of [null, async () => ({}), async () => { throw Error('offline'); },
+    async () => ({ client: {auth:{onAuthStateChange() { throw Error('subscription'); }}} })]) {
+    const { doc, root, win } = createFakeDom();
+    const calls = [];
+    const api = Object.fromEntries(REQUIRED_API_METHODS.map(method => [method, async () => {
+      calls.push(method);
+      return ok([]);
+    }]));
+    const controller = initFriendsPage({ root, api, doc, win, loadAuthClient });
+    t.after(() => controller.destroy());
+    await new Promise(resolve => setImmediate(resolve));
+    win.DragosFriendsAPI = api;
+    for (const fn of win.listeners.get('dragos-friends-api-ready') || []) fn();
+    await controller.refresh();
+    doc.getElementById('userSearchInput').value = 'alice';
+    await doc.getElementById('userSearchForm').dispatchEvent({type: 'submit'});
+    assert.equal(controller.getState().authStatus, 'signed_out');
+    assert.equal(doc.getElementById('userSearchSubmit').disabled, true);
+    assert.deepEqual(calls, []);
+  }
+});

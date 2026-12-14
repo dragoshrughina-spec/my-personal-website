@@ -429,7 +429,7 @@ export function initFriendsPage({
   function canRunAuthenticatedRequests() {
     if (state.destroyed || !state.authInitialized) return false;
     if (state.authStatus === 'authenticated') return Boolean(state.currentAuthUserId);
-    return state.authStatus === 'fallback';
+    return false;
   }
 
   function setStatus(el, text, tone = '') {
@@ -1295,7 +1295,7 @@ export function initFriendsPage({
       return false;
     }
 
-    if (state.authStatus === 'signed_out') {
+    if (!canRunAuthenticatedRequests()) {
       clearSocialState({ reason: 'signed_out' });
       return false;
     }
@@ -1484,38 +1484,19 @@ export function initFriendsPage({
   }
 
   function attachAuthListener() {
-    if (authClient) {
-      if (!subscribeToClientAuth(authClient)) {
-        renderInitializingState();
-      }
-      return;
-    }
-    if (typeof loadAuthClient !== 'function') {
-      if (!state.authInitialized) {
-        state.authInitialized = true;
-        state.authStatus = 'fallback';
-        void refreshAll();
-      }
-      return;
-    }
-    Promise.resolve()
-      .then(() => loadAuthClient())
-      .then(mod => {
-        if (state.destroyed) return;
-        const subscribed = subscribeToClientAuth(mod?.client || null);
-        if (!subscribed && !state.authInitialized) {
-          state.authInitialized = true;
-          state.authStatus = 'fallback';
-          void refreshAll();
-        }
-      })
-      .catch(() => {
-        // Offline / unmounted auth module fallback (e.g. isolated Node tests without Supabase CDN).
-        if (state.destroyed || state.authInitialized) return;
-        state.authInitialized = true;
-        state.authStatus = 'fallback';
-        void refreshAll();
-      });
+    const deny = () => {
+      if (state.destroyed) return;
+      handleAuthStateChange('SIGNED_OUT', null);
+      setBanner('error', 'Не удалось проверить вход', 'Проверь интернет и перезагрузи страницу.', { showAccount: true });
+    };
+    const attach = client => {
+      try {
+        if (!subscribeToClientAuth(client)) deny();
+      } catch { deny(); }
+    };
+    if (authClient) return attach(authClient);
+    if (typeof loadAuthClient !== 'function') return deny();
+    Promise.resolve().then(loadAuthClient).then(mod => attach(mod?.client), deny);
   }
 
   for (const btn of dom.filterBtns) {

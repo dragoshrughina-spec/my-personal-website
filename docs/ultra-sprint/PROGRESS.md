@@ -17,3 +17,12 @@
 SHA и ветка сверены, рабочие изменения старых веток не тронуты.
 
 Далее — A. Проверить отказ без авторизации.
+
+## A - Require confirmed Friends auth and test the 4.1 migration chain
+Восстановлен 01f92e4. В девяти worktree не обнаружено утраченных локальных файлов. После остановки по квоте агенты продолжили работу. Персональные запросы запрещены до сессии, в тестах явный mock. Дизайн и демо отдельно.
+
+Файлы — js/friends-ui.js tests/quality/friends-ui.test.mjs tests/friends-schema.mjs tests/fixtures/friends-schema.sql docs/ultra-sprint/FRIENDS_PREVIEW.md
+
+16/16 Friends UI, PGlite friends-schema с шестью миграциями 4.1 и Friends, девять операций, grants, RLS и профили. Supabase get_project подтвердил имя и ID. История и каталог — тайм-аут, нет проверки HTTP и двух одновременных транзакций.
+
+Далее — B. Проверить дизайн V4 и сохранить перенос страниц.
