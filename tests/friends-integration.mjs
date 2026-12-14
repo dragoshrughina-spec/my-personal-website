@@ -47,6 +47,7 @@ try {
   await db.exec(await readFile(new URL('../supabase/migrations/20261213000000_friends_mvp.sql',import.meta.url),'utf8'));
   await db.exec(await readFile('supabase/migrations/20261214000000_friend_rooms.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261214010000_friend_notifications.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql','utf8'));
   await isolatedBrowser(browser, async page => {
     page.setDefaultTimeout(5000);
     const errors=[], methods=new Set();
@@ -115,6 +116,9 @@ try {
     await click('#incomingRequestsList','Отклонить');
     await see('#countIncoming','0');
     await login(0);
+    const cooled=await page.evaluate(()=>window.DragosFriendsAPI.sendFriendRequest('bobby'));
+    assert.equal(cooled.error.code,'RATE_LIMITED');
+    await db.exec("update private_community.friend_request_cooldowns set cooldown_until=clock_timestamp()-interval '1 second'");
     await send();
     await login(1);
     await click('#incomingRequestsList','Принять');

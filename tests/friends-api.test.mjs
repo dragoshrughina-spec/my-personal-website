@@ -26,6 +26,8 @@ test('browser facade routes all methods and limits error disclosure', async () =
   assert.equal((await api.removeFriend('x')).error.code,'INVALID_INPUT');
   client.rpc=async()=>({error:{code:'P0001',message:'PAIR_EXISTS'}});
   assert.equal((await api.sendFriendRequest(handle)).error.code,'PAIR_EXISTS');
+  client.rpc=async()=>({error:{code:'P0001',message:'RATE_LIMITED'}});
+  assert.equal((await api.sendFriendRequest(handle)).error.code,'RATE_LIMITED');
   client.rpc=async()=>{throw Error('private details')};
   assert.equal((await api.listFriends()).error.code,'REQUEST_FAILED');
   client.auth.getSession=async()=>({data:{session:null}});

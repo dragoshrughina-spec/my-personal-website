@@ -213,7 +213,27 @@
   3 цикла send->decline подряд проходят без ошибки и создают 3 непрочитанных
   уведомления; списочные операции `friends`, `requests`, `invites` не имеют
   верхнего `LIMIT`.
-- Статус устранения: В РАБОТЕ (Этап 4).
+- Реализованное исправление:
+  Добавлена аддитивная совместимая миграция
+  supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql (исходные
+  миграции не перезаписывались):
+  1) Создана закрытая таблица private_community.friend_request_cooldowns с RLS и
+     полным отзывом прямых прав у public/anon/authenticated/service_role. При
+     отклонении заявки устанавливается односторонний cooldown sender->recipient на
+     15 минут с прогрессивным увеличением при повторах за 24 часа (1 час -> 24 часа)
+     и очисткой при принятии дружбы. Обратное направление (отклонивший -> отправитель)
+     не блокируется.
+  2) Установлен потолок 20 одновременных ожидающих исходящих заявок на отправителя
+     (ошибка RATE_LIMITED) и верхний LIMIT 200 в списочных запросах friends,
+     requests и invites.
+  3) Код RATE_LIMITED добавлен в js/friends-api.js, локализован в js/friends-ui.js,
+     синхронизирован с preview/demo/community-session.js и задокументирован в
+     FRIENDS_API_CONTRACT.md.
+- Регрессионные тесты:
+  tests/friends-remediation-sql.mjs (цепочка 6 миграций 4.1 + 4 миграции 4.2 в
+  PGlite), tests/friends-integration.mjs, tests/friends-api.test.mjs,
+  tests/quality/friends-ui.test.mjs.
+- Статус устранения: ИСПРАВЛЕНО И ПРОВЕРЕНО.
 
 [D-05] НИЗКИЙ–СРЕДНИЙ (Low–Medium) — Преждевременный показ кнопки уведомлений
 без aria-label при ошибке миграции/сети и двойной RPC-вызов при чтении уведомления
@@ -246,15 +266,26 @@
 
 [D-06] НИЗКИЙ (Low) — Приглашение со статусом `accepted` остаётся активным в UI
 после истечения 30-минутного срока комнаты `friend_rooms`
-- Файлы: новая SQL-миграция, js/friends-ui.js, preview/demo/community-session.js,
-  FRIENDS_API_CONTRACT.md
+- Файлы: supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql,
+  js/friends-ui.js, preview/demo/community-session.js, FRIENDS_API_CONTRACT.md
 - Сценарий воспроизведения:
   1) Принять игровое приглашение (создаётся комната на 30 минут).
   2) После истечения `friend_rooms.expires_at` запросить `friends_mvp('invites')`.
 - Наблюдаемый дефект на базовом SHA:
   `friends_mvp('invites')` возвращает `status: "accepted"`, UI рисует кнопку
   «Открыть партию», нажатие на которую завершается ошибкой `EXPIRED`.
-- Статус устранения: В РАБОТЕ (Этап 4).
+- Реализованное исправление:
+  В новой миграции 20261214020000_friends_abuse_and_room_lifecycle.sql операция
+  `friends_mvp('invites')` соединяется с `private_community.friend_rooms`: для
+  принятых приглашений передаётся фактический `expiresAt` комнаты, а при отсутствии
+  комнаты или после `r.expires_at <= clock_timestamp()` возвращается
+  `status: 'expired'`, благодаря чему UI отображает плашку «Истекло» без нерабочей
+  кнопки «Открыть партию». Аналогично синхронизирован офлайн-мок
+  preview/demo/community-session.js.
+- Регрессионные тесты:
+  tests/friends-remediation-sql.mjs + tests/quality/friends-ui.test.mjs (тест
+  D-04 & D-06).
+- Статус устранения: ИСПРАВЛЕНО И ПРОВЕРЕНО.
 
 [D-07] НИЗКИЙ (Low) — Публикация служебного каталога `docs/` в GitHub Pages и
 отсутствие версионирования `?v=` у части локальных ассетов `friends.html`
@@ -264,7 +295,7 @@
      из-за чего Jekyll публикует `docs/ultra-sprint/*` и `docs/reports/*`.
   2) Проверить `friends.html`: `css/friend-room.css`, `js/friend-notifications.js`,
      `js/friend-room.js`, `./js/friends-api.js` подключены без cache-busting `?v=`.
-- Статус устранения: ОЖИДАЕТ (Этап 5).
+- Статус устранения: В РАБОТЕ (Этап 5).
 
 [D-08] НИЗКИЙ (Low) — Неполнота регрессионных проверок 4.1 в GitHub Actions и
 ограничения сканера секретов `scripts/quality/secrets.mjs`
@@ -278,7 +309,7 @@
   2) `scripts/quality/secrets.mjs` вызывает `git ls-files -z` без
      `--others --exclude-standard` (не проверяет новые неотслеживаемые файлы) и
      падает с `ENOENT`, если отслеживаемый файл удалён в рабочем дереве до коммита.
-- Статус устранения: ОЖИДАЕТ (Этап 5).
+- Статус устранения: В РАБОТЕ (Этап 5).
 
 ================================================================================
 РАЗДЕЛ 3. ХРОНОЛОГИЯ ВЫПОЛНЕНИЯ ИСПРАВЛЕНИЙ И КОНТРОЛЬНЫЕ ТОЧКИ (CHECKPOINTS)
@@ -313,6 +344,7 @@
       searchSubmitDisabled=true
 
 Контрольная точка #3 (Устранение D-03 и D-05 — ненастроенный Preview и центр уведомлений):
+- Коммит checkpoint #3: 445f96bd07020f9b6ee37e2182f8ff3190650cc4
 - Изменённые файлы:
   * preview/auth/community-session.js
   * preview/build.mjs
@@ -329,7 +361,27 @@
     - Notification inbox: stagedInboxButton.hidden=true при PGRST202,
       inboxCallsOnSingleUnreadClick=1
 
-(Следующие контрольные точки будут дописаны по мере завершения этапов 4–6.)
+Контрольная точка #4 (Устранение D-04 и D-06 — SQL-защита от спама заявок, LIMIT 200 и
+жизненный цикл истёкших игровых комнат):
+- Добавленные / изменённые файлы:
+  * supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql
+  * js/friends-api.js
+  * js/friends-ui.js
+  * preview/demo/community-session.js
+  * FRIENDS_API_CONTRACT.md
+  * tests/friends-api.test.mjs
+  * tests/quality/friends-ui.test.mjs
+  * tests/friends-integration.mjs
+  * tests/friends-remediation-sql.mjs
+  * docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt
+- Фактические результаты тестов:
+  * `node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs` -> 33/33 PASS
+  * 5 SQL-наборов PGlite (`friends-db`, `friends-schema`, `friend-rooms`,
+    `friend-notifications`, `friends-remediation-sql`) -> 5/5 PASS
+  * `node tests/friends-integration.mjs` (Preview UI -> Friends API -> PGlite SQL) -> PASS
+  * `node scripts/quality/check.mjs` -> 58 JS, 12 HTML, 187 refs (OK)
+
+(Следующие контрольные точки будут дописаны по мере завершения этапов 5–6.)
 
 ================================================================================
 РАЗДЕЛ 4. ОСТАЮЩИЕСЯ БЛОКЕРЫ ВЫПУСКА В PRODUCTION (ВНЕ КОДА КЛИЕНТА/РЕПОЗИТОРИЯ)

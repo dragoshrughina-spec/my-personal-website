@@ -47,19 +47,26 @@ function friends({operation,target,handle,decision,game_id}) {
   const match = people.find(p=>p.username===handle?.trim().toLowerCase().replace(/^@/,''));
   const friend = state.friends.find(p=>p.userId===target);
   const requests = state.requests;
+  const cooldowns = (state.cooldowns ??= {});
   const status = decision==='accept'?'accepted':'declined';
   for (const i of state.invites) {
     if (i.status==='pending' && Date.parse(i.expiresAt)<=Date.now()) i.status='expired';
+    if (i.status==='accepted' && i.room && Date.parse(i.room.expiresAt)<=Date.now()) i.status='expired';
   }
   switch(operation) {
     case 'search': return ok(match?[match]:[]);
-    case 'friends': return ok(state.friends);
-    case 'requests': return ok(requests);
-    case 'invites': return ok(state.invites.map(({room,...invite})=>invite));
+    case 'friends': return ok(state.friends.slice(0,200));
+    case 'requests': return ok(requests.slice(0,200));
+    case 'invites': return ok(state.invites.slice(0,200).map(({room,...invite})=>({
+      ...invite,
+      expiresAt:invite.status==='accepted'&&room?.expiresAt?room.expiresAt:invite.expiresAt
+    })));
     case 'send': {
       if (!match) return fail('NOT_FOUND');
       if (requests.some(r=>r.user.userId===match.userId) || state.friends.some(p=>p.userId===match.userId))
         return fail('PAIR_EXISTS');
+      if ((cooldowns[match.userId] || 0) > Date.now() || requests.filter(r=>r.direction==='outgoing').length >= 20)
+        return fail('RATE_LIMITED');
       const item=row(match,'outgoing');
       requests.unshift(item);
       return ok({id:item.id,status:'pending'});
@@ -67,7 +74,10 @@ function friends({operation,target,handle,decision,game_id}) {
     case 'respond': {
       const item=requests.find(r=>r.id===target && r.direction==='incoming');
       if(!item) return fail('NOT_FOUND');
-      if(decision==='accept') state.friends.push(item.user);
+      if(decision==='accept') {
+        state.friends.push(item.user);
+        delete cooldowns[item.user.userId];
+      }
       state.requests=requests.filter(r=>r!==item);
       return ok({id:target,status});
     }

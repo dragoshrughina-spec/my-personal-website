@@ -1259,3 +1259,44 @@ test('D-01: PROFILE_REQUIRED and AUTH_REQUIRED close open room/dialogs, drop mix
     controller.destroy();
   }
 });
+
+test('D-04 & D-06: RATE_LIMITED surfaces localized cooldown error and expired accepted room omits dead open-room button', async () => {
+  await assert.rejects(
+    () => callFriendsApi({ sendFriendRequest: async () => fail('RATE_LIMITED') }, 'sendFriendRequest', 'bobby'),
+    err => err instanceof FriendsApiError && err.code === 'RATE_LIMITED' && formatUserError(err) === ERROR_MESSAGES.RATE_LIMITED
+  );
+
+  const { doc, root, win } = createFakeDom();
+  const authClient = createMockAuthClient();
+  const peer = { userId: UUID_2, username: 'bobby', displayName: 'Bobby', avatar: '🦊' };
+  const api = {
+    listFriends: async () => ok([peer]),
+    listFriendRequests: async () => ok([]),
+    listGameInvites: async () => ok([{
+      id: UUID_4,
+      direction: 'outgoing',
+      gameId: SUPPORTED_GAME_ID,
+      status: 'expired',
+      createdAt: '2026-12-14T00:00:00Z',
+      expiresAt: '2026-12-14T00:30:00Z',
+      user: peer,
+    }]),
+    searchUsers: async () => ok([peer]),
+    sendFriendRequest: async () => fail('RATE_LIMITED'),
+    respondToFriendRequest: async () => ok({ id: UUID_3, status: 'accepted' }),
+    removeFriend: async id => ok({ id, status: 'removed' }),
+    createGameInvite: async () => ok({ id: UUID_4, status: 'pending', expiresAt: '2026-12-14T00:15:00Z' }),
+    respondToGameInvite: async () => ok({ id: UUID_4, status: 'accepted' }),
+  };
+
+  const controller = initFriendsPage({ root, api, doc, win, authClient });
+  authClient.emit('INITIAL_SESSION', { user: { id: UUID_1 } });
+  await flushAsync();
+
+  const outgoingText = doc.getElementById('outgoingGameInvites').textContent;
+  assert.match(outgoingText, /Истекло/);
+  assert.doesNotMatch(outgoingText, /Открыть партию/);
+  assert.equal(doc.getElementById('outgoingGameInvites').querySelectorAll('button').length, 0);
+
+  controller.destroy();
+});
