@@ -53,3 +53,12 @@ SHA и ветка сверены, рабочие изменения старых
 node scripts/quality/check.mjs — 51 JS, 12 HTML, 184 ссылки. tests/ultra-preview.mjs — 48 сочетаний страницы и ширины, 16 снимков, проверка CSP, навигации и Friends, без ошибок выполнения. Сессии имитированы.
 
 Далее — E — связать приглашение с закрытой партией крестиков-ноликов только в локальном окружении.
+
+## E - Authorize private friend games and verify both players locally
+Принятие нового приглашения создаёт закрытую партию на 30 минут. Общая сессия Supabase, проверка участников, хода и версии, повторное открытие после разрыва. Firebase с анонимным кодом комнаты остаётся самостоятельной игрой. Демо обозначает локального бота. Старые согласия не создают партий.
+
+Файлы — FRIENDS_API_CONTRACT.md friends.html js/friends-ui.js js/friend-room.js css/friend-room.css preview/build.mjs preview/demo-build.mjs preview/demo/community-session.js tests/friends-integration.mjs tests/friend-rooms.mjs tests/quality/preview.test.mjs tests/ultra-preview.mjs supabase/migrations/20261214000000_friend_rooms.sql
+
+PGlite friend-rooms — проверены очередь ходов, чужой доступ, бан, повтор, срок, победа, ничья, реванш и разрыв дружбы. Playwright + PGlite — 9 методов Friends и X/O в одной комнате, 2 имитированные сессии, очистка при смене. Исправлена сортировка ключей в тестовом транспорте, сохранены проверки версий. UI и изоляция 17/17. Демо 48 размеров, ход и Esc на 320. Облако не проверено.
+
+Далее — F — события заявок и игр и персональный центр уведомлений.

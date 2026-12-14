@@ -40,7 +40,7 @@ function friends({operation,target,handle,decision,game_id}) {
     case 'search': return ok(match?[match]:[]);
     case 'friends': return ok(state.friends);
     case 'requests': return ok(requests);
-    case 'invites': return ok(state.invites);
+    case 'invites': return ok(state.invites.map(({room,...invite})=>invite));
     case 'send': {
       if (!match) return fail('NOT_FOUND');
       if (requests.some(r=>r.user.userId===match.userId) || state.friends.some(p=>p.userId===match.userId))
@@ -65,7 +65,8 @@ function friends({operation,target,handle,decision,game_id}) {
       if(!friend) return fail('NOT_FOUND');
       const item=invitation(friend,'outgoing');
       if(game_id!==item.gameId) return fail('INVALID_GAME');
-      if(state.invites.some(i=>i.user.userId===target && i.status==='pending')) return fail('INVITE_PENDING');
+      if(state.invites.some(i=>i.user.userId===target && (i.status==='pending' ||
+         (i.room && !i.room.result && Date.parse(i.room.expiresAt)>Date.now())))) return fail('INVITE_PENDING');
       state.invites=[item,...state.invites.filter(i=>i.user.userId!==target)];
       return ok({id:item.id,status:item.status,expiresAt:item.expiresAt});
     }
@@ -74,10 +75,51 @@ function friends({operation,target,handle,decision,game_id}) {
       if(item?.status==='expired') return fail('EXPIRED');
       if(item?.status!=='pending') return fail('NOT_FOUND');
       item.status=status;
+      if(status==='accepted') item.room=makeRoom(item);
       return ok({id:target,status});
     }
     default: return fail('NOT_FOUND');
   }
+}
+// Local bot stands in for the sender. Persist progress only in this demo tab.
+const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+function place(room,cell) {
+  const {board,turn}=room;
+  board[cell]=turn;
+  room.revision++;
+  if(lines.some(line=>line.every(i=>board[i]===turn))) room.result=turn;
+  else if(board.every(Boolean)) room.result='draw';
+  room.turn=turn==='X'?'O':'X';
+}
+function playBot(room) {
+  if(room.result || room.turn===room.mark) return;
+  const cell=[4,0,2,6,8,1,3,5,7].find(i=>!room.board[i]);
+  place(room,cell);
+}
+function makeRoom(invite) {
+  const room={
+    roomId:crypto.randomUUID(), board:Array(9).fill(''),
+    mark:invite.direction==='incoming'?'O':'X', turn:'X',
+    result:null, revision:0, expiresAt:new Date(Date.now()+1800000).toISOString()
+  };
+  playBot(room);
+  return room;
+}
+function friendRoom({p_invite_id:id,p_cell:cell,p_revision:revision},write) {
+  const invite=state.invites.find(item=>item.id===id && item.status==='accepted');
+  if(!invite || !state.friends.some(f=>f.userId===invite.user.userId)) return fail('NOT_FOUND');
+  const room=invite.room ??= makeRoom(invite);
+  if(Date.parse(room.expiresAt)<=Date.now()) return fail('EXPIRED');
+  if(write) {
+    if(!Number.isInteger(cell) || cell<0 || cell>8) return fail('INVALID_CELL');
+    if(revision!==room.revision) return fail('STALE_REVISION');
+    if(room.result) return fail('GAME_OVER');
+    if(room.turn!==room.mark) return fail('WRONG_TURN');
+    if(room.board[cell]) return fail('OCCUPIED');
+    place(room,cell);
+    playBot(room);
+  }
+  return ok(room);
 }
 export const client={
   auth:{
@@ -112,6 +154,8 @@ export const client={
     if(!session()) return fail('AUTH_REQUIRED');
     switch(name){
       case 'friends_mvp': return friends(args);
+      case 'friend_room': return friendRoom(args,false);
+      case 'play_friend_move': return friendRoom(args,true);
       case 'community_account_can_participate': return ok(true);
       case 'profile_is_site_owner': return ok(false);
       case 'community_my_support_requests': return ok([]);

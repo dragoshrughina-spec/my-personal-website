@@ -1,0 +1,73 @@
+#friendRoom {
+  box-sizing: border-box;
+  width: min(26rem, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: clamp(14px, 4vw, 24px);
+  border: var(--dsv-border-w) solid var(--dsv-ink);
+  border-radius: var(--dsv-radius-lg);
+  background: var(--dsv-surface);
+  color: var(--dsv-ink);
+  box-shadow: var(--dsv-shadow-md);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+#friendRoom::backdrop {
+  background: color-mix(in srgb, var(--dsv-ink) 60%, transparent);
+}
+
+#friendRoomTitle {
+  font-size: var(--dsv-text-xl);
+  line-height: var(--dsv-leading-snug);
+}
+
+#friendRoomMark, #friendRoomStatus {
+  margin: 10px 0;
+  font-size: var(--dsv-text-base);
+}
+
+#friendRoomStatus { font-weight: 700; }
+
+#friendRoomBoard:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+#friendRoom button {
+  min-height: var(--dsv-touch-min);
+  background: var(--dsv-surface-alt);
+  color: var(--dsv-ink);
+  font: 700 1rem var(--dsv-font-sans);
+  cursor: pointer;
+  border: var(--dsv-border-thin) solid var(--dsv-ink);
+  border-radius: var(--dsv-radius-sm);
+  box-shadow: var(--dsv-shadow-xs);
+  padding: 6px 12px;
+}
+
+#friendRoomBoard button {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  font: 400 clamp(1.75rem, 8vw, 3rem) var(--dsv-font-display);
+}
+
+#friendRoomBoard [data-value="X"] { background: var(--dsv-accent-mint); }
+#friendRoomBoard [data-value="O"] { background: var(--dsv-accent-pink); }
+#friendRoom button[aria-disabled="true"], #friendRoom button:disabled { cursor: default; }
+
+#friendRoom button:focus-visible {
+  outline: 3px solid var(--dsv-focus-ring);
+  outline-offset: 2px;
+}
+
+#friendRoom button:enabled:not([aria-disabled="true"]):hover,
+#friendRoom #friendRoomRefresh { background: var(--dsv-accent-lemon); }
+
+#friendRoomControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}

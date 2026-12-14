@@ -32,7 +32,7 @@ export const IMPLEMENTED_GAMES = Object.freeze([
     icon: '🎮',
     href: 'games.html#game',
     supported: true,
-    description: 'Записывает согласие сыграть; онлайн-комнату нужно создать вручную на странице игр.',
+    description: 'После принятия откройте партию прямо в списке приглашений.',
   }),
 ]);
 
@@ -46,7 +46,7 @@ export const ERROR_MESSAGES = Object.freeze({
   PAIR_EXISTS: 'Вы уже друзья или заявка между вами уже существует.',
   INVALID_DECISION: 'Недопустимое решение. Доступны только «Принять» или «Отклонить».',
   INVALID_GAME: 'Эта игра сейчас не поддерживается для приглашений.',
-  INVITE_PENDING: 'Для этого друга уже есть активное приглашение в игру. Дождись ответа или истечения 15 минут.',
+  INVITE_PENDING: 'У вас уже есть приглашение или незаконченная партия. Проверь список приглашений.',
   EXPIRED: 'Срок действия приглашения (15 минут) истёк. Отправь новое приглашение.',
   NOT_FOUND: 'Пользователь, заявка или приглашение не найдены либо устарели. Обнови список.',
   REQUEST_FAILED: 'Не удалось выполнить запрос к серверу. Обнови список и попробуй ещё раз.',
@@ -695,6 +695,7 @@ export function initFriendsPage({
   function clearSocialState({ reason = 'signed_out' } = {}) {
     cancelScheduledAuthRefresh();
     state.authEpoch += 1;
+    win?.DragosFriendRoom?.close();
     state.loadToken += 1;
     state.searchToken += 1;
     state.invitesToken += 1;
@@ -1120,6 +1121,25 @@ export function initFriendsPage({
     }
   }
 
+  function addRoomAction(inv, actions) {
+    const epoch = state.authEpoch;
+    const button = createEl(doc, 'button', {
+      type: 'button', className: 'again friends-btn-mint friends-btn-sm', text: 'Открыть партию',
+    });
+    button.addEventListener('click', () => {
+      if (epoch !== state.authEpoch || !canRunAuthenticatedRequests()) return;
+      if (!win?.DragosFriendRoom) {
+        setStatus(dom.gameInvitesStatus, 'Игра не загрузилась. Обнови страницу.', 'error');
+        return;
+      }
+      win.DragosFriendRoom.open(inv.inviteId);
+    });
+    actions.append(button);
+    return createEl(doc, 'p', {
+      className: 'friends-notice-box', text: 'Доступна обоим игрокам 30 минут после принятия.',
+    });
+  }
+
   function renderGameInvites({ preserveStatus = false } = {}) {
     if (!dom.incomingGameInvites || !dom.outgoingGameInvites) return;
     if (!state.api) {
@@ -1143,18 +1163,8 @@ export function initFriendsPage({
         const actions = createEl(doc, 'div', { className: 'friends-card-actions' });
         let roomNote = null;
 
-        if (inv.status === 'accepted' && inv.gameMeta.supported && inv.gameMeta.href) {
-          roomNote = createEl(doc, 'p', {
-            className: 'friends-notice-box',
-            text: 'Согласие сыграть зафиксировано. Онлайн-комната Firebase не создаётся автоматически — открой «Сыграть», выбери «С другом» и обменяйтесь кодом комнаты.',
-          });
-          actions.append(
-            createEl(doc, 'a', {
-              className: 'again friends-btn-mint friends-btn-sm',
-              href: inv.gameMeta.href,
-              text: 'Открыть «Крестики-нолики» →',
-            })
-          );
+        if (inv.status === 'accepted' && inv.gameMeta.supported) {
+          roomNote = addRoomAction(inv, actions);
         } else if (inv.status === 'pending') {
           const acceptBtn = createEl(doc, 'button', {
             type: 'button',
@@ -1178,7 +1188,7 @@ export function initFriendsPage({
               setStatus(
                 dom.gameInvitesStatus,
                 decision === 'accept'
-                  ? `Согласие сыграть в «${inv.gameMeta.name}» с @${inv.user.username} записано. Открой страницу игр и создайте комнату вручную.`
+                  ? `Согласие сыграть в «${inv.gameMeta.name}» с @${inv.user.username} записано. Открой партию в этом приглашении.`
                   : `Приглашение в «${inv.gameMeta.name}» от @${inv.user.username} отклонено.`,
                 'ok'
               );
@@ -1221,18 +1231,8 @@ export function initFriendsPage({
       const outgoingCards = state.outgoingInvites.map(inv => {
         const actions = createEl(doc, 'div', { className: 'friends-card-actions' });
         let roomNote = null;
-        if (inv.status === 'accepted' && inv.gameMeta.supported && inv.gameMeta.href) {
-          roomNote = createEl(doc, 'p', {
-            className: 'friends-notice-box',
-            text: 'Друг подтвердил согласие сыграть. Создайте или откройте общую комнату в разделе «Сыграть» → «С другом».',
-          });
-          actions.append(
-            createEl(doc, 'a', {
-              className: 'again friends-btn-mint friends-btn-sm',
-              href: inv.gameMeta.href,
-              text: 'Открыть «Крестики-нолики» →',
-            })
-          );
+        if (inv.status === 'accepted' && inv.gameMeta.supported) {
+          roomNote = addRoomAction(inv, actions);
         }
         return createEl(
           doc,
@@ -1608,7 +1608,7 @@ export function initFriendsPage({
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
         dom.quickInviteStatus,
-        `Приглашение в «${gameMeta.name}» отправлено (действует 15 минут). После согласия друга комнату нужно создать вручную на странице игр.`,
+        `Приглашение в «${gameMeta.name}» отправлено (действует 15 минут). Когда друг примет приглашение, обнови список и открой партию.`,
         'ok'
       );
       await refreshAll({ preserveStatuses: true });
@@ -1648,7 +1648,7 @@ export function initFriendsPage({
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
         dom.gameInvitesStatus,
-        `Приглашение в «${gameMeta.name}» для @${targetUser.username} отправлено (действует 15 минут). Комнату нужно создать вручную после согласия.`,
+        `Приглашение в «${gameMeta.name}» для @${targetUser.username} отправлено (действует 15 минут). Когда друг примет приглашение, обнови список и открой партию.`,
         'ok'
       );
       closeDialog(dom.inviteDialog);
@@ -1690,6 +1690,7 @@ export function initFriendsPage({
 
   function destroy() {
     state.destroyed = true;
+    win?.DragosFriendRoom?.close();
     cancelScheduledAuthRefresh();
     if (typeof state.authSubscription?.unsubscribe === 'function') {
       state.authSubscription.unsubscribe();

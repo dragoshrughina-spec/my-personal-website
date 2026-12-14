@@ -26,10 +26,10 @@ for(const page of pages) {
   if (!html.includes('data-demo-banner') || !html.includes(policy)) throw Error('Missing demo markers on '+page);
   files.set(page+'.html',html);
 }
-for(const file of ['style','friends','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
+for(const file of ['style','friends','friend-room','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
-for(const file of ['account-indicator','friends-api','friends-ui','button-game','tabs','username-availability','my-statistics','avatar-picker']) {
+for(const file of ['account-indicator','friends-api','friends-ui','friend-room','button-game','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
 files.set('games/tic-tac-toe.js',await read('games/tic-tac-toe.js'));

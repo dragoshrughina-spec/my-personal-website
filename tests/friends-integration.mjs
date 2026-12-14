@@ -30,7 +30,7 @@ export function createClient(url) {
 
 try {
   await db.exec(`
-    create role authenticated; create role anon;
+    create role service_role; create role authenticated; create role anon;
     create schema auth; create schema private_community;
     create function auth.uid() returns uuid language sql as $$
       select current_setting('test.uid',true)::uuid
@@ -45,21 +45,24 @@ try {
     await db.query("insert into public.community_profiles values($1,$2,$2,'🐾')",[id,['alice','bobby'][i]]);
   }
   await db.exec(await readFile(new URL('../supabase/migrations/20261213000000_friends_mvp.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile('supabase/migrations/20261214000000_friend_rooms.sql','utf8'));
   await isolatedBrowser(browser, async page => {
     page.setDefaultTimeout(5000);
     const errors=[], methods=new Set();
     page.on('pageerror',e=>errors.push(e.message));
     await page.exposeFunction('localRpc',async(id,name,args)=>{
-      assert.ok(ids.includes(id) && name==='friends_mvp');
+      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move'].includes(name));
       const keys=Object.keys(args);
-      assert.ok(keys.every(k=>allowed.has(k)));
-      methods.add(args.operation);
+      if(name==='friends_mvp'){
+        assert.ok(keys.every(k=>allowed.has(k)));
+        methods.add(args.operation);
+      } else assert.deepEqual([...keys].sort(),name==='friend_room'?['p_invite_id']:['p_cell','p_invite_id','p_revision']);
       try {
         const data=await db.transaction(async tx=>{
           await tx.exec('set local role authenticated');
           await tx.query("select set_config('test.uid',$1,true)",[id]);
           const params=keys.map((key,i)=>key+' => $'+(i+1)).join(',');
-          return (await tx.query('select public.friends_mvp('+params+') as value',Object.values(args))).rows[0].value;
+          return (await tx.query('select public.'+name+'('+params+') as value',Object.values(args))).rows[0].value;
         });
         return {data,error:null};
       } catch(e) {
@@ -113,6 +116,22 @@ try {
     await login(1);
     await click('#incomingGameInvites','Принять');
     await see('#incomingGameInvites','Согласие подтверждено');
+    await click('#incomingGameInvites','Открыть партию');
+    await see('#friendRoomStatus','ход соперника');
+    await login(0);
+    assert.equal(await page.locator('#friendRoom').isVisible(),false);
+    await click('#outgoingGameInvites','Открыть партию');
+    const cell=n=>'#friendRoomBoard [data-cell="'+n+'"]';
+    await see('#friendRoomStatus','Твой ход');
+    await page.click(cell(4));
+    await see(cell(4),'X');
+    await login(1);
+    assert.equal(await page.locator(cell(4)).textContent(),'');
+    await click('#incomingGameInvites','Открыть партию');
+    await see(cell(4),'X');
+    await page.click(cell(0));
+    await see(cell(0),'O');
+    await page.click('#friendRoomClose');
     await click('#friendsList','Удалить');
     await click('#friendsList','Подтвердить');
     await see('#countFriends','0');
@@ -121,6 +140,6 @@ try {
     await see('#friendsGlobalBanner','Требуется вход');
     assert.equal(methods.size,9);
     assert.deepEqual(errors,[]);
-    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, two simulated identities');
+    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, two simulated identities');
   });
 } finally { await db.close(); }

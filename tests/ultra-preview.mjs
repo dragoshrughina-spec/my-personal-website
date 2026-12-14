@@ -63,6 +63,16 @@ try {
     await page.locator('#outgoingRequestsList').filter({hasText:'@pixel'}).waitFor();
     await page.locator('#incomingRequestsList button').filter({hasText:'Принять'}).click();
     await page.locator('#friendsList').filter({hasText:'@orion'}).waitFor();
+    await page.setViewportSize({width:320,height:800});
+    await page.locator('#incomingGameInvites button').filter({hasText:'Принять'}).click();
+    await page.locator('#incomingGameInvites button').filter({hasText:'Открыть партию'}).click();
+    await page.waitForSelector('#friendRoomBoard [data-cell="4"][data-value="X"]');
+    await page.click('#friendRoomBoard [data-cell="0"]');
+    await page.waitForSelector('#friendRoomBoard [data-cell="0"][data-value="O"]');
+    assert.ok(await page.locator('#friendRoom').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    if(shots) await page.screenshot({path:join(shots,'private-game-320.png')});
+    await page.keyboard.press('Escape');
+    await page.locator('#friendRoom').waitFor({state:'hidden'});
     assert.deepEqual(issues,[]);
     console.log('PASS',pages.length,'pages × 6 widths; navigation, skip link, reduced motion, demo isolation and Friends actions');
   });
