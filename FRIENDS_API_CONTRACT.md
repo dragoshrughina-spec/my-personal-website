@@ -43,6 +43,9 @@ interface Friends {
 - Client errors: AUTH_REQUIRED (sign in again), INVALID_INPUT (non-string or malformed UUID), REQUEST_FAILED (generic transport/server error, refresh before retry). RPC errors: PROFILE_REQUIRED, INVALID_USERNAME, SELF_REQUEST, PAIR_EXISTS, INVALID_DECISION, INVALID_GAME, INVITE_PENDING, EXPIRED, RATE_LIMITED (decline cooldown or 20-request outgoing cap), NOT_FOUND (missing, stale or forbidden target). No raw database messages are returned by the facade.
 - SQL entry point public.friends_mvp(operation, handle, target, decision, game_id). Only operation is mandatory. The facade maps arguments by name. No service credentials. No messaging, personal blocks or privacy preferences in this MVP.
 
+- Friends operations capture the current auth generation before awaiting getSession. A different user, sign-out or a round trip through another account cancels that generation (AUTH_REQUIRED). Ignore late responses. Cancellation does not undo an already committed write. Refresh before retrying.
+- Apply `20261215000000_friends_sender_quota.sql` after `20261214020000_friends_abuse_and_room_lifecycle.sql`. The limit of 20 pending requests is serialized per authenticated sender at READ COMMITTED. Check it with `tests/friends-concurrency.mjs` as documented in TESTING.md.
+
 ## Verification and rollback
 
 Run `node --test tests/friends-api.test.mjs`, `node tests/friends-db.mjs <absolute-path-to-pglite-dist/index.js>`, and `node tests/friends-remediation-sql.mjs <absolute-path-to-pglite-dist/index.js>`.
