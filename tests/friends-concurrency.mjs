@@ -111,4 +111,15 @@ await withLocalPostgres(process.argv[2],process.argv[3],async (observer,a,b) => 
   assert.equal(actors.size,50);
   assert.ok(actors.has(uid(79)) && actors.has(uid(80)));
   console.log('PASS inbox: 49 + 2 -> 50 distinct, both new events retained');
+
+  const block = n=>c=>value(c,"select public.friend_blocks('block',$1)",[uid(n)]);
+  assert.deepEqual(await overlap(32,33,block(33),send(32)),['blocked','NOT_FOUND',true]);
+  assert.equal(await scalar('select count(*)::int from private_community.friend_notifications where actor=$1 and recipient=$2',[uid(33),uid(32)]),0);
+  const deferred=await as(a,34,send(35));
+  assert.deepEqual(await overlap(34,35,block(35),c=>rpc(c,'respond',null,deferred.id,'accept')),['blocked','NOT_FOUND',true]);
+  assert.equal(await scalar('select accepted_at from private_community.friend_links where id=$1',[deferred.id]),null);
+  const nextMove=c=>value(c,'select public.play_friend_move($1,2,1)',[invite.id]);
+  assert.deepEqual(await overlap(27,28,block(28),nextMove),['blocked','NOT_FOUND',true]);
+  assert.equal(await scalar('select revision from private_community.friend_rooms where invite_id=$1',[invite.id]),1);
+  console.log('PASS simultaneous block vs new request, accept and move: all three wait and reject after commit');
 });
