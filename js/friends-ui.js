@@ -6,6 +6,8 @@
  *   3. js/friends-ui.js
  */
 
+import { observeFriendsAuth } from './friend-session.js';
+
 export const REQUIRED_API_METHODS = Object.freeze([
   'searchUsers',
   'listFriends',
@@ -1550,10 +1552,7 @@ export function initFriendsPage({
     if (state.destroyed || !client?.auth || typeof client.auth.onAuthStateChange !== 'function') {
       return false;
     }
-    const res = client.auth.onAuthStateChange((event, session) => {
-      handleAuthStateChange(event, session);
-    });
-    state.authSubscription = res?.data?.subscription || res?.subscription || res || null;
+    state.authSubscription = observeFriendsAuth(client, handleAuthStateChange);
     return true;
   }
 

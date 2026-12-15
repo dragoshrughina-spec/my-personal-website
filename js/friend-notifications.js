@@ -1,3 +1,4 @@
+import { friendsRpc } from './friend-session.js';
 import { client } from './community-session.js';
 
 // No server-provided URL, HTML or selector is ever used.
@@ -80,24 +81,9 @@ async function request(action = 'list', id) {
   list.inert = true;
   status.textContent = action === 'list' ? 'Загружаем уведомления…' : 'Сохраняем…';
   try {
-    if (!client) {
-      const err = new Error('AUTH_REQUIRED');
-      err.code = 'AUTH_REQUIRED';
-      throw err;
-    }
-    if (typeof client.auth?.getSession === 'function') {
-      const sessionResult = await client.auth.getSession();
-      if (ticket !== sequence) return false;
-      if (!sessionResult?.data?.session) {
-        const err = new Error('AUTH_REQUIRED');
-        err.code = 'AUTH_REQUIRED';
-        throw err;
-      }
-    }
     const args = { p_action: action };
     if (id) args.p_id = id;
-    const rpc = client.rpc('friend_notifications', args);
-    const { data, error } = await (rpc.abortSignal ? rpc.abortSignal(abort.signal) : rpc);
+    const { data, error } = await friendsRpc(client, 'friend_notifications', args, abort.signal);
     if (ticket !== sequence) return false;
     if (error) throw error;
     if (!Array.isArray(data?.items) || !Number.isInteger(data.unread)) throw Error();

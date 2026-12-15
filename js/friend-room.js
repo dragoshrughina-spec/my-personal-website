@@ -1,3 +1,4 @@
+import { friendsRpc } from './friend-session.js';
 import { client } from './community-session.js';
 
 const dialog = document.createElement('dialog');
@@ -90,20 +91,9 @@ async function request(room, cell) {
   const deadline = setTimeout(() => abort.abort(), 12000);
   render(room, moving ? 'Сохраняем ход…' : room.state ? '' : 'Открываем партию…');
   try {
-    if (typeof client?.auth?.getSession === 'function') {
-      const sessionResult = await client.auth.getSession();
-      if (active !== room || room.sequence !== ticket || !dialog.open) return;
-      if (!sessionResult?.data?.session) {
-        const authError = new Error('AUTH_REQUIRED');
-        authError.code = 'AUTH_REQUIRED';
-        throw authError;
-      }
-    }
     const args = { p_invite_id: room.inviteId };
-    const query = moving
-      ? client.rpc('play_friend_move', { ...args, p_cell: cell, p_revision: room.state.revision })
-      : client.rpc('friend_room', args);
-    const { data, error } = await (query.abortSignal ? query.abortSignal(abort.signal) : query);
+    if (moving) Object.assign(args, { p_cell: cell, p_revision: room.state.revision });
+    const { data, error } = await friendsRpc(client, moving ? 'play_friend_move' : 'friend_room', args, abort.signal);
     if (active !== room || room.sequence !== ticket || !dialog.open) return;
     if (error) throw error;
     if (!data || !Array.isArray(data.board) || data.board.length !== 9 ||

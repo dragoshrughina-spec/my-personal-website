@@ -9,7 +9,7 @@ import { isolatedBrowser } from './browser.mjs';
 const [preview, engine, browser] = process.argv.slice(2);
 const { PGlite } = await import(pathToFileURL(engine));
 const db = new PGlite();
-const ids = ['alice','bobby'].map((_,i) => '00000000-0000-4000-8000-00000000000'+(i+1));
+const ids = ['alice','bobby','carol'].map((_,i) => '00000000-0000-4000-8000-00000000000'+(i+1));
 const allowed = new Set(['operation','handle','target','decision','game_id']);
 const sdk = `
 export function createClient(url) {
@@ -21,7 +21,13 @@ export function createClient(url) {
   };
   return {
     auth:{
-      getSession:async()=>({data:{session}}),
+      getSession:async()=>{
+        if(window.holdNextSession){
+          window.holdNextSession=false;
+          await new Promise(resolve=>{window.resumeSession=resolve});
+        }
+        return {data:{session}};
+      },
       onAuthStateChange(fn){ notify=fn; fn('INITIAL_SESSION',session); return {data:{subscription:{unsubscribe(){}}}}; }
     },
     rpc:(name,args)=>window.localRpc(session.user.id,name,args)
@@ -42,7 +48,7 @@ try {
   `);
   for (const [i,id] of ids.entries()) {
     await db.query('insert into auth.users values ($1,now(),null)',[id]);
-    await db.query("insert into public.community_profiles values($1,$2,$2,'🐾')",[id,['alice','bobby'][i]]);
+    await db.query("insert into public.community_profiles values($1,$2,$2,'🐾')",[id,['alice','bobby','carol'][i]]);
   }
   await db.exec(await readFile(new URL('../supabase/migrations/20261213000000_friends_mvp.sql',import.meta.url),'utf8'));
   await db.exec(await readFile('supabase/migrations/20261214000000_friend_rooms.sql','utf8'));
@@ -93,6 +99,22 @@ try {
     await page.goto(origin+'/friends.html');
     await see('#friendsGlobalBanner','Требуется вход');
     assert.equal(methods.size,0);
+    await login(0);
+    // Switch while the original click is waiting for the shared client's getSession.
+    await page.locator('#friendAlerts:not([hidden])').waitFor();
+    await page.fill('#userSearchInput','@BOBBY');
+    await page.click('#userSearchSubmit');
+    await see('#userSearchResults','@bobby');
+    await page.evaluate(()=>{window.holdNextSession=true});
+    await click('#userSearchResults','Добавить');
+    await page.waitForFunction(()=>typeof window.resumeSession==='function');
+    await login(2);
+    await page.evaluate(()=>window.resumeSession());
+    await page.locator('#friendAlerts:not([hidden])').waitFor();
+    assert.equal(methods.has('send'),false,'old click must never dispatch for the new user');
+    assert.equal((await db.query('select count(*)::int n from private_community.friend_links')).rows[0].n,0);
+    assert.equal((await db.query('select count(*)::int n from private_community.friend_notifications')).rows[0].n,0);
+    assert.equal(await page.locator('#userSearchResults .friends-card').count(),0);
     await login(0);
     async function send() {
       await page.fill('#userSearchInput','@BOBBY');
@@ -166,6 +188,6 @@ try {
     await see('#friendsGlobalBanner','Требуется вход');
     assert.equal(methods.size,9);
     assert.deepEqual(errors,[]);
-    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, notification delivery/read and sign-out, two simulated identities');
+    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, notification delivery/read and sign-out, three simulated identities including a switch before sending');
   });
 } finally { await db.close(); }
