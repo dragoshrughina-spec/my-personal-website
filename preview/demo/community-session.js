@@ -143,6 +143,11 @@ function friendRoom({p_invite_id:id,p_cell:cell,p_revision:revision},write) {
     if(room.board[cell]) return fail('OCCUPIED');
     place(room,cell);
     playBot(room);
+    if (room.result) {
+      const scores = state.scores ??= {};
+      const record = scores[invite.user.userId] ??= {wins:0, losses:0, draws:0};
+      record[room.result==='draw' ? 'draws' : room.result===room.mark ? 'wins' : 'losses']++;
+    }
   }
   return ok(room);
 }
@@ -178,6 +183,14 @@ export const client={
     }
     if(!session()) return fail('AUTH_REQUIRED');
     switch(name){
+      case 'friend_match_record': {
+        const total={wins:0,losses:0,draws:0};
+        if (args.p_peer && !state.friends.some(f=>f.userId===args.p_peer)) return fail('NOT_FOUND');
+        for (const [id,row] of Object.entries(state.scores || {})) {
+          if (!args.p_peer || args.p_peer===id) for (const key of Object.keys(total)) total[key]+=row[key];
+        }
+        return ok(total);
+      }
       case 'friends_mvp': return friends(args);
       case 'friend_notifications': return notifications(args);
       case 'friend_room': return friendRoom(args,false);

@@ -1,3 +1,4 @@
+import { clearRecord, showRecord } from './friend-record.js';
 import { friendsRpc } from './friend-session.js';
 import { client } from './community-session.js';
 
@@ -36,7 +37,10 @@ const closeButton = element('button', 'friendRoomClose', 'Закрыть');
 refresh.type = closeButton.type = 'button';
 const controls = element('div', 'friendRoomControls', '');
 controls.append(refresh, closeButton);
-dialog.append(title, mark, status, board, controls);
+const record = element('p', 'friendRoomRecord', '');
+record.setAttribute('aria-live', 'polite');
+record.hidden = true;
+dialog.append(title, mark, status, board, record, controls);
 document.body.append(dialog);
 
 let active = null;
@@ -103,6 +107,10 @@ async function request(room, cell) {
     room.failed = false;
     room.busy = false;
     render(room);
+    if (data.result && room.peerId && !room.recordShown) {
+      room.recordShown = true;
+      void showRecord(record, () => window.DragosFriendsAPI.getMatchRecord(room.peerId));
+    }
     schedule(room);
   } catch (error) {
     if (active !== room || room.sequence !== ticket || !dialog.open) return;
@@ -111,6 +119,8 @@ async function request(room, cell) {
       // Resync without replaying an uncertain write.
       return request(room);
     }
+    clearRecord(record);
+    room.recordShown = false;
     room.failed = true;
     room.state = null;
     const unavailable = AUTH_ERROR_CODES.has(error?.code) || UNAVAILABLE_MESSAGES.has(error?.message);
@@ -125,6 +135,7 @@ async function request(room, cell) {
 function close() {
   const room = active;
   active = null;
+  clearRecord(record);
   if (room) {
     room.sequence += 1;
     clearTimeout(room.timer);
@@ -134,9 +145,9 @@ function close() {
   render({ state: null, busy: false }, 'Партия закрыта.');
 }
 
-function open(inviteId) {
+function open(inviteId, peerId) {
   if (active) close();
-  const room = { inviteId, state: null, failed: false, busy: false, sequence: 0 };
+  const room = { inviteId, peerId, state: null, failed: false, busy: false, sequence: 0 };
   active = room;
   render(room, 'Открываем партию…');
   dialog.showModal();

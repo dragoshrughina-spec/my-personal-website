@@ -24,6 +24,7 @@ type Result<T> = Promise<
 type ResponseRow = {id:UUID, status:'accepted'|'declined'}
 interface Friends {
   searchUsers(query:string): Result<User[]>
+  getMatchRecord(peerId?:UUID): Result<{wins:number,losses:number,draws:number}>
   listFriends(): Result<User[]>
   listFriendRequests(): Result<RequestRow[]>
   sendFriendRequest(username:string): Result<{id:UUID,status:'pending'}>
@@ -45,6 +46,8 @@ interface Friends {
 
 - Friends operations capture the current auth generation before awaiting getSession. A different user, sign-out or a round trip through another account cancels that generation (AUTH_REQUIRED). Ignore late responses. Cancellation does not undo an already committed write. Refresh before retrying.
 - Apply `20261215000000_friends_sender_quota.sql` after `20261214020000_friends_abuse_and_room_lifecycle.sql`. The limit of 20 pending requests is serialized per authenticated sender at READ COMMITTED. Check it with `tests/friends-concurrency.mjs` as documented in TESTING.md.
+
+`friend_match_record(p_peer uuid default null)` returns the caller’s record against a current, visible friend. Omitting the peer returns personal totals including past friendships. Each newly completed Supabase board counts once. No results are submitted by the browser or imported from Firebase. Removal ends access to head-to-head data.
 
 ## Verification and rollback
 

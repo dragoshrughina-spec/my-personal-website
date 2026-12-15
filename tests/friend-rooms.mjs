@@ -52,6 +52,8 @@ try {
   await sql('../supabase/migrations/20261213000000_friends_mvp.sql');
   assert.deepEqual(await profiles(),initial);
   await sql('../supabase/migrations/20261214000000_friend_rooms.sql');
+  await sql('../supabase/migrations/20261215010000_friend_match_records.sql');
+  const record = peer => peer ? value('public.friend_match_record(p_peer=>$1)',[peer]) : value('public.friend_match_record()');
   const read = id => value('public.friend_room(p_invite_id=>$1)',[id]);
   const move = (id,cell,revision) => value(
     'public.play_friend_move(p_invite_id=>$1,p_cell=>$2,p_revision=>$3)', [id,cell,revision]);
@@ -60,6 +62,7 @@ try {
   const accept = target => rpc('answer',{decision:'accept',target});
 
   await db.exec('set role anon');
+  await assert.rejects(record(),/permission denied/);
   await assert.rejects(read(a),/permission denied/);
   await assert.rejects(move(a,1,0),/permission denied/);
   await login(a);
@@ -89,6 +92,9 @@ try {
   }
   const id=await start();
   const room=await read(id);
+  assert.deepEqual(await record(a),{wins:0,losses:0,draws:0});
+  await assert.rejects(rows('select * from private_community.friend_match_records'),/permission denied/);
+  await assert.rejects(rows('update private_community.friend_match_records set wins_a=1'),/permission denied/);
   assert.equal(room.mark,'O');
   assert.equal(room.turn,'X');
   assert.notEqual(room.roomId,id);
@@ -122,6 +128,12 @@ try {
   assert.equal((await move(id,2,4)).result,'X');
   await assert.rejects(move(id,5,5),/GAME_OVER/);
 
+  assert.deepEqual(await record(b),{wins:1,losses:0,draws:0});
+  await login(b);
+  assert.deepEqual(await record(a),{wins:0,losses:1,draws:0});
+  await login(c);
+  await assert.rejects(record(a),/NOT_FOUND/);
+  assert.deepEqual(await record(),{wins:0,losses:0,draws:0});
   const rematch=await start();
   await assert.rejects(read(id),/NOT_FOUND/);
   assert.notEqual((await read(rematch)).roomId,room.roomId);
@@ -131,12 +143,27 @@ try {
     last = await move(rematch,cell,i);
   }
   assert.equal(last.result,'draw');
+  assert.deepEqual(await record(),{wins:1,losses:0,draws:1});
+  // Swap marks, O wins this time. The link direction and winner differ from X.
+  await login(b);
+  const reverse=(await rpc('invite',{target:a,game_id})).id;
+  await login(a);
+  await accept(reverse);
+  for(const [i,cell] of [0,3,1,4,8,5].entries()){
+    await login(i%2===0?b:a);
+    last=await move(reverse,cell,i);
+  }
+  assert.equal(last.result,'O');
+  assert.deepEqual(await record(b),{wins:2,losses:0,draws:1});
+  await assert.rejects(move(reverse,6,6),/GAME_OVER/);
   const final=await start();
   await db.exec('reset role');
   await db.query("update auth.users set banned_until=now()+interval '1 minute' where id=$1",[a]);
   await login(b);
   await assert.rejects(read(final),/NOT_FOUND/);
+  await assert.rejects(record(a),/NOT_FOUND/);
   await login(a);
+  await assert.rejects(record(),/PROFILE_REQUIRED/);
   await assert.rejects(move(final,0,0),/NOT_FOUND/);
   await db.exec("reset role; update auth.users set banned_until=null; update private_community.friend_rooms set expires_at=now()-interval '1 minute'");
   await login(a);
@@ -145,6 +172,9 @@ try {
   await rpc('remove',{target:b});
   await login(b);
   await assert.rejects(read(final),/NOT_FOUND/);
+  await assert.rejects(record(a),/NOT_FOUND/);
+  assert.deepEqual(await record(),{wins:0,losses:2,draws:1});
+  console.log('PASS match records: X/O, draw, no duplicates, guest, third party, ban, removal');
   await db.exec('reset role');
   assert.equal(await value('(select count(*)::integer from private_community.friend_rooms)'),0);
   console.log('PASS private friend rooms, access, turn order, replay, win, draw, expiry, removal');

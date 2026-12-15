@@ -204,6 +204,7 @@
       </div>
     </div>
     <p class="friends-dialog-meta" id="profileDialogMeta"></p>
+    <p id="profileMatches" class="friends-dialog-meta" aria-live="polite" hidden></p>
     <p class="friends-dm-stub" id="profileDialogDmStub">Когда-нибудь в будущем здесь можно будет переписываться с друзьями…</p>
     <p class="friends-status" id="profileDialogStatus" role="status" aria-live="polite"></p>
     <div class="friends-dialog-actions">
@@ -240,12 +241,12 @@
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
 <script type="module" src="js/friend-notifications.js?v=42-p1"></script>
-<script type="module" src="js/friend-room.js?v=42-p1"></script>
+<script type="module" src="js/friend-room.js?v=42-score"></script>
 <script type="module">
   // friends-api.js и интерфейс используют общий js/community-session.js.
   // При недоступности SDK интерфейс покажет состояние недоступности API.
-  try { await import("./js/friends-api.js?v=42-p1"); } catch { /* handled by friends-ui */ }
-  await import("./js/friends-ui.js?v=42-3&rooms=3");
+  try { await import("./js/friends-api.js?v=42-score"); } catch { /* handled by friends-ui */ }
+  await import("./js/friends-ui.js?v=42-3&rooms=4");
 </script>
 </body>
 </html>

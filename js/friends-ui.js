@@ -6,6 +6,7 @@
  *   3. js/friends-ui.js
  */
 
+import { clearRecord, showRecord } from './friend-record.js';
 import { observeFriendsAuth } from './friend-session.js';
 
 export const REQUIRED_API_METHODS = Object.freeze([
@@ -388,6 +389,7 @@ export function initFriendsPage({
     profileTitle: byId('profileDialogTitle'),
     profileHandle: byId('profileDialogHandle'),
     profileMeta: byId('profileDialogMeta'),
+    profileMatches: byId('profileMatches'),
     profileDmStub: byId('profileDialogDmStub'),
     profileStatus: byId('profileDialogStatus'),
     profileInviteBtn: byId('profileDialogInviteBtn'),
@@ -564,6 +566,7 @@ export function initFriendsPage({
   }
 
   function clearProfileDialogDom() {
+    clearRecord(dom.profileMatches);
     if (dom.profileAvatar) dom.profileAvatar.textContent = '🐾';
     if (dom.profileTitle) dom.profileTitle.textContent = 'Профиль';
     if (dom.profileHandle) dom.profileHandle.textContent = '@username';
@@ -634,6 +637,10 @@ export function initFriendsPage({
     setStatus(dom.profileStatus, '');
     if (dom.profileInviteBtn) {
       dom.profileInviteBtn.hidden = !canInvite || !canUseSocialControls();
+    }
+    clearRecord(dom.profileMatches);
+    if (canInvite && typeof state.api.getMatchRecord === 'function') {
+      void showRecord(dom.profileMatches, () => state.api.getMatchRecord(user.userId));
     }
     openDialog(dom.profileDialog, triggerEl);
   }
@@ -1197,7 +1204,7 @@ export function initFriendsPage({
         setStatus(dom.gameInvitesStatus, 'Игра не загрузилась. Обнови страницу.', 'error');
         return;
       }
-      win.DragosFriendRoom.open(inv.inviteId);
+      win.DragosFriendRoom.open(inv.inviteId, inv.user.userId);
     });
     actions.append(button);
     return createEl(doc, 'p', {

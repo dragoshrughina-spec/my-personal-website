@@ -55,16 +55,19 @@ try {
   await db.exec(await readFile('supabase/migrations/20261214010000_friend_notifications.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261215000000_friends_sender_quota.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261215010000_friend_match_records.sql','utf8'));
   await isolatedBrowser(browser, async page => {
     page.setDefaultTimeout(5000);
     const errors=[], methods=new Set();
     page.on('pageerror',e=>errors.push(e.message));
     await page.exposeFunction('localRpc',async(id,name,args)=>{
-      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move','friend_notifications'].includes(name));
+      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move','friend_notifications','friend_match_record'].includes(name));
       const keys=Object.keys(args);
       if(name==='friends_mvp'){
         assert.ok(keys.every(k=>allowed.has(k)));
         methods.add(args.operation);
+      } else if(name==='friend_match_record') {
+        assert.deepEqual(keys,['p_peer']);
       } else if(name==='friend_notifications') {
         assert.deepEqual([...keys].sort(),args.p_action==='read'?['p_action','p_id']:['p_action']);
       } else assert.deepEqual([...keys].sort(),name==='friend_room'?['p_invite_id']:['p_cell','p_invite_id','p_revision']);
@@ -175,7 +178,25 @@ try {
     await see(cell(4),'X');
     await page.click(cell(0));
     await see(cell(0),'O');
+    // Finish the match via the actual board, changing identities between moves.
+    await page.setViewportSize({width:360,height:800});
+    for (const [actor,position] of [[0,2],[1,1],[0,6]]) {
+      await login(actor);
+      await click(actor ? '#incomingGameInvites' : '#outgoingGameInvites','Открыть партию');
+      await see('#friendRoomStatus','Твой ход');
+      await page.click(cell(position));
+      await see(cell(position),actor ? 'O' : 'X');
+    }
+    await see('#friendRoomRecord',/Wins 1|Победы 1/);
+    assert.ok(await page.locator('#friendRoom').evaluate(d=>d.scrollWidth<=d.clientWidth));
     await page.click('#friendRoomClose');
+    await login(1);
+    await click('#friendsList','Профиль');
+    await see('#profileMatches',/losses 1|поражения 1/);
+    assert.ok(await page.locator('#friendProfileDialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await login(0);
+    assert.equal(await page.locator('#profileMatches').textContent(),'');
+    await login(1);
     await click('#friendsList','Удалить');
     await click('#friendsList','Подтвердить');
     await see('#countFriends','0');
@@ -189,6 +210,6 @@ try {
     await see('#friendsGlobalBanner','Требуется вход');
     assert.equal(methods.size,9);
     assert.deepEqual(errors,[]);
-    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, notification delivery/read and sign-out, three simulated identities including a switch before sending');
+    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, scores, notification delivery/read and sign-out, three simulated identities including a switch before sending');
   });
 } finally { await db.close(); }

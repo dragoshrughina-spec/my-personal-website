@@ -9,11 +9,11 @@ const errors = new Set(['PROFILE_REQUIRED','INVALID_USERNAME','SELF_REQUEST','PA
 const fail = code => ({ ok:false, data:null, error:{ code } });
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
-async function call(operation, args = {}) {
+async function call(operation, args = {}, rpc = 'friends_mvp') {
   if (Object.values(args).some(value => typeof value !== 'string') ||
       ('target' in args && !uuid.test(args.target))) return fail('INVALID_INPUT');
   try {
-    const { data, error } = await friendsRpc(client, 'friends_mvp', { operation, ...args });
+    const { data, error } = await friendsRpc(client, rpc, operation ? { operation, ...args } : args);
     if (error) {
       if (error.code === 'P0001' && errors.has(error.message)) return fail(error.message);
       if (['PGRST301','PGRST303','42501'].includes(error.code)) return fail('AUTH_REQUIRED');
@@ -27,6 +27,8 @@ async function call(operation, args = {}) {
 }
 
 export const DragosFriendsAPI = Object.freeze({
+  getMatchRecord: peer => peer !== undefined && !uuid.test(String(peer)) ? Promise.resolve(fail('INVALID_INPUT'))
+    : call(null, peer === undefined ? {} : {p_peer:peer}, 'friend_match_record'),
   searchUsers: handle => call('search', { handle }),
   listFriends: () => call('friends'),
   listFriendRequests: () => call('requests'),

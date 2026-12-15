@@ -93,6 +93,9 @@ assets['account.html'] = html.replace('</header>', ' <a href="friends.html">Др
 for (const style of ['friends','friend-room','design-tokens-v4','navigation-v4','public-v4']) {
   assets['css/'+style+'.css'] = await read('css/'+style+'.css');
 }
+for (const file of ['social-locale','friend-record','my-statistics']) {
+  assets['js/'+file+'.js'] = await read('js/'+file+'.js');
+}
 assets['js/friend-session.js'] = await read('js/friend-session.js');
 assets['js/friend-notifications.js'] = await read('js/friend-notifications.js');
 assets['js/friend-room.js'] = await read('js/friend-room.js');

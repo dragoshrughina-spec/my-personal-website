@@ -11,4 +11,5 @@ export const migrations = [
   '20261214010000_friend_notifications.sql',
   '20261214020000_friends_abuse_and_room_lifecycle.sql',
   '20261215000000_friends_sender_quota.sql',
+  '20261215010000_friend_match_records.sql',
 ];
