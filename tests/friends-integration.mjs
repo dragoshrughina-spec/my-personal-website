@@ -54,6 +54,7 @@ try {
   await db.exec(await readFile('supabase/migrations/20261214000000_friend_rooms.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261214010000_friend_notifications.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261215000000_friends_sender_quota.sql','utf8'));
   await isolatedBrowser(browser, async page => {
     page.setDefaultTimeout(5000);
     const errors=[], methods=new Set();

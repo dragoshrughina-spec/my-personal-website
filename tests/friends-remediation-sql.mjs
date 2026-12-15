@@ -1,6 +1,7 @@
 // node tests/friends-remediation-sql.mjs /absolute/path/to/pglite/dist/index.js
 // Verifies D-04 (decline cooldown, 20-pending cap, LIMIT 200) and D-06 (room expiry status)
 // on top of the complete 4.1 + 4.2 migration chain in in-memory PGlite.
+import { migrations } from './fixtures/friends-migrations.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -10,19 +11,6 @@ const db = new PGlite();
 const sql = async file => db.exec(await readFile(new URL(file, import.meta.url), 'utf8'));
 const rows = async (query, args = []) => (await db.query(query, args)).rows;
 const value = async (query, args = []) => (await rows('select ' + query + ' as result', args))[0].result;
-
-const migrations = [
-  '20261204000000_stage3_admin_roles_support.sql',
-  '20261204010000_atomic_admin.sql',
-  '20261206000000_expand_profile_avatars.sql',
-  '20261206010000_owner_profile_comments.sql',
-  '20261207000000_game_statistics.sql',
-  '20261207010000_username_availability.sql',
-  '20261213000000_friends_mvp.sql',
-  '20261214000000_friend_rooms.sql',
-  '20261214010000_friend_notifications.sql',
-  '20261214020000_friends_abuse_and_room_lifecycle.sql',
-];
 
 const uuid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const [a, b, c] = [1, 2, 3].map(uuid);
@@ -43,17 +31,7 @@ const rpc = (operation, params = {}) => {
 const inbox = () => value("public.friend_notifications(p_action=>'list')");
 
 try {
-  await db.exec(`
-    create role anon; create role authenticated; create role service_role bypassrls;
-    create schema auth;
-    create table auth.users(id uuid primary key, email text, created_at timestamptz,
-      last_sign_in_at timestamptz, email_confirmed_at timestamptz, banned_until timestamptz,
-      invited_at timestamptz, raw_user_meta_data jsonb);
-    create function auth.uid() returns uuid language sql stable as $$
-      select current_setting('test.uid',true)::uuid
-    $$;
-    grant usage on schema auth to anon,authenticated,service_role;
-  `);
+  await sql('fixtures/friends-auth.sql');
   await sql('../preview/schema.sql');
   await sql('fixtures/friends-schema.sql');
   for (const [id, name] of [[a, 'alice'], [b, 'bobby'], [c, 'carol']]) {

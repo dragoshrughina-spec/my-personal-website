@@ -39,7 +39,12 @@ jobs:
           node-version: '24'
       - name: Local database and browser drivers in runner temp
         run: |
-          npm install --prefix "$RUNNER_TEMP/qa" --no-save --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1 playwright@1.58.2
+          npm install --prefix "$RUNNER_TEMP/qa" --no-save --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1 playwright@1.58.2 pg@8.16.3
+      - name: Friends concurrency on a disposable loopback PostgreSQL cluster
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/friends-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
       - name: Synthetic PostgreSQL, isolated preview, offline UI and 4.1 browser regressions
         shell: bash
         run: |
