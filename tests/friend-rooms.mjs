@@ -53,6 +53,7 @@ try {
   assert.deepEqual(await profiles(),initial);
   await sql('../supabase/migrations/20261214000000_friend_rooms.sql');
   await sql('../supabase/migrations/20261215010000_friend_match_records.sql');
+  await sql('../supabase/migrations/20261215020000_admin_match_summaries.sql');
   const record = peer => peer ? value('public.friend_match_record(p_peer=>$1)',[peer]) : value('public.friend_match_record()');
   const read = id => value('public.friend_room(p_invite_id=>$1)',[id]);
   const move = (id,cell,revision) => value(
@@ -156,6 +157,23 @@ try {
   assert.equal(last.result,'O');
   assert.deepEqual(await record(b),{wins:2,losses:0,draws:1});
   await assert.rejects(move(reverse,6,6),/GAME_OVER/);
+  const report = () => value('public.admin_game_stats(0)');
+  const detail = () => value('public.admin_community_user_detail($1)',[a]);
+  await assert.rejects(report(),/permission denied/);
+  await assert.rejects(detail(),/permission denied/);
+  await db.exec('reset role; set role anon');
+  await assert.rejects(report(),/permission denied/);
+  await assert.rejects(detail(),/permission denied/);
+  await db.exec('reset role');
+  await db.query("insert into private_community.game_totals(player,game,metric,score) values ($1,'button','clicks',11)",[a]);
+  await db.exec('set role service_role');
+  const summary = await report();
+  assert.deepEqual([summary.players,summary.matches,summary.clicks,summary.hasMore],[2,3,11,false]);
+  assert.deepEqual(summary.rows.map(r=>r.played),[3,3]);
+  assert.equal(JSON.stringify(summary).includes(b),false);
+  assert.deepEqual((await detail()).game_stats,{wins:2,losses:0,draws:1,clicks:11});
+  assert.deepEqual((await value('public.admin_game_stats(1)')).rows,[]);
+  console.log('PASS owner stats: ACL, 3 matches counted once, 2 unique players, totals, page boundary');
   const final=await start();
   await db.exec('reset role');
   await db.query("update auth.users set banned_until=now()+interval '1 minute' where id=$1",[a]);

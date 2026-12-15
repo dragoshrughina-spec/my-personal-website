@@ -1,5 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { socialText as t } from './social-locale.js';
 import { client } from './community-session.js';
 import { communityRequest } from './community-api.js?v=stage3-roles-1';
 
@@ -19,6 +20,29 @@ const moderatorToggle = $('moderatorLoginToggle');
 const controls = $('communityOwner');
 const accountList = $('accountsList');
 const profile = $('accountProfile');
+
+// Invalidate each panel independently: a list refresh and a role lookup can run together.
+const reads = new Map();
+function ownerRead(panel) {
+  const session = state.session;
+  const ticket = {};
+  reads.set(panel, ticket);
+  return () => state.owner && session === state.session && reads.get(panel) === ticket;
+}
+
+function clearPrivatePanels() {
+  reads.clear();
+  state.roles = []; state.permissions = [];
+  state.query = {}; state.auditQuery = {};
+  profile.hidden = true;
+  for (const id of ['accountProfile','accountsList','auditList','rolesList','permissionsList',
+    'supportModeList','supportList','moderationList','gamePlayers','gameActivity','ownerProfile',
+    'accountsStatus','moderationStatus','supportModeStatus','supportStatus','auditStatus','rolesStatus','linkStatus']) {
+    $(id)?.replaceChildren();
+  }
+  for (const id of ['accountFilters','auditFilters','inviteAccount']) $(id)?.reset();
+  renderRoleOptions();
+}
 
 function button(text, onClick, className = 'again') {
   const item = make('button', text); item.type = 'button'; item.className = className; item.addEventListener('click', onClick); return item;
@@ -74,20 +98,33 @@ function switchView(view, focus = false) {
 for (const item of document.querySelectorAll('[data-admin-view]')) item.addEventListener('click', () => switchView(item.dataset.adminView, true));
 
 async function loadStatistics(page) {
-  const session=state.session;
-  $('prevStats').disabled=$('nextStats').disabled=true;
+  if (!state.owner) return;
+  const current = ownerRead('statistics');
+  $('prevStats').disabled = $('nextStats').disabled = true;
   $('gamePlayers').replaceChildren();
-  $('gameActivity').textContent='Загрузка…';
+  $('gameActivity').textContent = t('Загрузка…','Loading…');
   try {
-    const data=await communityRequest('game-stats',{user:state.actor,params:{page}});
-    if (session!==state.session) return;
-    $('gameActivity').textContent='Игроков: '+data.players+' · Нажатий: '+data.clicks;
-    $('gamePlayers').replaceChildren(...data.rows.map(row=>make('li','@'+row.username+' · '+row.score+' · '+date(row.updated_at))));
-    $('prevStats').disabled=page===0;
-    $('nextStats').disabled=data.rows.length<25;
-    $('prevStats').onclick=()=>loadStatistics(page-1);
-    $('nextStats').onclick=()=>loadStatistics(page+1);
-  } catch { if(session===state.session) $('gameActivity').textContent='Не удалось загрузить статистику.'; }
+    const data = await communityRequest('game-stats',{user:state.actor,params:{page}});
+    if (!current()) return;
+    const matches = Number.isSafeInteger(data.matches) ? data.matches : '—';
+    $('gameActivity').textContent = t(
+      `Игроков: ${data.players}. Нажатий: ${data.clicks}. Партий с друзьями: ${matches}.`,
+      `Players: ${data.players}. Clicks: ${data.clicks}. Friend matches: ${matches}.`);
+    $('gamePlayers').replaceChildren(...data.rows.map(row => {
+      const played = Number.isSafeInteger(row.played) ? row.played : '—';
+      const li = make('li');
+      li.append(make('strong','@'+row.username),make('p',t(
+        `Нажатия: ${row.score}. Партии: ${played}.`, `Clicks: ${row.score}. Matches: ${played}.`)),
+        make('small',date(row.updated_at)));
+      return li;
+    }));
+    $('prevStats').disabled = page === 0;
+    $('nextStats').disabled = !(data.hasMore ?? (data.rows.length === 25));
+    $('prevStats').onclick = () => loadStatistics(page-1);
+    $('nextStats').onclick = () => loadStatistics(page+1);
+  } catch {
+    if (current()) $('gameActivity').textContent = t('Не удалось загрузить статистику.', 'Statistics unavailable.');
+  }
 }
 
 function renderRoleOptions() {
@@ -99,12 +136,15 @@ function renderRoleOptions() {
 }
 
 async function loadRoles() {
+  if (!state.owner) return;
+  const current = ownerRead('loadRoles');
   $('rolesStatus').textContent = 'Загрузка статусов…';
   try {
     const { roles, permissions } = await communityRequest('roles', { user: state.actor });
+    if (!current()) return;
     state.roles = roles || []; state.permissions = permissions || state.permissions;
     renderRoleOptions(); renderRoles(); renderPermissions(); $('rolesStatus').textContent = '';
-  } catch (error) { $('rolesStatus').textContent = error.message; }
+  } catch (error) { if (current()) $('rolesStatus').textContent = error.message; }
 }
 
 function renderPermissions() {
@@ -186,17 +226,27 @@ function accountRow(account) {
   return row;
 }
 
-async function loadAccounts({ reset = false } = {}) {
+async function loadAccounts({ reset = false, keepProfile = false } = {}) {
   if (!state.owner) return;
-  if (reset) { state.accountsPage = 1; accountList.replaceChildren(); profile.hidden = true; }
+  const current = ownerRead('accounts');
+  if (reset) {
+    state.accountsPage = 1;
+    accountList.replaceChildren();
+    if (!keepProfile) {
+      reads.delete('profile');
+      profile.replaceChildren();
+      profile.hidden = true;
+    }
+  }
   const more = $('moreAccounts'); more.disabled = true; $('accountsStatus').textContent = 'Загрузка…';
   try {
     const { accounts, next } = await communityRequest('accounts', { user: state.actor, page: state.accountsPage, params: state.query });
+    if (!current()) return;
     for (const account of accounts || []) accountList.append(accountRow(account));
     state.accountsPage = next || state.accountsPage; more.hidden = !next;
     $('accountsStatus').textContent = accountList.children.length ? '' : 'Пользователи не найдены.';
-  } catch (error) { $('accountsStatus').textContent = error.message; more.hidden = false; }
-  finally { more.disabled = false; }
+  } catch (error) { if (current()) { $('accountsStatus').textContent = error.message; more.hidden = false; } }
+  finally { if (current()) more.disabled = false; }
 }
 
 function infoList(entries) {
@@ -206,10 +256,18 @@ function infoList(entries) {
 }
 
 async function showProfile(id) {
+  if (!state.owner) return;
+  const current = ownerRead('profile');
+  async function reload() {
+    if (!current()) return;
+    await loadAccounts({ reset: true, keepProfile: true });
+    if (current()) await showProfile(id);
+  }
   profile.hidden = false; profile.replaceChildren(make('p', 'Загрузка профиля…'));
   try {
     const { account, history } = await communityRequest('accounts', { user: state.actor, id });
-    if (!account) throw new Error('Профиль недоступен.');
+    if (!current()) return;
+    if (!account || account.id !== id) throw new Error('Профиль недоступен.');
     const roles = account.roles || []; const roleIds = new Set(roles.map(role => role.id));
     const details = infoList([
       ['Имя', account.display_name], ['Username', account.username ? '@' + account.username : '—'], ['Эмодзи', account.avatar || '🐾'],
@@ -228,14 +286,14 @@ async function showProfile(id) {
     for (const role of state.roles.filter(item => item.assignable && !item.archived && item.id !== 'system.owner' && !roleIds.has(item.id))) assign.add(new Option(role.label, role.id));
     const assignButton = button('Назначить', async () => {
       if (!assign.value) return; assignButton.disabled = true;
-      try { await communityRequest('roles', { user: state.actor, action: { type: 'assign', user_id: id, role_id: assign.value } }); await loadAccounts({ reset: true }); await showProfile(id); }
+      try { await communityRequest('roles', { user: state.actor, action: { type: 'assign', user_id: id, role_id: assign.value } }); await reload(); }
       catch (error) { feedback.textContent = error.message; } finally { assignButton.disabled = false; }
     });
     roleActions.append(assign, assignButton);
     for (const role of roles) {
       const remove = button('Снять «' + role.label + '»', async () => {
         if (!confirm('Снять статус «' + role.label + '»? Его привилегии перестанут действовать.')) return;
-        try { await communityRequest('roles', { user: state.actor, action: { type: 'revoke', user_id: id, role_id: role.id } }); await loadAccounts({ reset: true }); await showProfile(id); }
+        try { await communityRequest('roles', { user: state.actor, action: { type: 'revoke', user_id: id, role_id: role.id } }); await reload(); }
         catch (error) { feedback.textContent = error.message; }
       }); roleActions.append(remove);
     }
@@ -264,7 +322,7 @@ async function showProfile(id) {
       void act({ type: 'chat-access', change: account.chat?.legend ? 'legend-revoke' : 'legend-grant' });
     }));
     async function act(action) {
-      try { await communityRequest('accounts', { user: state.actor, id, action }); await loadAccounts({ reset: true }); await showProfile(id); }
+      try { await communityRequest('accounts', { user: state.actor, id, action }); await reload(); }
       catch (error) { feedback.textContent = error.message; }
     }
     const support = document.createElement('fieldset'); support.className = 'admin-support-form';
@@ -280,10 +338,20 @@ async function showProfile(id) {
     }), supportFeedback);
     const historyList = document.createElement('ol'); historyList.className = 'admin-audit-list';
     for (const entry of history || []) historyList.append(auditRow(entry));
-    const game = document.createElement('section'); game.className = 'game-stats-placeholder';
-    game.append(make('h4', 'Игровая статистика'), make('p', 'Нажатия игроков доступны в разделе «Статистика».'));
+    const game = make('section');
+    game.className = 'player-record';
+    game.append(make('h4',t('Игровая статистика','Game statistics')));
+    const stats = account.game_stats;
+    if (stats && ['clicks','wins','draws','losses'].every(key=>Number.isSafeInteger(stats[key]) && stats[key]>=0)) {
+      game.append(infoList([
+        [t('Нажатия','Clicks'),stats.clicks],
+        [t('Победы с друзьями','Friend match wins'),stats.wins],
+        [t('Ничьи','Draws'),stats.draws],
+        [t('Поражения','Losses'),stats.losses],
+      ]));
+    } else game.append(make('p',t('Статистика недоступна.','Statistics unavailable.')));
     profile.replaceChildren(heading, details, roleLine, roleActions, actions, feedback, support, make('h4', 'История действий'), historyList, game);
-  } catch (error) { profile.replaceChildren(make('p', error.message)); }
+  } catch (error) { if (current()) profile.replaceChildren(make('p', error.message)); }
 }
 
 $('accountFilters').onsubmit = event => {
@@ -346,10 +414,13 @@ $('togglePublishedComments').onclick = () => {
 };
 
 async function loadSupportRequests(append = false) {
+  if (!state.owner) return;
+  const current = ownerRead('loadSupportRequests');
   const page = append ? state.supportPage : 1; const list = $('supportList');
   if (!append) list.replaceChildren(); $('supportStatus').textContent = 'Загрузка…';
   try {
     const { requests, next } = await communityRequest('support', { user: state.actor, page });
+    if (!current()) return;
     state.supportPage = next || 1; $('moreSupport').hidden = !next;
     $('supportStatus').textContent = requests?.length ? '' : 'Запросов поддержки пока нет.';
     for (const request of requests || []) {
@@ -362,7 +433,7 @@ async function loadSupportRequests(append = false) {
       }));
       list.append(row);
     }
-  } catch (error) { $('supportStatus').textContent = error.message; }
+  } catch (error) { if (current()) $('supportStatus').textContent = error.message; }
 }
 $('moreSupport').onclick = () => void loadSupportRequests(true);
 
@@ -375,14 +446,17 @@ function auditRow(entry) {
   return row;
 }
 async function loadAudit(append = false) {
+  if (!state.owner) return;
+  const current = ownerRead('loadAudit');
   const page = append ? state.auditPage : 1; const list = $('auditList'); if (!append) list.replaceChildren();
   $('auditStatus').textContent = 'Загрузка…';
   try {
     const { entries, next } = await communityRequest('admin-audit', { user: state.actor, page, params: state.auditQuery });
+    if (!current()) return;
     state.auditPage = next || 1; $('moreAudit').hidden = !next;
     $('auditStatus').textContent = entries?.length ? '' : 'Записей не найдено.';
     for (const entry of entries || []) list.append(auditRow(entry));
-  } catch (error) { $('auditStatus').textContent = error.message; }
+  } catch (error) { if (current()) $('auditStatus').textContent = error.message; }
 }
 $('auditFilters').onsubmit = event => {
   event.preventDefault(); const form = event.currentTarget;
@@ -392,9 +466,12 @@ $('auditFilters').onsubmit = event => {
 $('moreAudit').onclick = () => void loadAudit(true);
 
 async function loadSupportMode() {
+  if (!state.owner) return;
+  const current = ownerRead('loadSupportMode');
   const list = $('supportModeList'); list.replaceChildren(); $('supportModeStatus').textContent = 'Загрузка…';
   try {
     const { requests } = await communityRequest('support', { user: state.actor });
+    if (!current()) return;
     $('supportModeStatus').textContent = requests?.length ? '' : 'Активных запросов нет.';
     for (const request of requests || []) {
       const row = make('li'); row.append(make('strong', request.display_name || 'Пользователь'), make('p', labelFor(request.requested_scopes)));
@@ -402,6 +479,7 @@ async function loadSupportMode() {
         row.append(button('Открыть разрешённый профиль', async () => {
           try {
             const profile = request.requested_scopes.includes('profile.read') ? (await communityRequest('support-account', { user: state.actor, id: request.id })).profile : null;
+            if (!current() || !row.isConnected) return;
             if (profile) row.append(infoList([['Имя', profile?.display_name], ['Username', profile?.username ? '@' + profile.username : '—'], ['Эмодзи', profile?.avatar]]));
             if (request.requested_scopes.includes('profile.update')) {
               const name = document.createElement('input'); name.value = profile?.display_name || ''; name.maxLength = 40; name.setAttribute('aria-label', 'Новое имя');
@@ -419,7 +497,7 @@ async function loadSupportMode() {
       }));
       list.append(row);
     }
-  } catch (error) { $('supportModeStatus').textContent = error.message; }
+  } catch (error) { if (current()) $('supportModeStatus').textContent = error.message; }
 }
 
 login.onsubmit = async event => {
@@ -447,12 +525,14 @@ client.auth.onAuthStateChange((_event, session) => {
   if (!session?.user) {
     if (!state.owner) {
       state.session++; state.actor = null; controls.hidden = true;
+      clearPrivatePanels();
       $('moderatorSignOut').hidden = true; login.hidden = false; moderatorToggle.hidden = false;
     }
     return;
   }
   if (state.owner) return;
   state.session++;
+  clearPrivatePanels();
   state.actor = { access_token: session.access_token, id: session.user.id }; state.owner = false;
   login.hidden = true; moderatorLogin.hidden = true; moderatorToggle.hidden = true;
   setTimeout(loadMode, 0);
@@ -460,6 +540,7 @@ client.auth.onAuthStateChange((_event, session) => {
 
 onAuthStateChanged(auth, account => {
   state.session++;
+  clearPrivatePanels();
   state.owner = account?.uid === ownerId;
   state.actor = state.owner ? account : null;
   login.hidden = state.owner;
@@ -487,20 +568,23 @@ for (const [id, operation] of [['linkProfile','link'], ['unlinkProfile','unlink'
   control.onclick = async () => {
     const actor = auth.currentUser;
     if (!actor || actor.uid !== ownerId || control.disabled) return;
+    const current = ownerRead('link');
     const status = $('linkStatus');
     control.disabled = true;
     try {
       let session;
       if (operation === 'link') {
         session = (await client.auth.getSession()).data.session;
+        if (!current()) return;
         if (!session) throw Error('Сначала войди в аккаунт сообщества.');
         const {data,error} = await client.from('community_profiles').select('username').eq('user_id', session.user.id).maybeSingle();
+        if (!current()) return;
         if (error || !data?.username) throw Error('Заверши регистрацию профиля.');
         if (!confirm('Привязать @' + data.username + ' к владельцу сайта?')) return;
       } else if (!confirm('Отключить профиль владельца и убрать его знак?')) return;
       await communityRequest('owner-profile',{user:actor,profileSession:session,action:{operation,profile_id:session?.user.id}});
-      status.textContent = operation === 'link' ? 'Профиль привязан.' : 'Привязка отключена.';
-    } catch (error) { status.textContent = error.message; }
+      if (current()) status.textContent = operation === 'link' ? 'Профиль привязан.' : 'Привязка отключена.';
+    } catch (error) { if (current()) status.textContent = error.message; }
     finally { control.disabled = false; }
   };
 }
