@@ -1,9 +1,13 @@
 import { client } from './community-session.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import { getAuth } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 
 const ownerAuth = getAuth(initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'}, 'cms'));
 const endpoint = 'https://iekbkygmbhaogjlewnfk.supabase.co/functions/v1/site-posts';
+const ownerId = 'j8tdNlMHZjPpkNWJLch9F2l5TCw1';
+const subscribeOwner = fn => onAuthStateChanged(ownerAuth, fn, () => fn(null));
+import { watchChatIdentity } from './chat-identity.js';
+import { socialText as t } from './social-locale.js';
 const byId = id => document.getElementById(id);
 const send = byId('chatSend');
 const message = send.elements.namedItem('message');
@@ -14,19 +18,33 @@ const roomTitle = byId('chatTitle');
 const messages = byId('chatMessages');
 const publicButton = byId('publicRoom');
 let room = 'public';
-let permissions, getToken, legendButton;
+let identity = null, permissions, legendButton;
 let loadVersion = 0;
-const captions = { public: 'Мой чатик', legend: 'Чат легенд' };
+let roomVersion = 0;
+let roomWork = new AbortController();
+const captions = { public:t('Мой чатик','Public chat'), legend:t('Чат легенд','Legends chat') };
+const submit = send.querySelector('button[type="submit"]');
+publicButton.textContent = captions.public;
+apply.textContent = t('Подать заявку','Request access');
+submit.textContent = t('Отправить','Send');
+byId('chatLabel').textContent = t('Сообщение','Message');
+byId('chatHeading').textContent = t('Чаты','Chats');
 
-async function chatRequest(selected, body, authenticated = true) {
+async function chatRequest(selected, body, authenticated = true, work = roomWork.signal) {
   const address = new URL(endpoint);
-  address.search = new URLSearchParams({ mode: 'chat', room: selected });
+  address.search = new URLSearchParams({ mode:'chat', room:selected });
   const headers = new Headers();
-  const token = authenticated && getToken ? await getToken() : null;
-  if (token) headers.set('Authorization', 'Bearer ' + token);
+  const actor = identity;
+  const signal = AbortSignal.any([work, AbortSignal.timeout(12000)]);
+  if (authenticated) {
+    if (!actor?.token) throw Error('AUTH_REQUIRED');
+    headers.set('Authorization','Bearer ' + await actor.token());
+  }
+  signal.throwIfAborted();
   if (body) headers.set('Content-Type', 'application/json');
-  const response = await fetch(address, { headers, method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined });
-  if (!response.ok) throw Error(response.status === 404 ? 'Чат недоступен.' : 'Не удалось выполнить запрос.');
+  const response = await fetch(address, { headers, signal, method:body ? 'POST' : 'GET',
+    body:body ? JSON.stringify(body) : undefined });
+  if (!response.ok) throw Object.assign(Error('CHAT_FAILED'), { status:response.status });
   return response.json();
 }
 
@@ -34,14 +52,30 @@ function createMessage(entry) {
   const row = document.createElement('li');
   const name = document.createElement('strong');
   name.textContent = [entry.owner_message ? '' : entry.author_avatar, entry.author_name,
-    entry.author_username ? '@' + entry.author_username : '', entry.site_owner ? '👑 Владелец сайта' : entry.owner_message ? '· Владелец' : ''].filter(Boolean).join(' ');
+    entry.author_username ? '@' + entry.author_username : '', entry.site_owner ? t('👑 Владелец сайта','👑 Site owner') : entry.owner_message ? t('· Владелец','· Owner') : ''].filter(Boolean).join(' ');
   const time = document.createElement('time');
   time.dateTime = entry.created_at;
-  time.textContent = new Date(entry.created_at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+  time.textContent = new Date(entry.created_at).toLocaleString(t('ru-RU','en'), { dateStyle: 'short', timeStyle: 'short' });
   const text = document.createElement('p');
   text.textContent = entry.body;
   row.append(name, time, text);
   return row;
+}
+
+function cancelRoom() {
+  roomWork.abort();
+  roomWork = new AbortController();
+  roomVersion++;
+  loadVersion++;
+  messages.replaceChildren();
+  status.textContent = message.value = '';
+  submit.disabled = apply.disabled = false;
+}
+
+function closeLegend() {
+  legendButton?.remove();
+  legendButton = null;
+  if (permissions) permissions.legend = false;
 }
 
 async function loadMessages() {
@@ -51,76 +85,97 @@ async function loadMessages() {
     const data = await chatRequest(selected, null, selected !== 'public');
     if (request !== loadVersion) return;
     messages.replaceChildren(...data.messages.slice().reverse().map(createMessage));
-    status.textContent = data.messages.length ? '' : 'Пока нет сообщений.';
+    status.textContent = data.messages.length ? '' : t('Пока нет сообщений.','No messages yet.');
   } catch (error) {
-    if (request === loadVersion) status.textContent = error.message;
+    if (request !== loadVersion) return;
+    if (selected === 'legend') {
+      messages.replaceChildren();
+      if ([401,403,404].includes(error.status) || error.message === 'AUTH_REQUIRED') {
+        closeLegend();
+        showRoom('public');
+        access.textContent = t('Закрытый чат недоступен.','Private chat unavailable.');
+        return;
+      }
+    }
+    status.textContent = t('Не удалось обновить сообщения.','Could not refresh messages.');
   }
 }
 
-function showRoom(selected) {
+function showRoom(selected, reload = true) {
   if (selected === 'legend' && !permissions?.legend) return;
-  if (room !== selected) messages.replaceChildren();
+  if (room !== selected) cancelRoom();
   room = selected;
   roomTitle.textContent = captions[room];
   publicButton.setAttribute('aria-pressed', String(room === 'public'));
   legendButton?.setAttribute('aria-pressed', String(room === 'legend'));
-  const writable = room === 'legend' ? permissions?.legend : permissions?.verified && permissions?.application === 'approved';
+  const writable = room === 'legend' ? (permissions?.legend_write ?? permissions?.legend) : permissions?.verified && permissions?.application === 'approved';
   send.hidden = !writable;
   apply.hidden = room !== 'public' || !permissions?.verified || Boolean(permissions?.application);
   access.replaceChildren();
   if (room === 'public' && !writable) {
-    if (!getToken) {
+    if (!identity?.token) {
       const link = document.createElement('a');
       link.href = 'account.html';
-      link.textContent = 'Войти и подать заявку';
-      access.append('Чат открыт для чтения. ', link);
+      link.textContent = t('Войти и подать заявку','Sign in to request access');
+      access.append(t('Чат открыт для чтения. ','Read-only chat. '), link);
     } else if (!permissions?.verified) {
-      access.textContent = 'Для заявки нужен подтверждённый аккаунт.';
+      access.textContent = t('Для заявки нужен подтверждённый аккаунт.','Verify your account to request access.');
     } else if (permissions.application === 'pending') {
-      access.textContent = 'Заявка на проверке.';
+      access.textContent = t('Заявка на проверке.','Request pending.');
     } else if (permissions.application) {
-      access.textContent = 'Сейчас тебе доступно чтение.';
+      access.textContent = t('Сейчас тебе доступно чтение.','You have read-only access.');
     }
   }
-  loadMessages();
+  if (reload) void loadMessages();
 }
 
 publicButton.onclick = () => showRoom('public');
 apply.onclick = async () => {
+  if (apply.disabled || apply.hidden) return;
+  const version = roomVersion;
   apply.disabled = true;
   try {
-    await chatRequest('application', {});
+    const result = await chatRequest('application', {});
+    if (version !== roomVersion) return;
+    if (!result.submitted) throw Error();
     permissions.application = 'pending';
     showRoom('public');
   } catch {
-    access.textContent = 'Не удалось подать заявку. Проверь, заполнен ли профиль.';
-  } finally { apply.disabled = false; }
+    if (version === roomVersion) access.textContent = t('Не удалось подать заявку. Проверь профиль.','Request failed. Check your profile.');
+  } finally { if (version === roomVersion) apply.disabled = false; }
 };
 send.onsubmit = async event => {
   event.preventDefault();
-  const submit = send.querySelector('button');
   const text = message.value.trim();
   if (!text || send.hidden || submit.disabled) return;
+  const version = roomVersion;
   submit.disabled = true;
   try {
-    await chatRequest(room, { text });
-    message.value = '';
+    const result = await chatRequest(room, { text });
+    if (version !== roomVersion) return;
+    if (!result.sent) throw Error();
+    if (message.value.trim() === text) message.value = '';
     await loadMessages();
   } catch (error) {
-    status.textContent = error.message;
-  } finally { submit.disabled = false; }
+    if (version !== roomVersion) return;
+    if ([401,403,404].includes(error.status)) {
+      if (room === 'legend') closeLegend();
+      send.hidden = true;
+      message.value = '';
+      if (room === 'legend') showRoom('public');
+      else if (permissions) permissions.verified = false;
+      access.textContent = t('Отправка недоступна. Проверь доступ.','Cannot send. Check your access.');
+    } else status.textContent = t('Нет подтверждения отправки. Проверь чат перед повтором.',
+      'Delivery not confirmed. Check the chat before retrying.');
+  } finally { if (version === roomVersion) submit.disabled = false; }
 };
 
-async function loadAccess() {
-  const results = await Promise.allSettled([ownerAuth.authStateReady(), client.auth.getSession()]);
-  if (ownerAuth.currentUser?.uid === 'j8tdNlMHZjPpkNWJLch9F2l5TCw1') {
-    getToken = () => ownerAuth.currentUser.getIdToken();
-  } else if (results[1].status === 'fulfilled' && results[1].value.data.session) {
-    getToken = async () => (await client.auth.getSession()).data.session?.access_token;
-  }
-  if (!getToken) return;
+async function loadAccess(actor) {
+  if (actor !== identity || !actor.token) return;
   try {
-    permissions = await chatRequest('access');
+    const result = await chatRequest('access', null, true, actor.signal);
+    if (actor !== identity) return;
+    permissions = result;
     if (permissions.legend) {
       legendButton = document.createElement('button');
       legendButton.type = 'button';
@@ -129,11 +184,25 @@ async function loadAccess() {
       legendButton.onclick = () => showRoom('legend');
       byId('chatRooms').append(legendButton);
     }
-    showRoom('public');
+    showRoom('public', false);
   } catch {
-    access.textContent = 'Не удалось проверить доступ к чату.';
+    if (actor === identity) access.textContent = t('Не удалось проверить доступ к чату.','Could not check your access.');
   }
 }
+
 showRoom('public');
-loadAccess();
-setInterval(() => { if (!document.hidden) loadMessages(); }, 15000);
+watchChatIdentity(client, subscribeOwner, ownerId, actor => {
+  const initial = !identity;
+  if (!initial) cancelRoom();
+  closeLegend();
+  permissions = null;
+  identity = actor;
+  room = 'public';
+  showRoom('public', !initial);
+  if (actor.token) {
+    access.textContent = t('Проверяем доступ…','Checking access…');
+    // Do not await a Supabase operation from inside its own auth callback.
+    setTimeout(() => void loadAccess(actor), 0);
+  }
+});
+setInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);

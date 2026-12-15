@@ -32,9 +32,12 @@ deno test --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABAS
 
 ```sh
 node tests/preview-auth.mjs "BROWSER"
+node tests/chat-session.mjs "BROWSER"
 node tests/game-center-mobile.mjs . "BROWSER"
 node tests/game-admin-release.mjs . HEAD "BROWSER"
 ```
+
+`chat-session.mjs` подменяет только внешние SDK и транспорт. Он проверяет смену пользователя до отправки и после ответа, отзыв доступа и скрытие закрытой ленты на 360 px. `tests/quality/chat-identity.test.mjs` дополнительно проверяет приоритет владельца и цикл A → B → A.
 
 Используются временные профили. Вход, регистрация, восстановление, смена пароля, редирект Google и обмен PKCE проверяются на собранном Preview с имитацией SDK и перехватом запросов. Игры проверяются на рабочем дереве, административная статистика на указанном коммите (для локальных незакоммиченных правок вместо SHA допустим `WORKTREE`). Проверяются четыре уровня доступа, смена карточки и выход при задержке ответа на ширине 390 px. Данные рейтинга и сессии имитируются. Запросы во внешние сервисы из страниц блокируются. Проверка комнат ограничена интерфейсом.
 
@@ -62,6 +65,7 @@ node tests/friends-integration.mjs $build $pg $edge
 node tests/friends-regressions.mjs $build $edge
 node tests/ultra-preview.mjs $edge
 node tests/preview-auth.mjs $edge
+node tests/chat-session.mjs $edge
 node tests/game-center-mobile.mjs . $edge
 node tests/game-admin-release.mjs . HEAD $edge
 git diff --check

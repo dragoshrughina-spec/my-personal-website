@@ -36,10 +36,13 @@ files.set('games/tic-tac-toe.js',await read('games/tic-tac-toe.js'));
 files.set('js/account.js',(await read('js/account.js')).replace(/const returnTo = '[^']+';/,"const returnTo = 'account.html';"));
 files.set('js/posts.js',(await read('js/posts.js')).replace(/\.\/posts-api\.js[^']*/,'./data.js'));
 files.set('js/post-comments.js',(await read('js/post-comments.js')).replace('./community-api.js','./data.js'));
+files.set('js/chat-identity.js',await read('js/chat-identity.js'));
 files.set('js/chats.js',(await read('js/chats.js'))
-  .replace(/^[\s\S]*?const byId =/,"import { chatRequest } from './data.js';\nimport { demoProfile } from './community-session.js';\nconst byId =")
+  .replace(/^[\s\S]*?import \{ watchChatIdentity \}/, `import { chatRequest } from './data.js';
+import { client } from './community-session.js';
+const subscribeOwner = fn => fn(null), ownerId = 'no-owner';
+import { watchChatIdentity }`)
   .replace(/async function chatRequest[\s\S]*?function createMessage/,'function createMessage')
-  .replace(/const results = await Promise\.allSettled[\s\S]*?if \(!getToken\) return;/,"if (!demoProfile()) return;\n  getToken = true;")
   .replace(/^setInterval.*$/m,''));
 for (const file of ['community-session.js','offline.js','data.js']) files.set('js/'+file,await read('preview/demo/'+file));
 files.set('css/demo.css',await read('preview/demo/demo.css'));

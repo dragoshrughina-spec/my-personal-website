@@ -22,5 +22,5 @@ export async function chatRequest(room,body){
   if(room==='access') return {legend:!!p,verified:!!p,application:'approved'};
   if(body && p) chats[room].unshift({author_name:p.display_name,author_username:p.username,
     author_avatar:p.avatar,created_at:new Date().toISOString(),body:body.text});
-  return {messages:chats[room]};
+  return body ? {sent:!!p} : {messages:chats[room]};
 }
