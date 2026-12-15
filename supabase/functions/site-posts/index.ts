@@ -338,9 +338,9 @@ Deno.serve(async (request) => {
   }
   if (mode === "chat") {
     const room = params.get("room");
-    if (room === "public" && request.method === "GET") {
+    if (room === "public" && request.method === "GET" && !actorToken(request)) {
       const { data, error } = await publicDb.from("public_chat_messages")
-        .select("id,body,created_at,author_name,author_username,author_avatar,owner_message")
+        .select("id,body,created_at,author_name,author_username,author_avatar,owner_message,reply_to")
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50);
       return error ? reply({ error: "Could not read chat" }, 500) : withBadges(data || [],room,"messages");
     }
@@ -351,7 +351,7 @@ Deno.serve(async (request) => {
     if (!id && !ownerSession) return reply({ error: room === "legend" ? "Not found" : "Sign in first" }, room === "legend" ? 404 : 401);
 
     if (room === "access" && request.method === "GET") {
-      if (ownerSession) return reply({ verified: true, application: "approved", legend: true });
+      if (ownerSession) return reply({ verified: true, application: "approved", legend: true, legend_write: true });
       const { data, error } = await ownerDb.rpc("community_chat_permissions", { account_id: id });
       return error ? reply({ error: "Could not read access" }, 500) : reply(data);
     }
@@ -365,19 +365,22 @@ Deno.serve(async (request) => {
       const { data, error } = await ownerDb.rpc("community_chat_permissions", { account_id: id });
       if (error || !data?.legend) return reply({ error: "Not found" }, 404);
     }
-    if (room === "legend" && request.method === "GET") {
-      const { data, error } = await ownerDb.rpc("read_community_legend_chat", { account_id: id, as_owner: ownerSession });
+    if (request.method === "GET") {
+      const { data, error } = await ownerDb.rpc("read_community_chat_feed", { account_id: id, as_owner: ownerSession, room });
       return error ? reply({ error: "Could not read chat" }, 500) : withBadges(data || [],room,"messages");
     }
     if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
     const body = await readJson(request, 12500);
     const message = typeof body?.text === "string" ? body.text.trim() : "";
     if (!message || message.length > 2000) return reply({ error: "Invalid message" }, 400);
-    const { data, error } = await ownerDb.rpc("send_community_chat", {
-      account_id: id, as_owner: ownerSession, room, message,
+    const parent = body?.reply_to ?? null;
+    if (parent !== null && !validId(parent)) return reply({ error: "Invalid reply" }, 400);
+    const { data, error } = await ownerDb.rpc("send_community_chat_entry", {
+      account_id: id, as_owner: ownerSession, room, message, p_reply: parent,
     });
     return error ? reply({ error: "Could not send message" }, 500)
-      : data ? reply({ sent: true }, 201) : reply({ error: "Write access required" }, 403);
+      : data ? reply({ sent: true }, 201)
+      : parent ? reply({ error: "Reply unavailable" }, 409) : reply({ error: "Write access required" }, 403);
   }
 
   if (mode === "comments") {

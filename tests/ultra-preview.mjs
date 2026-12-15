@@ -56,6 +56,14 @@ try {
       }
     }
     await page.addInitScript(()=>Object.defineProperty(navigator,'language',{value:'ru'}));
+    await page.goto(base+'chats.html');
+    await page.locator('.chat-answer').first().click();
+    await page.fill('#chatSend textarea','Мой ответ @demo');
+    await page.click('#chatSend [type="submit"]');
+    await page.locator('#chatMessages .for-me .chat-parent').waitFor();
+    await page.locator('#chatRooms button').nth(1).click();
+    await page.locator('#chatMessages').filter({hasText:'Тестовая комната легенд'}).waitFor();
+    assert.ok(await page.locator('#chatReply').isHidden());
     await page.goto(base+'friends.html');
     await page.locator('#friendsList').filter({hasText:'@luna'}).waitFor();
     await page.setViewportSize({width:320,height:800});

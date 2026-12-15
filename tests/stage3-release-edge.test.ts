@@ -17,6 +17,7 @@ Deno.test("release Edge authorization and public read contracts", async () => {
   const moderator = "00000000-0000-4000-8000-000000000001";
   const ordinary = "00000000-0000-4000-8000-000000000002";
   const calls: string[] = [];
+  const chatCalls: unknown[] = [];
   let handler!: (r: Request) => Promise<Response>;
   const originalFetch = globalThis.fetch;
   const originalServe = Deno.serve;
@@ -41,6 +42,15 @@ Deno.test("release Edge authorization and public read contracts", async () => {
       if (url.pathname.endsWith("/admin_list_community_users")) return Response.json([{ id: ordinary, username: "fixture" }]);
       if (url.pathname.endsWith("/admin_pending_delivery")) return Response.json(null);
       if (url.pathname.endsWith("/community_chat_permissions")) return Response.json({ legend: false });
+      if (url.pathname.endsWith("/read_community_chat_feed")) {
+        chatCalls.push(await request.json());
+        return Response.json([{id:moderator, mentions_me:true}]);
+      }
+      if (url.pathname.endsWith("/send_community_chat_entry")) {
+        const args = await request.json();
+        chatCalls.push(args);
+        return Response.json(args.p_reply === moderator);
+      }
       return Response.json([]);
     };
     await import("../supabase/functions/site-posts/index.ts");
@@ -62,6 +72,21 @@ Deno.test("release Edge authorization and public read contracts", async () => {
     assert.equal((await read("mode=comments&id=" + ordinary)).status, 200);
     assert.ok(calls.includes("/rest/v1/post_comments"));
     assert.ok(calls.includes("/rest/v1/public_chat_messages"));
+    const feed = await read("mode=chat&room=public&as_owner=true", "fixture-user");
+    assert.equal(feed.headers.get("Cache-Control"),"no-store");
+    assert.equal((await feed.json()).messages[0].mentions_me,true);
+    assert.deepEqual(chatCalls.pop(),{account_id:ordinary,as_owner:false,room:"public"});
+    const send = (parent:string, bearer:string) => handler(new Request("https://isolated.invalid/?mode=chat&room=public",{
+      method:"POST",headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
+      body:JSON.stringify({text:"test",reply_to:parent,account_id:moderator,as_owner:true,mentions:[ordinary]})
+    }));
+    assert.equal((await send("invalid","fixture-user")).status,400);
+    assert.equal((await send(moderator,"invalid")).status,401);
+    assert.equal(chatCalls.length,0);
+    assert.equal((await send(moderator,"fixture-user")).status,201);
+    assert.deepEqual(chatCalls.pop(),{account_id:ordinary,as_owner:false,room:"public",message:"test",p_reply:moderator});
+    assert.equal((await send(ordinary,valid)).status,409);
+    assert.deepEqual(chatCalls.pop(),{account_id:null,as_owner:true,room:"public",message:"test",p_reply:ordinary});
     for (const [origin,status] of [["https://dragosvsegda.online",204],["https://example.invalid",403],["http://localhost:8765",403]] as const) {
       const result = await handler(new Request("https://isolated.invalid/", { method: "OPTIONS", headers: { Origin: origin } }));
       assert.equal(result.status,status);

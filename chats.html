@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
+<link rel="stylesheet" href="css/chat-thread.css?v=42-1">
 </head>
 <body class="dsv-public dsv-chats-page">
 <div class="wrap">
@@ -45,10 +46,16 @@
   <h2 id="chatTitle">Мой чатик</h2>
   <p id="chatAccess" role="status"></p>
   <button class="again" id="applyForChat" type="button" hidden>Подать заявку</button>
-  <ol class="chat-messages" id="chatMessages"></ol>
+  <ol class="chat-messages" id="chatMessages" tabindex="0" aria-labelledby="chatTitle"></ol>
+  <button type="button" class="again" id="chatLatest" hidden>К новым сообщениям ↓</button>
   <p id="chatStatus" role="status"></p>
   <form id="chatSend" hidden>
-    <label><span id="chatLabel">Сообщение</span><textarea name="message" rows="3" maxlength="2000" required></textarea></label>
+    <div id="chatReply" hidden>
+      <span id="chatReplyLabel" role="status"></span>
+      <button type="button" id="chatCancelReply">Отменить ответ</button>
+    </div>
+    <small id="chatHint"></small>
+    <label><span id="chatLabel">Сообщение</span><textarea name="message" aria-describedby="chatReplyLabel chatHint" rows="3" maxlength="2000" required></textarea></label>
     <button class="again" type="submit">Отправить</button>
   </form>
 </main>
@@ -56,7 +63,7 @@
 <footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
-<script type="module" src="js/chats.js?v=42-auth"></script>
+<script type="module" src="js/chats.js?v=42-threads"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
 </body>
 </html>
