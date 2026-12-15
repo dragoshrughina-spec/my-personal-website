@@ -1,17 +1,147 @@
-# Облачная проверка Friends · отдельное разрешение
-14 декабря 2026. Метаданные Supabase показывали dragosvsegda-preview, udsvbdusippbtoppkteq, eu-west-1, ACTIVE_HEALTHY. Указанный ref совпадает с preview/config.js, сборкой и историей PROJECT_STATUS. Указанный в рабочем клиенте ref другой. Чтение истории и системного каталога завершилось тайм-аутом. Это не доказывает изоляцию данных или доступность PostgREST. Изменений в облаке не было.
+# Облачная проверка Friends и предрелизный регламент · только с отдельного разрешения
 
-1. В Dashboard и MCP сверить организацию, имя, ref, URL и отсутствие маршрутизации к рабочему проекту, источников реальных данных, боевых webhooks и внешних рассылок. Не использовать рабочие ключи. Проверить только синтетические аккаунты. Подготовить проверяемую копию Preview.
-2. Получить историю и schema-only diff. Искать также по имени friends_mvp и сигнатуре, поскольку версия в истории может быть назначена сервисом. Требуются auth.uid(), auth.users с id, email_confirmed_at, banned_until, роли anon/authenticated, private_community.account_admin_state с blocked_at, community_profiles с user_id PK, username unique, avatar, display_name, шесть эквивалентных миграций 4.1. При любом частичном совпадении остановиться.
-3. После отдельного разрешения только на этот ref применить один файл supabase/migrations/20261213000000_friends_mvp.sql из c9881fd без других файлов. Сверить git diff c9881fd -- supabase/migrations/20261213000000_friends_mvp.sql. Не применять локальные fixtures. При предупреждении не обходить подтверждение.
-4. Проверить запись в истории, неизменность количества профилей, две таблицы под RLS без прямых прав клиентов, закрытый helper, search_path и EXECUTE только authenticated на публичном RPC. Обновление кэша PostgREST проверить запросом через обычную сессию.
-5. Запустить preview/build.mjs в новый пустой каталог. Два разных тестовых профиля и третий наблюдатель. Проверить через JS SDK POST /rest/v1/rpc/friends_mvp, именованные аргументы operation, handle, target, decision, game_id по FRIENDS_API_CONTRACT.md. Гость не читает, третье лицо не видит отношения. Параллельно отправить A→B и B→A, одна запись и PAIR_EXISTS. Проверить принятие против отказа, истечение 15 мин, приглашение против удаления. После теста убрать только созданную дружбу через API.
-6. При регрессии остановить вызовы, сохранить таблицы и журнал. Только по отдельному согласованию отозвать EXECUTE и разбирать восстановление. Не выполнять DROP и не откатывать данные автоматически.
+Актуализировано по ветке `antigravity/ultra-v42-audit-fixes` (после устранения D-01..D-08 и проверки CI run `49358288213`).
+Целевой изолированный стенд: Supabase-проект `dragosvsegda-preview`, ref `udsvbdusippbtoppkteq`, регион `eu-west-1`.
+Рабочий проект (`iekbkygmbhaogjlewnfk`) и ветки `dev` / `v2` / `main` НЕ затрагиваются и НЕ изменяются без отдельного разрешения владельца.
 
-## Закрытые игры и уведомления
+---
 
-После отдельного разрешения на каждую миграцию и проверки пунктов 1–4 для Friends, по одному файлу с проверкой истории и прав после каждого шага.
+## 1. Read-Only Preflight Checklist (строго только чтение до любых изменений)
 
-- 20261214000000_friend_rooms.sql. Новые принятые приглашения создают одну партию на дружбу. Публичные RPC friend_room и play_friend_move, закрытая таблица с RLS. Прежним согласиям комнаты не создаются. Проверить две сессии и третьего наблюдателя, два одновременных хода одной ревизии, переподключение, истечение, отказ после удаления дружбы. Удаление связи удаляет связанную партию, новая принятая игра заменяет завершённую.
-- 20261214010000_friend_notifications.sql. Триггеры и закрытая таблица с RLS. Публичный RPC friend_notifications. Проверить пять типов событий, невозможность записи клиентом, отметку чужого уведомления, очистку UI при выходе. Триггер удаляет только события сверх последних 50 конкретного получателя из новой таблицы. Предыдущие заявки не рассылаются задним числом.
-- Не выкатывать клиент до подтверждения всех трёх миграций. При ошибке остановить интеграцию и проверить записи, зависимости триггеров, доступ и резервную копию. Не удалять таблицы. Отключение триггера или прав требует отдельного решения.
+Перед получением разрешения на применение миграций выполнить на стенде `udsvbdusippbtoppkteq` **только read-only** проверки:
+
+1. **Изоляция проекта и окружения**
+   - В Dashboard/MCP сверить имя и ref проекта (`dragosvsegda-preview` / `udsvbdusippbtoppkteq`), убедиться в отсутствии маршрутизации на `iekbkygmbhaogjlewnfk`, реальных пользовательских данных, рабочих webhooks и платных/боевых рассылок.
+   - Сверить конфигурацию `preview/config.js` и сборки `node preview/build.mjs <empty-dir>` — ни один файл Preview не должен ссылаться на `iekbkygmbhaogjlewnfk`, Firebase prod или Cloudinary.
+   - Проверить только синтетические тестовые аккаунты (без личных адресов и реальных пользователей).
+
+2. **Сверка истории миграций и базовой схемы 4.1 (read-only SQL)**
+   - Проверить журнал применённых миграций:
+     ```sql
+     select version, name
+     from supabase_migrations.schema_migrations
+     order by version;
+     ```
+   - Убедиться, что историческая база `preview/schema.sql` дополнена до 6 базовых миграций версии 4.1 (поскольку `preview/schema.sql` сама по себе не создаёт `private_community.account_admin_state`):
+     1) `20261204000000_stage3_admin_roles_support.sql`
+     2) `20261204010000_atomic_admin.sql`
+     3) `20261206000000_expand_profile_avatars.sql`
+     4) `20261206010000_owner_profile_comments.sql`
+     5) `20261207000000_game_statistics.sql`
+     6) `20261207010000_username_availability.sql`
+   - Проверить наличие обязательных объектов перед накатом Friends:
+     ```sql
+     select
+       to_regclass('auth.users') as auth_users,
+       to_regclass('public.community_profiles') as profiles,
+       to_regclass('private_community.account_admin_state') as admin_state,
+       to_regproc('auth.uid()') as auth_uid;
+
+     select column_name
+     from information_schema.columns
+     where (table_schema = 'auth' and table_name = 'users' and column_name in ('id','email_confirmed_at','banned_until'))
+        or (table_schema = 'private_community' and table_name = 'account_admin_state' and column_name = 'blocked_at')
+        or (table_schema = 'public' and table_name = 'community_profiles' and column_name in ('user_id','username','display_name','avatar'))
+     order by table_schema, table_name, column_name;
+
+     select count(*)::bigint as profile_count_before from public.community_profiles;
+     ```
+   - Проверить отсутствие неожиданных частичных объектов Friends (`friends_mvp`, `friend_room`, `play_friend_move`, `friend_notifications`, таблиц `friend_links`, `friend_games`, `friend_rooms`, `friend_notifications`, `friend_request_cooldowns`):
+     ```sql
+     select proname, pg_get_function_identity_arguments(oid) as args
+     from pg_proc
+     where pronamespace in ('public'::regnamespace, 'private_community'::regnamespace)
+       and proname in ('friends_mvp','friend_card','friend_room','play_friend_move','friend_room_action','friend_room_transition','friend_notifications','friend_notify');
+     ```
+   - **Стоп-условие:** при любом расхождении схемы, таймауте системного каталога или частичном совпадении объектов остановиться и согласовать ручное обследование до наката.
+
+3. **Контрольная проверка хэшей файлов миграций**
+   - Сверить, что в облако пойдут ровно 4 файла миграций Friends из `antigravity/ultra-v42-audit-fixes` (без `tests/fixtures/` и без `preview/schema.sql`).
+
+---
+
+## 2. Пошаговый регламент авторизованного наката (4 миграции Friends)
+
+Применять **только после явного разрешения владельца на `udsvbdusippbtoppkteq`** (а для Production в будущем — по отдельному разрешению), строго **по одному файлу** с проверкой `schema_migrations`, RLS, привилегий и целостности профилей после каждого шага:
+
+### Шаг 1 — `supabase/migrations/20261213000000_friends_mvp.sql`
+- Создаёт `private_community.friend_links`, `private_community.friend_games`, закрытый helper `private_community.friend_card(uuid)` и публичную `public.friends_mvp(text,text,uuid,text,text)`.
+- Проверка после шага 1:
+  - Запись в `supabase_migrations.schema_migrations`; `profile_count` не изменился.
+  - RLS включён на обеих таблицах, прямые привилегии `anon`/`authenticated`/`public` отозваны; `search_path=""` и `EXECUTE` только для `authenticated` на `friends_mvp`.
+  - Обновление кэша PostgREST: выполнить `POST /rest/v1/rpc/friends_mvp` через обычную тестовую сессию (именованные аргументы `operation`, `handle`, `target`, `decision`, `game_id`).
+
+### Шаг 2 — `supabase/migrations/20261214000000_friend_rooms.sql`
+- Создаёт `private_community.friend_rooms`, триггер `friend_room_transition`, внутреннюю `friend_room_action` и публичные `public.friend_room(uuid)` и `public.play_friend_move(uuid,integer,integer)`.
+- Прежним принятым приглашениям комнаты автоматически не создаются (создание происходит при новом `answer('accept')`).
+- Проверка после шага 2:
+  - RLS включён, прямые права отозваны (включая `service_role` на таблицу), `EXECUTE` только для `authenticated`.
+  - Проверить оба RPC через реальный PostgREST от двух участников и отклонённый запрос третьего наблюдателя (`NOT_FOUND`).
+
+### Шаг 3 — `supabase/migrations/20261214010000_friend_notifications.sql`
+- Создаёт `private_community.friend_notifications`, триггерную функцию `private_community.friend_notify()`, триггеры `friend_link_notice` / `friend_game_notice` и RPC `public.friend_notifications(text,uuid)`.
+- Прежние заявки/приглашения задним числом не рассылаются.
+- Проверка после шага 3:
+  - RLS включён, прямые права отозваны, `EXECUTE` только для `authenticated`.
+  - Проверить через PostgREST `list`, `read`, `read_all` и невозможность пометить чужое уведомление (`NOT_FOUND`).
+
+### Шаг 4 — `supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql` *(добавлена по итогам аудита D-04, D-06)*
+- Создаёт `private_community.friend_request_cooldowns` (RLS включён, прямые права отозваны) и обновляет `public.friends_mvp` (`create or replace function` с сохранением сигнатуры `(text,text,uuid,text,text)` и грантов):
+  - Односторонний cooldown `sender -> recipient` после отклонения заявки (15 мин -> 1 ч -> 24 ч за 24 часа; сбрасывается при принятии дружбы).
+  - Лимит 20 одновременных ожидающих исходящих заявок (`RATE_LIMITED`) и `LIMIT 200` в `friends`/`requests`/`invites`.
+  - Проверка срока/наличия комнаты `private_community.friend_rooms` в `friends_mvp('invites')` (переход в `status='expired'` после истечения 30 минут).
+- Проверка после шага 4:
+  ```sql
+  select tablename, rowsecurity
+  from pg_tables
+  where schemaname = 'private_community'
+    and tablename in ('friend_links','friend_games','friend_rooms','friend_notifications','friend_request_cooldowns')
+  order by tablename;
+
+  select proname, prosecdef, proconfig,
+         has_function_privilege('anon', oid, 'execute') as anon_exec,
+         has_function_privilege('authenticated', oid, 'execute') as auth_exec
+  from pg_proc
+  where pronamespace = 'public'::regnamespace
+    and proname in ('friends_mvp','friend_room','play_friend_move','friend_notifications')
+  order by proname;
+  ```
+- **Важно:** клиентскую сборку Preview с поддержкой `RATE_LIMITED` выкладывать только после успешного завершения всех 4 миграций.
+
+---
+
+## 3. Обязательные реальные стендовые проверки (не покрыты локальным PGlite / моками)
+
+После применения 4 миграций на изолированный стенд `udsvbdusippbtoppkteq` и сборки `node preview/build.mjs <empty-dir>` (две тестовые учётные записи + третий наблюдатель) вручную/автоматически через реальный Supabase проверить:
+
+1. **Реальный HTTP PostgREST и GoTrue (JWT)**
+   - Вызовы `POST /rest/v1/rpc/friends_mvp`, `friend_room`, `play_friend_move`, `friend_notifications` с именованными параметрами и реальным заголовком `Authorization: Bearer <access_token>`.
+   - Реальное истечение/подмена JWT на стороне PostgREST (`PGRST301` / `PGRST303` / `42501`) — убедиться, что `js/friends-ui.js` закрывает комнату/диалоги и блокирует поиск, `js/friend-room.js` выводит сообщение о проверке входа, а `js/friend-notifications.js` скрывает кнопку `#friendAlerts`.
+   - Запрос без настроенного `localStorage` на `preview/friends.html` — отсутствие ошибок консоли и переход по ссылке на `./`.
+
+2. **Конкурентные транзакции PostgreSQL (не проверяются однопоточным PGlite)**
+   - Одновременный вызов `friends_mvp('send')` от `A -> B` и `B -> A` в двух параллельных сессиях: ожидается ровно 1 строка в `friend_links` и ошибка `PAIR_EXISTS` у второго потока.
+   - Одновременный вызов `play_friend_move` с одной и той же `p_revision`: первый ход фиксируется, второй получает `STALE_REVISION` и синхронизирует поле без дубля.
+   - Параллельные триггеры `friend_notify()` на одного получателя: проверка `pg_advisory_xact_lock` и сохранности ровно 50 последних уведомлений без deadlock.
+   - Конкурентные `friends_mvp('respond', ..., 'decline')` + `send`: проверка атомарности `friend_request_cooldowns`.
+
+3. **Email-сценарии и Google OAuth Этапа 2 (из `PROJECT_STATUS.md`)**
+   - Полная новая регистрация на актуальной сборке Preview с реальной доставкой письма, отказом до подтверждения, возвратом на стенд `/account.html`, проверкой просроченной и повторно использованной ссылки.
+   - Настройка отдельного тестового OAuth-клиента Google (`https://udsvbdusippbtoppkteq.supabase.co/auth/v1/callback`, режим тестирования), вход, callback PKCE, загрузка профиля по ID, повторный вход (сейчас провайдер Google на стенде выключен).
+
+После завершения теста на стенде удалить только созданные синтетические дружеские связи/заявки через клиентский API, не удаляя таблицы и журналы.
+
+---
+
+## 4. План безопасного отката (Rollback Considerations)
+
+- **Без разрушительных операций:** при любой регрессии в БД **запрещено** автоматически выполнять `DROP TABLE`, `TRUNCATE`, `DELETE` исторических данных или ручную правку `schema_migrations`.
+- **Немедленная локализация инцидента в БД (по отдельному разрешению):**
+  ```sql
+  revoke execute on function public.friends_mvp(text,text,uuid,text,text) from authenticated, anon, public;
+  revoke execute on function public.friend_room(uuid) from authenticated, anon, public;
+  revoke execute on function public.play_friend_move(uuid,integer,integer) from authenticated, anon, public;
+  revoke execute on function public.friend_notifications(text,uuid) from authenticated, anon, public;
+  ```
+  Таблицы (`friend_links`, `friend_games`, `friend_rooms`, `friend_notifications`, `friend_request_cooldowns`) и триггеры сохраняются для анализа и аудита; отключение триггеров `friend_link_notice`, `friend_game_notice`, `friend_room_transition` выполняется только отдельным решением.
+- **Откат клиента / Preview:** переключиться на предыдущий проверенный коммит в отдельном каталоге, пересобрать Preview и не публиковать клиент 4.2 без совместимой схемы БД.

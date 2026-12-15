@@ -409,6 +409,7 @@
 
 Контрольная точка #5 (Устранение D-07 и D-08 — упаковка GitHub Pages, сканер секретов,
 постоянный браузерный набор регрессий и контур CI GitHub Actions):
+- Коммит checkpoint #5: 62ca1e3b4856c0c39c8e7acce595e454ef97ca47
 - Добавленные / изменённые файлы:
   * _config.yml
   * friends.html
@@ -423,7 +424,7 @@
   * docs/ultra-sprint/TEST_EVIDENCE.md
   * docs/ultra-sprint/RESUME.md
   * docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt
-- Фактические результаты полного локального прогона:
+- Фактические результаты полного локального прогона (на 62ca1e3):
   * `node scripts/quality/check.mjs` -> Checked JS, HTML and local references: 59 12 187
   * `node scripts/quality/secrets.mjs` -> Scanned working tree text files: 124 (0 findings)
   * `node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs` -> 35/35 PASS
@@ -439,23 +440,86 @@
   * `node tests/game-center-mobile.mjs` -> PASS (360×800, 390×844, 768×1024, 1280×844; overflow=[])
   * `node tests/game-admin-release.mjs` -> PASS (owner/moderator/member/guest)
   * `git diff --stat 6f6b77da4c90d55bc33a4c4cd37a935c0f1619dd -- js/account.js js/chats.js js/posts.js js/button-game.js games/ firebase/ admin.html supabase/functions/` -> 0 изменений (100% сохранение модулей 4.1).
+- Подтверждённый результат GitHub Actions CI на коммите 62ca1e3b4856c0c39c8e7acce595e454ef97ca47:
+  * Run ID: 49358288213 (https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49358288213)
+  * Ветка: antigravity/ultra-v42-audit-fixes · Workflow: Quality · Статус: completed / success
+  * Job `quality`: success (`check.mjs`, `secrets.mjs`, `node --test`, `deno check --frozen supabase/functions/site-posts/index.ts`, `deno test --frozen --deny-net ... tests/*edge*.test.ts`).
+  * Job `friends`: success (`@electric-sql/pglite@0.6.1`, `playwright@1.58.2`, все 5 SQL-тестов, `preview/build.mjs`, `friends-integration.mjs`, `friends-regressions.mjs`, `ultra-preview.mjs`, `preview-auth.mjs`, `game-center-mobile.mjs`, `game-admin-release.mjs`).
+
+Контрольная точка #6 (Финализация документации готовности к выпуску, облачного preflight и отчёта):
+- Обновляемые файлы документации:
+  * docs/ultra-sprint/FRIENDS_PREVIEW.md (учёт всех 4 миграций Friends, read-only preflight, порядок авторизованного наката, план отката, оставшиеся реальные проверки HTTP/конкурентности/Email/OAuth)
+  * PROJECT_STATUS.md
+  * docs/ultra-sprint/RESUME.md
+  * docs/reports/DRAGOSVSEGDA_V42_AUDIT_FIXES_REPORT.txt
+- Код приложения, SQL-миграции, тестовые сценарии и CI workflow после 62ca1e3 не менялись.
 
 ================================================================================
-РАЗДЕЛ 4. ОСТАЮЩИЕСЯ БЛОКЕРЫ ВЫПУСКА В PRODUCTION (ВНЕ КОДА КЛИЕНТА/РЕПОЗИТОРИЯ)
+РАЗДЕЛ 4. ОБЛАЧНЫЙ PREFLIGHT, ПОРЯДОК МИГРАЦИЙ И ПЛАН ОТКАТА
 ================================================================================
 
-1. Облачная проверка цепочки миграций на тестовом проекте Supabase
-   (`udsvbdusippbtoppkteq`): историческая схема стенда (`preview/schema.sql`)
-   не содержит таблиц Stage 3 (`private_community.account_admin_state`), поэтому
-   перед накатом миграций Friends на облачный стенд необходимо применить 6 базовых
-   миграций версии 4.1 в соответствии с `docs/ultra-sprint/FRIENDS_PREVIEW.md`.
-2. Реальные сетевые тесты HTTP PostgREST / GoTrue и конкурентных транзакций
-   PostgreSQL: локальные тесты используют однопоточный PGlite и мок транспорта.
-3. Незакрытые пункты ручной приёмки аккаунтов Этапа 2 (`PROJECT_STATUS.md`):
-   полный сценарий новой регистрации с доставкой письма и проверкой просроченных /
-   использованных ссылок на актуальной сборке стенда, а также настройка отдельного
-   тестового клиента Google OAuth.
-4. Отсутствие локально установленного `deno` в данной среде (проверки Edge
-   Function `site-posts` подтверждаются через GitHub Actions job `quality`).
-5. Обязательное отдельное разрешение владельца перед любым слиянием в `dev` / `v2`,
-   применением облачных миграций или публикацией сайта.
+Подробный регламент зафиксирован в `docs/ultra-sprint/FRIENDS_PREVIEW.md`. Краткая сводка:
+
+1. **Read-only preflight (строго только чтение перед любыми изменениями на стенде `udsvbdusippbtoppkteq`):**
+   - Подтвердить ref стенда (`udsvbdusippbtoppkteq`), отсутствие маршрутизации на рабочий проект (`iekbkygmbhaogjlewnfk`), отсутствие реальных пользовательских данных и боевых webhooks.
+   - Проверить `supabase_migrations.schema_migrations` и наличие 6 базовых миграций 4.1 (`20261204000000`–`20261207010000`), так как `preview/schema.sql` не создаёт `private_community.account_admin_state`.
+   - Проверить наличие `auth.users(id, email_confirmed_at, banned_until)`, `private_community.account_admin_state(blocked_at)`, `public.community_profiles(user_id, username, display_name, avatar)`, `auth.uid()` и отсутствие частичных следов Friends.
+   - Зафиксировать `count(*)` в `public.community_profiles` до наката.
+
+2. **Авторизованный пошаговый накат (только с отдельного разрешения владельца, по 1 файлу):**
+   - Шаг 1: `supabase/migrations/20261213000000_friends_mvp.sql`
+   - Шаг 2: `supabase/migrations/20261214000000_friend_rooms.sql`
+   - Шаг 3: `supabase/migrations/20261214010000_friend_notifications.sql`
+   - Шаг 4: `supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql`
+   - После каждого шага проверять запись в `schema_migrations`, неизменность количества профилей, включённый RLS на всех таблицах `private_community.friend_*`, отзыв прямых привилегий клиентов, `search_path=""`, права `EXECUTE` только у `authenticated` и доступность RPC через PostgREST.
+
+3. **План безопасного отката (без потери данных и без DROP):**
+   - Не выполнять автоматический `DROP TABLE` или удаление записей/миграций.
+   - При инциденте на сервере отозвать `EXECUTE` у `authenticated, anon, public` для `public.friends_mvp`, `public.friend_room`, `public.play_friend_move`, `public.friend_notifications`, сохранив таблицы и журналы для разбора; отключение триггеров выполнять только отдельным решением.
+   - На стороне клиента вернуть предыдущую проверенную сборку и не публиковать клиент 4.2 без совместимой БД.
+
+================================================================================
+РАЗДЕЛ 5. ОСТАЮЩИЕСЯ БЛОКЕРЫ ВЫПУСКА И НЕПРОВЕРЕННЫЕ ОБЛАЧНЫЕ СЦЕНАРИИ
+================================================================================
+
+1. Применение и валидация цепочки из 6 миграций 4.1 + 4 миграций 4.2 на изолированном
+   облачном проекте Supabase `udsvbdusippbtoppkteq` (облачные БД в этой задаче не
+   изменялись по прямому запрету).
+2. Реальные сетевые тесты HTTP PostgREST / GoTrue (именованные аргументы RPC, реальные
+   JWT, реальное истечение токена `PGRST301`/`PGRST303`/`42501` на сервере).
+3. Конкурентные транзакции PostgreSQL (в однопоточном PGlite не проверяются реальные
+   гонки): одновременные `friends_mvp('send')` A->B и B->A, одновременные ходы
+   `play_friend_move` с одной ревизией, параллельные срабатывания `friend_notify()` под
+   `pg_advisory_xact_lock`, параллельные `respond('decline')` + `send`.
+4. Незакрытые проверки аккаунтов Этапа 2 из `PROJECT_STATUS.md`:
+   - Полный сценарий новой регистрации с реальной доставкой письма, отказом до
+     подтверждения, обработкой просроченных и использованных ссылок на актуальной сборке
+     Preview.
+   - Настройка отдельного тестового OAuth-клиента Google на стенде и проверка полного
+     цикла входа Google OAuth.
+5. Отдельное явное разрешение владельца перед любым слиянием в `dev` / `v2` / `main`,
+   применением облачных миграций или публикацией сайта на GitHub Pages.
+
+================================================================================
+РАЗДЕЛ 6. СВОДНАЯ ТАБЛИЦА ДЕФЕКТОВ И ИТОГОВЫХ КОММИТОВ
+================================================================================
+
+Реестр исправлений D-01..D-08:
+- D-01 [Medium]   Изоляция UI/модальных окон при AUTH_REQUIRED/PROFILE_REQUIRED и смешанных RPC  -> ИСПРАВЛЕНО И ПРОВЕРЕНО
+- D-02 [Medium]   Проверка сессии и обработка кодов PostgREST (PGRST301/PGRST303/42501) в комнате -> ИСПРАВЛЕНО И ПРОВЕРЕНО
+- D-03 [Medium]   Инициализация ненастроенного Preview (friends.html без localStorage)          -> ИСПРАВЛЕНО И ПРОВЕРЕНО
+- D-04 [Medium]   SQL cooldown после отклонения (RATE_LIMITED), лимит 20 заявок и LIMIT 200      -> ИСПРАВЛЕНО И ПРОВЕРЕНО
+- D-05 [Low-Med]  Кнопка уведомлений при PGRST202/ошибках и устранение двойного RPC при чтении  -> ИСПРАВЛЕНО И ПРОВЕРЕНО
+- D-06 [Low]      Статус 'expired' для принятых приглашений после истечения 30-мин комнаты       -> ИСПРАВЛЕНО И ПРОВЕРЕНО
+- D-07 [Low]      Исключение docs/ в _config.yml и версионирование ?v= ассетов friends.html       -> ИСПРАВЛЕНО И ПРОВЕРЕНО
+- D-08 [Low]      Браузерные регрессии 4.1/4.2 в CI и сканирование неотслеживаемых файлов         -> ИСПРАВЛЕНО И ПРОВЕРЕНО
+
+Цепочка коммитов в ветке `antigravity/ultra-v42-audit-fixes` (от базы `6f6b77d`):
+1. `d336e5b` — docs: initialize post-audit remediation report for v4.2
+2. `8d3a522` — fix(friends): isolate UI on auth/profile failures and handle PostgREST codes in room (D-01, D-02)
+3. `445f96b` — fix(preview,inbox): handle unconfigured Preview cleanly and fix inbox button/double-fetch (D-03, D-05)
+4. `7f63694` — fix(sql,friends): add decline cooldowns, pending/list caps, and room expiry status (D-04, D-06)
+5. `62ca1e3` — fix(ci,pages): exclude docs, version Friends assets, scan untracked files, and run 4.1/4.2 browser regressions in CI (D-07, D-08) [CI #49358288213: SUCCESS]
+6. Финальный документационный коммит (актуальный `git rev-parse HEAD` после завершения этапа):
+   завершение `docs/ultra-sprint/FRIENDS_PREVIEW.md`, `PROJECT_STATUS.md`,
+   `docs/ultra-sprint/RESUME.md` и данного отчёта.
