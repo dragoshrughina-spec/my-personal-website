@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css?v=ux41">
 <link rel="stylesheet" href="css/friend-room.css?v=42-1">
-<link rel="stylesheet" href="css/friends.css?v=42-settings">
+<link rel="stylesheet" href="css/friends.css?v=42-blocks">
 <link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
@@ -51,10 +51,12 @@
       <button type="button" class="again friends-btn-primary" id="friendAlerts" aria-haspopup="dialog" hidden>
         <span aria-hidden="true">🔔</span> <span id="friendAlertsText">Уведомления</span> <span id="friendAlertCount"></span>
       </button>
+      <button type="button" class="again friends-btn-secondary" id="friendBlocksOpen" aria-haspopup="dialog" hidden>Блокировки</button>
       <button type="button" class="again friends-btn-secondary" id="friendsRefresh">↻ Обновить</button>
     </div>
   </div>
 
+  <p id="friendBlocksResult" role="status" class="friends-status"></p>
   <dl class="friends-stats" aria-label="Сводка по друзьям">
     <div class="friends-stat-chip friends-stat-chip--mint">
       <dt>Друзья</dt>
@@ -182,6 +184,19 @@
   </div>
 </main>
 
+<dialog class="friends-dialog" id="friendBlocksDialog" aria-labelledby="friendBlocksTitle" aria-describedby="friendBlocksHint">
+  <div class="friends-dialog-card">
+    <div class="friends-dialog-head">
+      <h2 id="friendBlocksTitle">Блокировки</h2>
+      <button type="button" class="again friends-btn-secondary friends-btn-sm" id="friendBlocksClose" autofocus>Закрыть</button>
+    </div>
+    <p id="friendBlocksHint"></p>
+    <p id="friendBlocksStatus" class="friends-status" role="status"></p>
+    <ul id="friendBlocksList"></ul>
+    <button type="button" class="again friends-btn-secondary" id="friendBlocksMore" hidden>Ещё</button>
+  </div>
+</dialog>
+
 <dialog class="friends-dialog" id="friendInbox" aria-labelledby="friendInboxTitle">
   <div class="friends-dialog-card">
     <div class="friends-dialog-head">
@@ -219,6 +234,7 @@
     <p class="friends-status" id="profileDialogStatus" role="status" aria-live="polite"></p>
     <div class="friends-dialog-actions">
       <button type="button" class="again friends-btn-primary" id="profileDialogInviteBtn" hidden>🎮 Позвать в игру</button>
+      <button type="button" class="again friends-btn-danger" id="profileBlockButton" aria-describedby="profileDialogStatus" hidden>Заблокировать</button>
       <button type="button" class="again friends-btn-secondary" id="profileDialogCloseBtn">Закрыть</button>
     </div>
   </div>
@@ -255,8 +271,8 @@
 <script type="module">
   // friends-api.js и интерфейс используют общий js/community-session.js.
   // При недоступности SDK интерфейс покажет состояние недоступности API.
-  try { await import("./js/friends-api.js?v=42-score"); } catch { /* handled by friends-ui */ }
-  await import("./js/friends-ui.js?v=42-3&rooms=4");
+  try { await import("./js/friends-api.js?v=42-blocks"); } catch { /* handled by friends-ui */ }
+  await import("./js/friends-ui.js?v=42-3&rooms=5-blocks");
 </script>
 </body>
 </html>

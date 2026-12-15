@@ -22,7 +22,11 @@ type Result<T> = Promise<
   {ok:true, data:T, error:null} | {ok:false, data:null, error:{code:string}}
 >
 type ResponseRow = {id:UUID, status:'accepted'|'declined'}
+type Block = {userId:UUID, username:string|null, blockedAt:Time}
 interface Friends {
+  listBlockedUsers(after?:UUID): Result<{items:Block[],next:UUID|null}>
+  blockUser(peer:UUID): Result<{userId:UUID,status:'blocked'}>
+  unblockUser(peer:UUID): Result<{userId:UUID,status:'unblocked'}>
   searchUsers(query:string): Result<User[]>
   getMatchRecord(peerId?:UUID): Result<{wins:number,losses:number,draws:number}>
   listFriends(): Result<User[]>
@@ -60,6 +64,12 @@ Before deployment close/revert this PR. After deployment disable client calls, r
 ### Private game (4.2)
 
 Authenticated shared-client RPCs: friend_room(p_invite_id uuid) and play_friend_move(p_invite_id uuid, p_cell int, p_revision int). Cell indices 0–8, row-major. Both return {roomId, board: nine strings (empty, X or O), mark, turn, result: null|X|O|draw, revision, expiresAt}. No actor ID or code is accepted. Sender X opens. Room expires after 30 minutes (and its parent invitation transitions to `'expired'` in `friends_mvp('invites')` with `20261214020000_friends_abuse_and_room_lifecycle.sql`). Removing a friendship invalidates the room. New invitations for that pair are refused during play. Reopen from the same invitation to resume. On uncertain write, reload the board without replaying the move. Regular Firebase rooms use a different identity and remain independent.
+
+### Personal blocks (4.2)
+
+`20261215050000_friend_blocks.sql` supplies `friend_blocks(p_action text, p_peer uuid default null, p_after uuid default null)`. The shared facade passes `list` with optional cursor, or `block` / `unblock` with a peer UUID. Never supply an actor. Only the authenticated user can manage their own decisions. List pages contain up to 30 entries ordered by peer UUID. Pass the returned `next` until it is null. The optional historical handle is not a live profile lookup and must never identify the target of an action.
+
+A block in either direction hides search, lists, head-to-head scores, rooms and alerts for the pair. No link, invitation, game or previous notification is deleted. Expiry continues and hidden pending rows still count toward the anti-abuse limit. Removing one's own block restores only eligible data and cannot override a reciprocal block. Personal totals, site permissions and public chats are independent. A repeated block is idempotent. Removing a missing block yields `NOT_FOUND`. Self-block returns `SELF_REQUEST`. An inactive caller receives `PROFILE_REQUIRED`. A hidden peer looks unavailable. A failed or ambiguous write must not show success. Verify the returned peer and status, then invalidate old reads and refresh.
 
 ### Personal notification center (4.2)
 

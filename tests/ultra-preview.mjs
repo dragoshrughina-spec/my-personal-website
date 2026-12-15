@@ -84,6 +84,17 @@ try {
     await page.waitForSelector('#friendInboxStatus:text-is("Всё прочитано.")');
     await page.keyboard.press('Escape');
     await page.click('[data-friends-filter="all"]');
+    await page.locator('#friendsList button').filter({hasText:'Профиль'}).first().click();
+    await page.click('#profileBlockButton');
+    await page.click('#profileBlockButton');
+    await page.waitForSelector('#friendBlocksResult:text-is("Контакт заблокирован.")');
+    await page.waitForSelector('#countFriends:text-is("0")');
+    await page.click('#friendBlocksOpen');
+    await page.locator('#friendBlocksList').filter({hasText:'@luna'}).waitFor();
+    await page.click('#friendBlocksList button');
+    await page.click('#friendBlocksList button');
+    await page.waitForSelector('#friendBlocksResult:text-is("Твоя блокировка снята.")');
+    await page.locator('#friendsList').filter({hasText:'@luna'}).waitFor();
     await page.fill('#userSearchInput','@pixel');
     await page.click('#userSearchSubmit');
     await page.locator('#userSearchResults button').filter({hasText:'Добавить'}).click();

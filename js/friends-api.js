@@ -26,7 +26,19 @@ async function call(operation, args = {}, rpc = 'friends_mvp') {
   }
 }
 
+function privacy(action, value) {
+  const args = { p_action:action };
+  if (action !== 'list' || value !== undefined) {
+    if (typeof value !== 'string' || !uuid.test(value)) return Promise.resolve(fail('INVALID_INPUT'));
+    args[action === 'list' ? 'p_after' : 'p_peer'] = value.toLowerCase();
+  }
+  return call(null, args, 'friend_blocks');
+}
+
 export const DragosFriendsAPI = Object.freeze({
+  listBlockedUsers: after => privacy('list', after),
+  blockUser: peer => privacy('block', peer),
+  unblockUser: peer => privacy('unblock', peer),
   getMatchRecord: peer => peer !== undefined && !uuid.test(String(peer)) ? Promise.resolve(fail('INVALID_INPUT'))
     : call(null, peer === undefined ? {} : {p_peer:peer}, 'friend_match_record'),
   searchUsers: handle => call('search', { handle }),

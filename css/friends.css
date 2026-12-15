@@ -858,6 +858,22 @@
   border: 2px solid var(--ink);
   border-radius: 1em;
 }
+#friendBlocksResult:empty { display: none; }
+#friendBlocksHint { margin: 0; font-size: .92rem; }
+#friendBlocksList { list-style: none; padding: 0; margin: 0; }
+#friendBlocksList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-top: 2px solid var(--ink);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+#friendBlocksList span { flex: 1 1 10rem; min-width: 0; }
+#friendBlocksList button, #profileBlockButton { white-space: normal; max-width: 100%; min-height: 44px; }
+#friendBlocksDialog .friends-dialog-head,
 #friendInbox .friends-dialog-head { justify-content: space-between; flex-wrap: wrap; }
 #friendPreferences { min-width: 0; overflow-wrap: anywhere; }
 #friendPreferences summary { cursor: pointer; font-weight: 700; padding-block: 10px; }

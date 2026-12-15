@@ -21,6 +21,20 @@ state.notifications ??= [
   {id:crypto.randomUUID(),kind:'game_invite',username:luna.username,createdAt:new Date(Date.now()-60000).toISOString(),read:false}
 ];
 state.noticeSettings ??= {friends:true,games:true};
+state.blocks ??= [];
+const visible = user => user && !state.blocks.some(entry=>entry.userId===user.userId);
+function blocks({p_action:action,p_peer:peer}) {
+  if(action==='list') return ok({items:state.blocks,next:null});
+  const user=people.find(person=>person.userId===peer);
+  if(!user) return fail('NOT_FOUND');
+  if(action==='block') {
+    if(visible(user)) state.blocks.push({userId:peer,username:user.username,blockedAt:now()});
+    return ok({userId:peer,status:'blocked'});
+  }
+  if(action!=='unblock' || visible(user)) return fail('NOT_FOUND');
+  state.blocks=state.blocks.filter(item=>item.userId!==peer);
+  return ok({userId:peer,status:'unblocked'});
+}
 function save() { sessionStorage.setItem(key,JSON.stringify(state)); }
 save();
 const session = () => state.signedIn ? {user:{id:uuid(1)}} : null;
@@ -34,7 +48,7 @@ function sign(active) {
 const fail = message => ({error:{code:'P0001',message}});
 function ok(data) { save(); return {data:structuredClone(data),error:null}; }
 function notifications({p_action:action,p_id:id}) {
-  const items=state.notifications;
+  const items=state.notifications.filter(item=>!state.blocks.some(peer=>peer.username===item.username));
   if(action==='read') {
     const item=items.find(n=>n.id===id);
     if(!item) return fail('NOT_FOUND');
@@ -46,7 +60,7 @@ function notifications({p_action:action,p_id:id}) {
 }
 function friends({operation,target,handle,decision,game_id}) {
   const match = people.find(p=>p.username===handle?.trim().toLowerCase().replace(/^@/,''));
-  const friend = state.friends.find(p=>p.userId===target);
+  const friend = state.friends.find(p=>p.userId===target && visible(p));
   const requests = state.requests;
   const cooldowns = (state.cooldowns ??= {});
   const status = decision==='accept'?'accepted':'declined';
@@ -55,15 +69,15 @@ function friends({operation,target,handle,decision,game_id}) {
     if (i.status==='accepted' && i.room && Date.parse(i.room.expiresAt)<=Date.now()) i.status='expired';
   }
   switch(operation) {
-    case 'search': return ok(match?[match]:[]);
-    case 'friends': return ok(state.friends.slice(0,200));
-    case 'requests': return ok(requests.slice(0,200));
-    case 'invites': return ok(state.invites.slice(0,200).map(({room,...invite})=>({
+    case 'search': return ok(visible(match)?[match]:[]);
+    case 'friends': return ok(state.friends.filter(visible).slice(0,200));
+    case 'requests': return ok(requests.filter(r=>visible(r.user)).slice(0,200));
+    case 'invites': return ok(state.invites.filter(i=>visible(i.user)).slice(0,200).map(({room,...invite})=>({
       ...invite,
       expiresAt:invite.status==='accepted'&&room?.expiresAt?room.expiresAt:invite.expiresAt
     })));
     case 'send': {
-      if (!match) return fail('NOT_FOUND');
+      if (!visible(match)) return fail('NOT_FOUND');
       if (requests.some(r=>r.user.userId===match.userId) || state.friends.some(p=>p.userId===match.userId))
         return fail('PAIR_EXISTS');
       if ((cooldowns[match.userId] || 0) > Date.now() || requests.filter(r=>r.direction==='outgoing').length >= 20)
@@ -73,7 +87,7 @@ function friends({operation,target,handle,decision,game_id}) {
       return ok({id:item.id,status:'pending'});
     }
     case 'respond': {
-      const item=requests.find(r=>r.id===target && r.direction==='incoming');
+      const item=requests.find(r=>r.id===target && r.direction==='incoming' && visible(r.user));
       if(!item) return fail('NOT_FOUND');
       if(decision==='accept') {
         state.friends.push(item.user);
@@ -97,7 +111,7 @@ function friends({operation,target,handle,decision,game_id}) {
       return ok({id:item.id,status:item.status,expiresAt:item.expiresAt});
     }
     case 'answer': {
-      const item=state.invites.find(i=>i.id===target && i.direction==='incoming');
+      const item=state.invites.find(i=>i.id===target && i.direction==='incoming' && visible(i.user));
       if(item?.status==='expired') return fail('EXPIRED');
       if(item?.status!=='pending') return fail('NOT_FOUND');
       item.status=status;
@@ -133,7 +147,7 @@ function makeRoom(invite) {
 }
 function friendRoom({p_invite_id:id,p_cell:cell,p_revision:revision},write) {
   const invite=state.invites.find(item=>item.id===id && item.status==='accepted');
-  if(!invite || !state.friends.some(f=>f.userId===invite.user.userId)) return fail('NOT_FOUND');
+  if(!invite || !visible(invite.user) || !state.friends.some(f=>f.userId===invite.user.userId)) return fail('NOT_FOUND');
   const room=invite.room ??= makeRoom(invite);
   if(Date.parse(room.expiresAt)<=Date.now()) return fail('EXPIRED');
   if(write) {
@@ -186,12 +200,13 @@ export const client={
     switch(name){
       case 'friend_match_record': {
         const total={wins:0,losses:0,draws:0};
-        if (args.p_peer && !state.friends.some(f=>f.userId===args.p_peer)) return fail('NOT_FOUND');
+        if (args.p_peer && !state.friends.some(f=>f.userId===args.p_peer && visible(f))) return fail('NOT_FOUND');
         for (const [id,row] of Object.entries(state.scores || {})) {
           if (!args.p_peer || args.p_peer===id) for (const key of Object.keys(total)) total[key]+=row[key];
         }
         return ok(total);
       }
+      case 'friend_blocks': return blocks(args);
       case 'friends_mvp': return friends(args);
       case 'friend_notifications': return notifications(args);
       case 'friend_notification_settings':

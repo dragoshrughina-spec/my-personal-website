@@ -30,7 +30,14 @@ export function createClient(url) {
       },
       onAuthStateChange(fn){ notify=fn; fn('INITIAL_SESSION',session); return {data:{subscription:{unsubscribe(){}}}}; }
     },
-    rpc:(name,args)=>window.localRpc(session.user.id,name,args)
+    rpc:async(name,args)=>{
+      const response=await window.localRpc(session.user.id,name,args);
+      if(name==='friend_blocks' && window.pauseBlockRead && args.p_action==='list'){
+        window.pauseBlockRead=false;
+        await new Promise(resolve=>{window.returnBlocks=resolve});
+      }
+      return response;
+    }
   };
 }`;
 
@@ -57,16 +64,20 @@ try {
   await db.exec(await readFile('supabase/migrations/20261215000000_friends_sender_quota.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261215010000_friend_match_records.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261215030000_friend_notification_settings.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261215050000_friend_blocks.sql','utf8'));
   await isolatedBrowser(browser, async page => {
     page.setDefaultTimeout(5000);
     const errors=[], methods=new Set();
     page.on('pageerror',e=>errors.push(e.message));
     await page.exposeFunction('localRpc',async(id,name,args)=>{
-      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move','friend_notifications','friend_notification_settings','friend_match_record'].includes(name));
+      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move','friend_notifications','friend_notification_settings','friend_match_record','friend_blocks'].includes(name));
       const keys=Object.keys(args);
       if(name==='friends_mvp'){
         assert.ok(keys.every(k=>allowed.has(k)));
         methods.add(args.operation);
+      } else if(name==='friend_blocks') {
+        assert.ok(['block','list','unblock'].includes(args.p_action));
+        assert.deepEqual(keys.sort(),args.p_action==='list'?['p_action']:['p_action','p_peer']);
       } else if(name==='friend_match_record') {
         assert.deepEqual(keys,['p_peer']);
       } else if(name==='friend_notification_settings') {
@@ -113,6 +124,9 @@ try {
     await page.fill('#userSearchInput','@BOBBY');
     await page.click('#userSearchSubmit');
     await see('#userSearchResults','@bobby');
+    await click('#userSearchResults','Профиль');
+    assert.ok(await page.isVisible('#profileBlockButton'));
+    await page.click('#profileDialogCloseBtn');
     await page.evaluate(()=>{window.holdNextSession=true});
     await click('#userSearchResults','Добавить');
     await page.waitForFunction(()=>typeof window.resumeSession==='function');
@@ -135,6 +149,11 @@ try {
     assert.equal(duplicate.error.code,'PAIR_EXISTS');
     await login(1);
     await see('#incomingRequestsList','@alice');
+    await click('#incomingRequestsList','Профиль');
+    await page.click('#profileBlockButton');
+    await see('#profileBlockButton','Подтвердить блокировку');
+    await page.click('#profileDialogCloseBtn');
+    assert.equal((await db.query('select count(*)::int n from private_community.friend_blocks')).rows[0].n,0);
     await see('#friendAlertCount','1');
     await page.click('#friendAlerts');
     await see('#friendInboxList','@alice');
@@ -213,7 +232,63 @@ try {
     assert.ok(await page.locator('#friendProfileDialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
     await login(0);
     assert.equal(await page.locator('#profileMatches').textContent(),'');
+    // First click only arms the action. A delayed getSession cannot write as the next user.
+    await click('#friendsList','Профиль');
+    await see('#profileMatches',/Wins 1|Победы 1/);
+    await page.click('#profileBlockButton');
+    await page.evaluate(()=>{window.holdNextSession=true});
+    await page.click('#profileBlockButton');
+    await page.waitForFunction(()=>typeof window.resumeSession==='function');
     await login(1);
+    await page.evaluate(()=>{window.resumeSession();delete window.resumeSession;});
+    assert.equal((await db.query('select count(*)::int n from private_community.friend_blocks')).rows[0].n,0);
+    await page.setViewportSize({width:320,height:710});
+    await click('#friendsList','Профиль');
+    await see('#profileMatches',/losses 1|поражения 1/);
+    await page.click('#profileBlockButton');
+    await see('#profileDialogStatus','приостановит');
+    assert.ok(await page.locator('#friendProfileDialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await page.click('#profileBlockButton');
+    await see('#friendBlocksResult','Контакт заблокирован');
+    await see('#friendsGlobalBanner','Раздел друзей готов');
+    assert.equal(await page.locator('#countFriends').textContent(),'0');
+    assert.equal(await page.locator('#countInvites').textContent(),'0');
+    assert.equal(await page.locator('#profileDialogStatus').textContent(),'');
+    assert.equal(await page.locator('#friendInboxList').textContent(),'');
+    assert.equal(await page.locator('#friendsList').getByText('@alice').count(),0);
+    assert.equal(await page.evaluate(async()=> (await window.DragosFriendsAPI.searchUsers('alice')).data.length),0);
+    await page.click('#friendBlocksOpen');
+    await see('#friendBlocksList','@alice');
+    assert.ok(await page.locator('#friendBlocksDialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
+    await login(0);
+    assert.ok(await page.locator('#friendBlocksDialog').isHidden());
+    assert.equal(await page.locator('#friendBlocksList').textContent(),'');
+    assert.equal(await page.locator('#friendBlocksResult').textContent(),'');
+    assert.equal(await page.locator('#countFriends').textContent(),'0');
+    await page.click('#friendBlocksOpen');
+    await see('#friendBlocksStatus','Блокировок нет');
+    await login(1);
+    await page.evaluate(()=>window.pauseBlockRead=true);
+    await page.click('#friendBlocksOpen');
+    await page.waitForFunction(()=>typeof window.returnBlocks==='function');
+    await login(2);
+    await page.evaluate(()=>window.returnBlocks());
+    await page.click('#friendBlocksOpen');
+    await see('#friendBlocksStatus','Блокировок нет');
+    assert.equal(await page.locator('#friendBlocksList').textContent(),'');
+    await login(1);
+    await page.click('#friendBlocksOpen');
+    await see('#friendBlocksList','@alice');
+    await page.click('#friendBlocksList button');
+    await see('#friendBlocksList button','Подтвердить снятие');
+    await page.click('#friendBlocksList button');
+    await see('#friendBlocksResult','Твоя блокировка снята');
+    await see('#friendsList','@alice');
+    assert.equal(await page.locator('#countInvites').textContent(),'1');
+    await click('#friendsList','Профиль');
+    await see('#profileMatches',/losses 1|поражения 1/);
+    await page.click('#profileDialogCloseBtn');
+    console.log('PASS block UI → SQL: confirmation, interrupted write, unblock, hidden lists, stale response, restored score, 320 px');
     await click('#friendsList','Удалить');
     await click('#friendsList','Подтвердить');
     await see('#countFriends','0');

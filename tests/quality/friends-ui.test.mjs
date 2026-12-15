@@ -382,7 +382,7 @@ test('friends page preserves XSS-safe DOM creation, loading docs, and honest MVP
   assert.doesNotMatch(liveFriendsHtml, /<script[^>]+src=["']js\/friends-api\.js/i);
   assert.match(friendsHtml, /community-session\.js/);
   assert.match(friendsHtml, /js\/friends-api\.js/);
-  assert.match(friendsHtml, /js\/friends-ui\.js\?v=42-3/);
+  assert.match(friendsHtml, /js\/friends-ui\.js\?v=42-3&rooms=5-blocks/);
 
   // Shared Supabase client reuse & synchronous onAuthStateChange
   assert.match(friendsJs, /import\(['"]\.\/community-session\.js['"]\)/);
@@ -411,7 +411,7 @@ test('friends page preserves XSS-safe DOM creation, loading docs, and honest MVP
   assert.doesNotMatch(friendsJs, /isOwner|is_owner|\.owner\b/);
 
   // Accessibility & responsive CSS markers
-  assert.match(friendsHtml, /href="css\/friends\.css\?v=42-settings"/);
+  assert.match(friendsHtml, /href="css\/friends\.css\?v=42-blocks"/);
   assert.match(friendsHtml, /src="js\/friend-notifications\.js\?v=42-settings"/);
   assert.match(friendsCss, /prefers-reduced-motion:\s*reduce/);
   assert.match(friendsCss, /max-width:\s*359px/);

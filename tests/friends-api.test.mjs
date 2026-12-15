@@ -34,6 +34,15 @@ test('browser facade routes all methods and limits error disclosure', async () =
     assert.equal(result.ok,true);
     assert.deepEqual(result.data,['friends_mvp',{operation,...args}]);
   }
+  for(const [method,args,expected] of [
+    ['listBlockedUsers',[],{p_action:'list'}],
+    ['listBlockedUsers',[target],{p_action:'list',p_after:target}],
+    ['blockUser',[target],{p_action:'block',p_peer:target}],
+    ['unblockUser',[target],{p_action:'unblock',p_peer:target}]
+  ]) {
+    assert.deepEqual((await api[method](...args)).data,['friend_blocks',expected]);
+    assert.equal((await api[method]('bad-id')).error.code,'INVALID_INPUT');
+  }
   assert.equal((await api.removeFriend('x')).error.code,'INVALID_INPUT');
   client.rpc=async()=>({error:{code:'P0001',message:'PAIR_EXISTS'}});
   assert.equal((await api.sendFriendRequest(handle)).error.code,'PAIR_EXISTS');
@@ -48,6 +57,9 @@ test('browser facade routes all methods and limits error disclosure', async () =
 const uid = n => '00000000-0000-4000-8000-' + String(n).padStart(12,'0');
 const session = n => n ? {user:{id:uid(n)}} : null;
 const writes = [
+  ['block', api => api.blockUser(uid(4))],
+  ['unblock', api => api.unblockUser(uid(4))],
+  ['settings', (_,client) => friendsRpc(client,'friend_notification_settings',{p_friends:true,p_games:false})],
   ['send', api => api.sendFriendRequest('alice')],
   ['respond', api => api.respondToFriendRequest(uid(4),'accept')],
   ['remove', api => api.removeFriend(uid(4))],
@@ -77,7 +89,7 @@ for (const [label,sequence] of [
   ['A → B',[2]],['A → logout',[null]],['A → B → A',[2,1]],
   ['A → logout → A',[null,1]],['A → B → C',[2,3]]
 ]) {
-  test('S-01: cancel all eight writes before dispatch on '+label, async () => {
+  test('S-01: cancel all Friends writes before dispatch on '+label, async () => {
     const {client,api,change,calls}=fixture();
     const gate=Promise.withResolvers();
     let started=0;

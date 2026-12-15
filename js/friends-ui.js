@@ -6,6 +6,7 @@
  *   3. js/friends-ui.js
  */
 
+import { connectFriendBlocks } from './friend-blocks.js';
 import { clearRecord, showRecord } from './friend-record.js';
 import { observeFriendsAuth } from './friend-session.js';
 
@@ -433,6 +434,23 @@ export function initFriendsPage({
     destroyed: false,
   };
 
+  const blocks = connectFriendBlocks({
+    doc, isId:isStableUuid,
+    available: () => canUseSocialControls() &&
+      ['listBlockedUsers','blockUser','unblockUser'].every(method => typeof state.api[method] === 'function'),
+    call: (method, arg) => callFriendsApi(state.api, method, arg),
+    authFailure(error) {
+      if (!isAuthError(error)) return false;
+      isolateOnAuthFailure(error, { invalidateLoads:true });
+      return true;
+    },
+    changed() {
+      // Invalidate pre-block searches, room reads, pending actions and the previous inbox.
+      clearSocialState({ reason:'privacy' });
+      void refreshAll();
+    },
+  });
+
   function canRunAuthenticatedRequests() {
     if (state.destroyed || !state.authInitialized) return false;
     if (state.authStatus === 'authenticated') return Boolean(state.currentAuthUserId);
@@ -463,6 +481,7 @@ export function initFriendsPage({
   function setControlsEnabled(enabled, { keepRefresh = false } = {}) {
     const canAuth = canRunAuthenticatedRequests();
     const allowed = Boolean(enabled) && canAuth && !state.accessDeniedCode;
+    blocks?.enable(allowed);
     if (dom.refreshBtn) dom.refreshBtn.disabled = !(allowed || (keepRefresh && canAuth));
     if (dom.searchInput) dom.searchInput.disabled = !allowed;
     if (dom.searchSubmit) dom.searchSubmit.disabled = !allowed;
@@ -566,6 +585,7 @@ export function initFriendsPage({
   }
 
   function clearProfileDialogDom() {
+    blocks?.profile(null);
     clearRecord(dom.profileMatches);
     if (dom.profileAvatar) dom.profileAvatar.textContent = '🐾';
     if (dom.profileTitle) dom.profileTitle.textContent = 'Профиль';
@@ -627,6 +647,7 @@ export function initFriendsPage({
   function openProfileModal(user, { canInvite = false, contextText = '' } = {}, triggerEl = null) {
     if (!user || !dom.profileDialog || !canUseSocialControls()) return;
     state.activeProfileUser = user;
+    blocks?.profile(user);
     if (dom.profileAvatar) dom.profileAvatar.textContent = user.avatar || '🐾';
     if (dom.profileTitle) dom.profileTitle.textContent = user.displayName;
     if (dom.profileHandle) dom.profileHandle.textContent = user.username ? '@' + user.username : 'Логин не указан';
@@ -672,6 +693,7 @@ export function initFriendsPage({
   }
 
   function resetTransientUiState() {
+    blocks?.reset();
     state.searchQuery = '';
     state.searchResults = [];
     state.hasSearched = false;
@@ -769,6 +791,13 @@ export function initFriendsPage({
     }
 
     setControlsEnabled(false);
+
+    if (reason === 'privacy') {
+      for (const el of [dom.friendsList, dom.incomingList, dom.outgoingList, dom.incomingGameInvites, dom.outgoingGameInvites]) {
+        el?.replaceChildren();
+      }
+      return;
+    }
 
     if (reason === 'signed_out') {
       setBanner('auth', 'Требуется вход в аккаунт', ERROR_MESSAGES.AUTH_REQUIRED, {
@@ -1793,6 +1822,7 @@ export function initFriendsPage({
   }
 
   function destroy() {
+    blocks?.reset();
     state.destroyed = true;
     win?.DragosFriendRoom?.close();
     win?.DragosFriendInbox?.reset();

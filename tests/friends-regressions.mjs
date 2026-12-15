@@ -100,6 +100,12 @@ await isolatedBrowser(browserPath, async page => {
           if (window.mode === 'unmigrated_inbox' && name === 'friend_notifications') {
             return { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.friend_notifications' } };
           }
+          if (name === 'friend_blocks') {
+            if (window.mode === 'old_backend') return { data:null,error:{code:'PGRST202'} };
+            if (window.mode === 'wrong_peer') return { data:{userId:session.user.id,status:'blocked'},error:null };
+            if (window.mode === 'wrong_action') return { data:{userId:args.p_peer,status:'unblocked'},error:null };
+            return { data:{items:[],next:null},error:null };
+          }
           if (name === 'friends_mvp') {
             const peer = { userId: '00000000-0000-4000-8000-000000000002', username: 'bobby', displayName: 'Bobby', avatar: '🦊' };
             if (args.operation === 'friends') return { data: [peer], error: null };
@@ -195,6 +201,34 @@ await isolatedBrowser(browserPath, async page => {
     return { hidden: b.hidden, ariaLabel: b.getAttribute('aria-label') };
   });
   assert.deepEqual(stagedBtn, { hidden: true, ariaLabel: null });
+
+  // A blocked list must fail closed on the previous schema. Never report a
+  // successful write on a mismatched acknowledgment, even if ok=true.
+  await page.evaluate(() => { window.mode = 'old_backend'; });
+  await page.click('#friendBlocksOpen');
+  await page.locator('#friendBlocksStatus').filter({hasText:'No confirmation'}).waitFor();
+  assert.equal(await page.locator('#friendBlocksList').textContent(),'');
+  await page.click('#friendBlocksClose');
+  await page.locator('#friendsList button').filter({hasText:'Профиль'}).first().click();
+  for (const mode of ['old_backend','wrong_peer','wrong_action']) {
+    await page.evaluate(m=>{window.mode=m;},mode);
+    await page.click('#profileBlockButton');
+    await page.locator('#profileBlockButton').filter({hasText:'Confirm block'}).waitFor();
+    await page.click('#profileBlockButton');
+    await page.locator('#profileDialogStatus').filter({hasText:'No confirmation'}).waitFor();
+    assert.ok(await page.isVisible('#friendProfileDialog'));
+    assert.equal(await page.locator('#friendBlocksResult').textContent(),'');
+    assert.equal(await page.locator('#countFriends').textContent(),'1');
+  }
+  await page.click('#profileDialogCloseBtn');
+  await page.evaluate(() => { window.mode='blocked'; });
+  await page.click('#friendBlocksOpen');
+  await page.locator('#friendsGlobalBanner[data-state="auth"]').waitFor();
+  assert.ok(await page.isHidden('#friendBlocksDialog'));
+  assert.ok(await page.isHidden('#friendBlocksOpen'));
+  assert.equal(await page.locator('#friendBlocksList').textContent(),'');
+  assert.equal(await page.locator('#friendBlocksStatus').textContent(),'');
+  console.log('PASS block permissions: unconfigured RPC, peer/action mismatch, profile denial, EN at 320px');
 
   // D-02: PostgREST PGRST301 on play_friend_move reports unavailable room / check login
   await page.setViewportSize({ width: 1280, height: 844 });
