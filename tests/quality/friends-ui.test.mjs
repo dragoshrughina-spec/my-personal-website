@@ -411,7 +411,8 @@ test('friends page preserves XSS-safe DOM creation, loading docs, and honest MVP
   assert.doesNotMatch(friendsJs, /isOwner|is_owner|\.owner\b/);
 
   // Accessibility & responsive CSS markers
-  assert.match(friendsHtml, /href="css\/friends\.css\?v=42-2"/);
+  assert.match(friendsHtml, /href="css\/friends\.css\?v=42-settings"/);
+  assert.match(friendsHtml, /src="js\/friend-notifications\.js\?v=42-settings"/);
   assert.match(friendsCss, /prefers-reduced-motion:\s*reduce/);
   assert.match(friendsCss, /max-width:\s*359px/);
   for (const method of REQUIRED_API_METHODS) {

@@ -56,18 +56,21 @@ try {
   await db.exec(await readFile('supabase/migrations/20261214020000_friends_abuse_and_room_lifecycle.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261215000000_friends_sender_quota.sql','utf8'));
   await db.exec(await readFile('supabase/migrations/20261215010000_friend_match_records.sql','utf8'));
+  await db.exec(await readFile('supabase/migrations/20261215030000_friend_notification_settings.sql','utf8'));
   await isolatedBrowser(browser, async page => {
     page.setDefaultTimeout(5000);
     const errors=[], methods=new Set();
     page.on('pageerror',e=>errors.push(e.message));
     await page.exposeFunction('localRpc',async(id,name,args)=>{
-      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move','friend_notifications','friend_match_record'].includes(name));
+      assert.ok(ids.includes(id) && ['friends_mvp','friend_room','play_friend_move','friend_notifications','friend_notification_settings','friend_match_record'].includes(name));
       const keys=Object.keys(args);
       if(name==='friends_mvp'){
         assert.ok(keys.every(k=>allowed.has(k)));
         methods.add(args.operation);
       } else if(name==='friend_match_record') {
         assert.deepEqual(keys,['p_peer']);
+      } else if(name==='friend_notification_settings') {
+        assert.deepEqual(keys.sort(),keys.length ? ['p_friends','p_games'] : []);
       } else if(name==='friend_notifications') {
         assert.deepEqual([...keys].sort(),args.p_action==='read'?['p_action','p_id']:['p_action']);
       } else assert.deepEqual([...keys].sort(),name==='friend_room'?['p_invite_id']:['p_cell','p_invite_id','p_revision']);
@@ -100,6 +103,7 @@ try {
       await page.evaluate(id=>window.switchUser(id),ids[i]);
       await see('#friendsGlobalBanner','Раздел друзей готов');
     }
+    await page.addInitScript(()=>Object.defineProperty(navigator,'language',{value:'ru-RU'}));
     await page.goto(origin+'/friends.html');
     await see('#friendsGlobalBanner','Требуется вход');
     assert.equal(methods.size,0);
@@ -113,7 +117,7 @@ try {
     await click('#userSearchResults','Добавить');
     await page.waitForFunction(()=>typeof window.resumeSession==='function');
     await login(2);
-    await page.evaluate(()=>window.resumeSession());
+    await page.evaluate(()=>{window.resumeSession();delete window.resumeSession;});
     await page.locator('#friendAlerts:not([hidden])').waitFor();
     assert.equal(methods.has('send'),false,'old click must never dispatch for the new user');
     assert.equal((await db.query('select count(*)::int n from private_community.friend_links')).rows[0].n,0);
@@ -156,6 +160,18 @@ try {
     await see('#friendInboxList','Теперь вы друзья');
     await page.click('#friendReadAll');
     await see('#friendInboxStatus','Всё прочитано');
+    await page.click('#friendPreferenceTitle');
+    await page.locator('#notifyGames:enabled').waitFor();
+    assert.equal(await page.isChecked('#notifyGames'),true);
+    await page.uncheck('#notifyGames');
+    await page.click('#friendPreferenceSave');
+    await see('#friendPreferenceStatus','Настройки сохранены');
+    await page.click('#friendInboxClose');
+    await page.click('#friendAlerts');
+    await page.click('#friendPreferenceTitle');
+    await page.locator('#notifyGames:enabled').waitFor();
+    assert.equal(await page.isChecked('#notifyGames'),false);
+    assert.equal(await page.isChecked('#notifyFriends'),true);
     await page.click('#friendInboxClose');
     await page.selectOption('#inviteFriendSelect',ids[1]);
     await page.click('#quickGameInviteSubmit');
@@ -163,6 +179,7 @@ try {
     await login(1);
     await click('#incomingGameInvites','Принять');
     await see('#incomingGameInvites','Согласие подтверждено');
+    assert.equal((await db.query("select count(*)::int n from private_community.friend_notifications where kind='game_accepted'")).rows[0].n,0);
     await click('#incomingGameInvites','Открыть партию');
     await see('#friendRoomStatus','ход соперника');
     await login(0);
@@ -203,13 +220,23 @@ try {
     await see('#countInvites','0');
     await page.click('#friendAlerts');
     await see('#friendInboxList','@alice');
-    await page.evaluate(()=>window.switchUser(null));
+    await page.click('#friendPreferenceTitle');
+    await page.locator('#notifyGames:enabled').waitFor();
+    assert.equal(await page.isChecked('#notifyGames'),true,'second account has separate choices');
+    await page.uncheck('#notifyFriends');
+    await page.evaluate(()=>{window.holdNextSession=true});
+    await page.click('#friendPreferenceSave');
+    await page.waitForFunction(()=>typeof window.resumeSession==='function');
+    await page.evaluate(()=>{window.switchUser(null);window.resumeSession();});
+    assert.ok(await page.locator('#friendPreferenceOptions').isHidden());
+    assert.equal(await page.locator('#friendPreferenceStatus').textContent(),'');
+    assert.equal((await db.query('select count(*)::int n from private_community.friend_notification_preferences')).rows[0].n,1);
     assert.equal(await page.locator('#friendInbox').isVisible(),false);
     assert.equal(await page.locator('#friendInboxList').textContent(),'');
     assert.equal(await page.locator('#friendAlerts').isVisible(),false);
     await see('#friendsGlobalBanner','Требуется вход');
     assert.equal(methods.size,9);
     assert.deepEqual(errors,[]);
-    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, scores, notification delivery/read and sign-out, three simulated identities including a switch before sending');
+    console.log('PASS Preview UI → Friends API → local SQL, all nine methods, room creation, X/O moves, scores, notification settings, delivery/read and sign-out, three simulated identities including a switch before sending');
   });
 } finally { await db.close(); }

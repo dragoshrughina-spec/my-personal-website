@@ -120,6 +120,7 @@ await isolatedBrowser(browserPath, async page => {
               };
             }
           }
+          if (name === 'friend_notification_settings') return {error:{code:'PGRST202'},data:null};
           if (name === 'friend_notifications') {
             window.inboxCalls = (window.inboxCalls || 0) + 1;
             const items = Array.from({ length: 20 }, (_, i) => ({
@@ -154,6 +155,7 @@ await isolatedBrowser(browserPath, async page => {
     }
   `;
 
+  await page.addInitScript(()=>Object.defineProperty(navigator,'language',{value:'en-US'}));
   await page.route('**/*', route => servePreview(route, runtimeSdk));
   await page.addInitScript(() =>
     localStorage.setItem(
@@ -170,6 +172,10 @@ await isolatedBrowser(browserPath, async page => {
   await page.locator('#friendAlerts:not([hidden])').waitFor();
   await page.click('#friendAlerts');
   await page.locator('#friendInboxList li.unread').waitFor();
+  await page.click('#friendPreferenceTitle');
+  await page.locator('#friendPreferenceStatus').filter({hasText:'No confirmation'}).waitFor();
+  assert.ok(await page.isHidden('#friendPreferenceOptions'));
+  assert.equal(await page.locator('#friendInboxTitle').textContent(),'Notifications');
   const noOverflow320 = await page.locator('#friendInbox').evaluate(d => d.scrollWidth <= d.clientWidth);
   assert.equal(noOverflow320, true);
 

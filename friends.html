@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css?v=ux41">
 <link rel="stylesheet" href="css/friend-room.css?v=42-1">
-<link rel="stylesheet" href="css/friends.css?v=42-2">
+<link rel="stylesheet" href="css/friends.css?v=42-settings">
 <link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
@@ -49,7 +49,7 @@
     </div>
     <div class="friends-hero-actions">
       <button type="button" class="again friends-btn-primary" id="friendAlerts" aria-haspopup="dialog" hidden>
-        <span aria-hidden="true">🔔</span> Уведомления <span id="friendAlertCount"></span>
+        <span aria-hidden="true">🔔</span> <span id="friendAlertsText">Уведомления</span> <span id="friendAlertCount"></span>
       </button>
       <button type="button" class="again friends-btn-secondary" id="friendsRefresh">↻ Обновить</button>
     </div>
@@ -188,6 +188,16 @@
       <h2 id="friendInboxTitle">Уведомления</h2>
       <button type="button" class="again friends-btn-secondary friends-btn-sm" id="friendInboxClose" autofocus>Закрыть</button>
     </div>
+    <details id="friendPreferences">
+      <summary id="friendPreferenceTitle">Что присылать</summary>
+      <p id="friendPreferenceStatus" role="status"></p>
+      <fieldset id="friendPreferenceOptions" hidden disabled>
+        <label><input type="checkbox" id="notifyFriends"> <span id="notifyFriendsText"></span></label>
+        <label><input type="checkbox" id="notifyGames"> <span id="notifyGamesText"></span></label>
+        <small id="friendPreferenceHint"></small>
+        <button type="button" class="again friends-btn-mint" id="friendPreferenceSave">Сохранить</button>
+      </fieldset>
+    </details>
     <p id="friendInboxStatus" class="friends-status" role="status"></p>
     <button type="button" class="again friends-btn-mint" id="friendReadAll" disabled>Прочитать все</button>
     <ul id="friendInboxList"></ul>
@@ -240,7 +250,7 @@
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
-<script type="module" src="js/friend-notifications.js?v=42-p1"></script>
+<script type="module" src="js/friend-notifications.js?v=42-settings"></script>
 <script type="module" src="js/friend-room.js?v=42-score"></script>
 <script type="module">
   // friends-api.js и интерфейс используют общий js/community-session.js.

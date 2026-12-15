@@ -20,6 +20,7 @@ state.notifications ??= [
   {id:crypto.randomUUID(),kind:'friend_request',username:orion.username,createdAt:now(),read:false},
   {id:crypto.randomUUID(),kind:'game_invite',username:luna.username,createdAt:new Date(Date.now()-60000).toISOString(),read:false}
 ];
+state.noticeSettings ??= {friends:true,games:true};
 function save() { sessionStorage.setItem(key,JSON.stringify(state)); }
 save();
 const session = () => state.signedIn ? {user:{id:uuid(1)}} : null;
@@ -193,6 +194,12 @@ export const client={
       }
       case 'friends_mvp': return friends(args);
       case 'friend_notifications': return notifications(args);
+      case 'friend_notification_settings':
+        if (Object.keys(args).length) {
+          if (typeof args.p_friends !== 'boolean' || typeof args.p_games !== 'boolean') return fail('INVALID_OPERATION');
+          state.noticeSettings={friends:args.p_friends,games:args.p_games};
+        }
+        return ok(state.noticeSettings);
       case 'friend_room': return friendRoom(args,false);
       case 'play_friend_move': return friendRoom(args,true);
       case 'community_account_can_participate': return ok(true);

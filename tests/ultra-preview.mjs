@@ -55,12 +55,18 @@ try {
         }
       }
     }
+    await page.addInitScript(()=>Object.defineProperty(navigator,'language',{value:'ru'}));
     await page.goto(base+'friends.html');
     await page.locator('#friendsList').filter({hasText:'@luna'}).waitFor();
     await page.setViewportSize({width:320,height:800});
     await page.waitForSelector('#friendAlertCount:text-is("2")');
     await page.click('#friendAlerts');
     await page.waitForSelector('#friendInboxList li.unread');
+    await page.click('#friendPreferenceTitle');
+    await page.locator('#notifyFriends:enabled').waitFor();
+    await page.uncheck('#notifyFriends');
+    await page.click('#friendPreferenceSave');
+    await page.locator('#friendPreferenceStatus').filter({hasText:'Настройки сохранены'}).waitFor();
     assert.ok(await page.locator('#friendInbox').evaluate(d=>d.scrollWidth<=d.clientWidth));
     if(shots) await page.screenshot({path:join(shots,'inbox-320.png')});
     await page.locator('#friendInboxList button').filter({hasText:'@orion'}).click();

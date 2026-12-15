@@ -8,6 +8,7 @@ const db = new PGlite();
 const sql = async (file) => db.exec(await readFile(new URL(file, import.meta.url), 'utf8'));
 const rows = async (query, args=[]) => (await db.query(query,args)).rows;
 const value = async (query,args=[]) => (await rows('select '+query+' as result',args))[0].result;
+import { migrations as chain } from './fixtures/friends-migrations.mjs';
 const migrations = [
   '20261204000000_stage3_admin_roles_support.sql',
   '20261204010000_atomic_admin.sql',
@@ -139,6 +140,54 @@ try {
   assert.deepEqual(await inbox(),empty);
   assert.deepEqual(await profiles(),[initial[2]]);
   console.log('PASS five notification events, roles, projection, upsert, read isolation and retention');
+  // Install on top of populated inboxes. Opting out cannot erase or mark past events.
+  for(const file of chain.slice(chain.indexOf('20261214020000_friends_abuse_and_room_lifecycle.sql'),chain.indexOf('20261215030000_friend_notification_settings.sql')+1)) {
+    await db.exec('reset role');
+    await sql('../supabase/migrations/'+file);
+  }
+  const prefs=(...args)=>args.length
+    ? value('public.friend_notification_settings(p_games=>$2,p_friends=>$1)',args)
+    : value('public.friend_notification_settings()');
+  const enabled={friends:true,games:true};
+  await db.exec('set role anon');
+  await assert.rejects(prefs(),/permission denied/);
+  await login(b);
+  await assert.rejects(rows('select * from private_community.friend_notification_preferences'),/permission denied/);
+  await assert.rejects(value('public.friend_notification_settings(p_games=>true)'),/INVALID_OPERATION/);
+  assert.deepEqual(await prefs(),enabled);
+  assert.deepEqual(await prefs(false,true),{friends:false,games:true});
+  assert.deepEqual(await inbox(),latest);
+  await login(c);
+  assert.deepEqual(await prefs(),enabled);
+  await prefs(false,true);
+  const muted=await rpc('send',{handle:'bobby'});
+  await login(b);
+  assert.deepEqual(await inbox(),latest);
+  await rpc('respond',{target:muted.id,decision:'accept'});
+  await login(c);
+  assert.deepEqual(await inbox(),empty);
+  const delivered=await invite(b);
+  await login(b);
+  assert.equal((await inbox()).items[0].username,'carol');
+  await respond(delivered,'decline');
+  const beforeMute=await inbox();
+  await prefs(true,false);
+  await login(c);
+  assert.equal((await inbox()).items[0].kind,'game_declined');
+  const silent=await invite(b);
+  await login(b);
+  assert.deepEqual(await inbox(),beforeMute);
+  await respond(silent,'accept');
+  await login(c);
+  assert.equal((await inbox()).items[0].kind,'game_accepted');
+  await login(b);
+  assert.deepEqual(await prefs(true,true),enabled);
+  await db.exec('reset role');
+  await db.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1",[b]);
+  await login(b);
+  await assert.rejects(prefs(),/PROFILE_REQUIRED/);
+  await assert.rejects(prefs(false,false),/PROFILE_REQUIRED/);
+  console.log('PASS notification preferences: opt-in, mute by category, retention, recipient isolation, restrictions');
 } catch(error) {
   console.error(error.code, error.message.slice(0,260), error.stack?.match(/friend-notifications.mjs:\d+/)?.[0]);
   process.exitCode=1;
