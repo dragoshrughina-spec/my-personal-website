@@ -1,0 +1,28 @@
+#chess :is(p, li) { line-height: 1.5; }
+#chess :is(.game-card, form, label, input, ul, li) { min-width: 0; max-width: 100%; }
+#chess .game-card p { min-height: 0; margin: 8px 0; }
+#chess .game-card form { width: 100%; margin: 12px 0; }
+#chess .game-card label { display: block; font-weight: 500; }
+#chess input {
+  font: 1rem var(--dsv-font-sans);
+  color: var(--dsv-ink);
+  background: var(--dsv-surface);
+  border: var(--dsv-border-thin) solid currentColor;
+  border-radius: var(--dsv-radius-sm);
+  padding: 8px 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+#chess :is(input, button, a) { min-height: var(--dsv-touch-min); }
+#chess .again { margin: 0; padding: 7px 12px; font-size: 1rem; background: var(--dsv-surface); }
+#chess button[type="submit"] { background: var(--dsv-accent-mint); }
+#chess button:disabled { cursor: wait; opacity: .65; }
+#chess .chess-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+#chess :is(.game-card, #chessPrivacy, #chessAccount, #chessInvite) { font-size: var(--dsv-text-sm); }
+#chess .game-card a { display: inline-flex; align-items: center; margin: 8px 0; }
+#chess .chess-results { width: 100%; }
+#chess .chess-results ul { list-style: none; margin: 0; padding: 0; }
+#chess .chess-results li { border-top: var(--dsv-border-thin) solid var(--ink); padding-block: 6px; }
+#chess .chess-results b { display: block; }
+#chess :is(#chessInvite a, #chessAccount a) { display: inline-block; padding-block: 10px; color: var(--dsv-ink); }
+#chess [role="status"]:empty { margin: 0; }

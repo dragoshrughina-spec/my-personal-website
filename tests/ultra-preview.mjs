@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 
 const [browser, shots] = process.argv.slice(2);
 const temp = await mkdtemp(join(tmpdir(),'dragos-demo-check-'));
-const pages = ['index','account','friends','links','games','button','pixel','posts','chats'];
+const pages = ['index','account','friends','links','games','button','pixel','chess','posts','chats'];
 let server;
 try {
   if (shots) await mkdir(shots, {recursive:true});
@@ -56,6 +56,14 @@ try {
       }
     }
     await page.addInitScript(()=>Object.defineProperty(navigator,'language',{value:'ru'}));
+    await page.goto(base+'chess.html');
+    await page.locator('#chessProfiles input').first().fill('local_demo');
+    await page.locator('#chessProfiles button').filter({hasText:'Сохранить'}).first().click();
+    await page.locator('#chessAccount').filter({hasText:'Имя сохранено'}).waitFor();
+    await page.reload();
+    await page.locator('#chessProfiles input:enabled').first().waitFor();
+    assert.equal(await page.inputValue('#chesscomHandle'),'local_demo');
+    assert.equal(await page.locator('#chessProfiles button[type=submit]:visible').count(),0);
     await page.goto(base+'chats.html');
     await page.locator('.chat-answer').first().click();
     await page.fill('#chatSend textarea','Мой ответ @demo');

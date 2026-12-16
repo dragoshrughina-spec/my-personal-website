@@ -50,3 +50,8 @@ C2. Вкладки работают с одной транзакционной �
 Изменения в js/button-game.js, tests/button-integration.mjs.
 База cd5a57d8e199f007f3146eaaaa8ccc42a23a459f. CI failure https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704968891
 Далее — проверить исправление в CI и завершить E, G и H.
+
+E. Профили Chess.com и Lichess доступны из игр и аккаунта. Имена сохраняются в браузере раздельно по UUID, не подтверждают владение и не переносятся между устройствами. Автоматическая проверка разрешений отклонила расширенный вариант с новой миграцией и сетевыми модулями для этой подзадачи. Выбран локальный вариант. По явной кнопке выполняются публичные GET без авторизации, предусмотрены тайм-аут, кэш 10 минут и пауза после 429. Приглашение оформляется на Lichess. В демо сетевой код исключён. После первого тайм-аута восстановления имени исключён ввод до инициализации сессии. Пройдены тест отсроченной идентификации, шахматные тесты RU/EN с имитацией ответов, ошибка профиля, 403, 404, 429, 10 страниц демо × 6 ширин и F5. Внешний CORS, реальные профили и OAuth не проверялись.
+Изменения в chess.html, css/chess.css, js/chess.js, tests/chess-browser.mjs, games.html, games/tic-tac-toe.js, account.html, preview/demo-build.mjs, tests/ultra-preview.mjs, .github/workflows/quality.yml.
+База bc79a63e9a8fa4f15a030dc6bfd03a215e2daed0. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49798105450
+Далее — мобильная проверка G и фиксация кандидата H.

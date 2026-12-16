@@ -8,7 +8,7 @@ const source = fileURLToPath(new URL('../',import.meta.url));
 const out = resolve(process.argv[2] || join(tmpdir(),'dragos-v42-demo'));
 const read = async p => (await readFile(join(source,p),'utf8')).replaceAll('\r\n','\n');
 const files = new Map();
-const pages=['index','account','friends','chats','posts','games','button','pixel','links'];
+const pages=['index','account','friends','chats','posts','games','button','pixel','chess','links'];
 for(const page of pages) {
   const html=(await read(page+'.html'))
     .replace(/<link\b[^>]*https?:[^>]*>/g,'')
@@ -26,12 +26,17 @@ for(const page of pages) {
   if (!html.includes('data-demo-banner') || !html.includes(policy)) throw Error('Missing demo markers on '+page);
   files.set(page+'.html',html);
 }
-for(const file of ['style','bot-game','button-game','pixel','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
+for(const file of ['style','bot-game','button-game','pixel','chess','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
 for(const file of ['account-indicator','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','pixel','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
+// Keep only the local profile form. No third-party URLs, credentials or network code.
+const chess=await read('js/chess.js');
+const begin=chess.indexOf("import { socialText as t } from './social-locale.js'");
+if(begin<0 || !chess.includes('const offline = !!document.querySelector')) throw Error('Review offline chess boundary');
+files.set('js/chess.js',"const cache = new Map();\nconst playLinks = null;\n"+chess.slice(begin));
 files.set('games/bot-engine.js',await read('games/bot-engine.js'));
 files.set('games/tic-tac-toe.js',await read('games/tic-tac-toe.js'));
 files.set('js/account.js',(await read('js/account.js')).replace(/const returnTo = '[^']+';/,"const returnTo = 'account.html';"));
