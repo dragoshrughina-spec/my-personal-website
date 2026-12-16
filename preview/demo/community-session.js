@@ -180,6 +180,25 @@ function friendRoom({p_invite_id:id,p_cell:cell,p_revision:revision},write) {
   }
   return ok(room);
 }
+const countKey = 'dragos:demo:counter';
+function counter() {
+  return JSON.parse(localStorage.getItem(countKey)) || { total:state.clicks ?? 18, batches:{} };
+}
+function saveBatch({expected_player, batch_id, clicks}) {
+  if (expected_player !== session()?.user.id) return fail('AUTH_REQUIRED');
+  if (!/^\d+-[a-f0-9-]{36}$/i.test(batch_id) || !Number.isInteger(clicks) || clicks<1 || clicks>100) return fail('invalid_batch');
+  return navigator.locks.request(countKey, () => {
+    if (expected_player !== session()?.user.id) return fail('AUTH_REQUIRED');
+    const data=counter();
+    if (data.batches[batch_id] && data.batches[batch_id]!==clicks) return fail('invalid_batch');
+    if (!data.batches[batch_id]) {
+      data.total+=clicks;
+      data.batches[batch_id]=clicks;
+      localStorage.setItem(countKey, JSON.stringify(data));
+    }
+    return ok(null);
+  });
+}
 export const client={
   simulatedOpponent:true,
   auth:{
@@ -206,10 +225,11 @@ export const client={
   },
   async rpc(name,args={}){
     if(name==='button_stats'){
+      const clicks=counter().total;
       const leaders=Array.from({length:9},(_,i)=>({username:'bot_'+i,score:(9-i)*7,avatar:'🤖'}));
-      leaders.push({username:state.profile.username,score:state.clicks,avatar:state.profile.avatar});
+      leaders.push({username:state.profile.username,score:clicks,avatar:state.profile.avatar});
       leaders.sort((a,b)=>b.score-a.score);
-      return ok({leaders,mine:state.clicks,total:state.clicks+315,place:leaders.findIndex(p=>p.username===state.profile.username)+1});
+      return ok({leaders,mine:session()?clicks:0,total:clicks+315,place:session()?leaders.findIndex(p=>p.username===state.profile.username)+1:null});
     }
     if(!session()) return fail('AUTH_REQUIRED');
     switch(name){
@@ -236,7 +256,7 @@ export const client={
       case 'profile_is_site_owner': return ok(false);
       case 'community_my_support_requests': return ok([]);
       case 'available_community_username': return ok(!people.some(p=>p.username===args.candidate));
-      case 'save_button_batch': state.clicks+=args.clicks; return ok(null);
+      case 'save_button_batch': return saveBatch(args);
       default: return fail('REQUEST_FAILED');
     }
   }

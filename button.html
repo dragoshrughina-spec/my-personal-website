@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
+<link rel="stylesheet" href="css/button-game.css">
 </head>
 <body class="dsv-public dsv-button-page">
 <div class="wrap">
@@ -41,8 +42,9 @@
 <main id="buttonGame" class="panel on press-game"><a href="games.html">← Все игры</a><h1>Кнопка бессмысленности</h1><p>Зачем? А зачем тебе знать?</p>
 <button id="pointButton" disabled>Жми!</button><p id="accessHint">Проверяем сессию…</p><a href="account.html">Мой аккаунт</a>
 <p>Мои нажатия <strong id="myClicks">—</strong> · Всего <strong id="totalClicks">—</strong> · Моё место <strong id="myPlace">—</strong></p><p id="saveClicks" role="status"></p>
-<h2>ТОП-3 чемпионов по бессмысленности</h2><ol id="leaders"></ol><button class="again" id="moreRanks" aria-expanded="false">Показать ТОП-10</button></main>
-<script type="module" src="js/button-game.js"></script><footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
+<p id="rankError" hidden role="status"></p>
+<h2 id="rankTitle">ТОП-3 чемпионов по бессмысленности</h2><ol id="leaders"></ol><button class="again" id="moreRanks" aria-expanded="false" aria-controls="leaders">Показать ТОП-10</button></main>
+<script type="module" src="js/button-game.js?v=42-2"></script><footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>

@@ -13,3 +13,8 @@ B. Три уровня, случайный первый ход или выбор
 Изменения в games.html, games/tic-tac-toe.js, games/bot-engine.js, css/bot-game.css, tests/bot-browser.mjs, tests/quality/bot-game.test.mjs, tests/game-center-mobile.mjs, preview/demo-build.mjs, .github/workflows/quality.yml.
 База cd8acc505685b8268fa2f689dd44c45b2f565f6c. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703643469
 Далее — C и D.
+
+C. Кнопка хранит очередь по пользователю с Web Locks, раздельно показывает неподтверждённые нажатия и подтверждённый рейтинг. Старая схема и результаты сохранены. Тест button-integration в группе C прошёл на PGlite с миграцией 4.1 и Edge. Проверены потеря ответа, F5, смена пользователя и выход, 120 нажатий в двух вкладках, ТОП, касания и ширины 320–1440. Демо проверено отдельно, счёт 18 → 19 → 19 после F5. Демо имитирует счёт отдельно от сервера. Для очереди нужен защищённый контекст с Web Locks.
+Изменения в button.html, css/button-game.css, js/button-game.js, tests/button-integration.mjs, preview/demo-build.mjs, preview/demo/community-session.js, .github/workflows/quality.yml.
+База fae7492e4efdd5e7e0afe0d6a2e4d2f8cb36dac0. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703828908
+Далее — сервер D, Canvas, управление и F.

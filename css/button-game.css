@@ -1,0 +1,11 @@
+/* Limit double-tap handling to the game control. Keep page scrolling and pinch zoom. */
+#pointButton {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#buttonGame :is(h1, h2, li, #saveClicks, #accessHint) { overflow-wrap: anywhere; }
+#buttonGame #saveClicks { min-height: 1.5em; font-variant-numeric: tabular-nums; }
+#buttonGame #leaders { padding-inline-start: 0; list-style: none; }

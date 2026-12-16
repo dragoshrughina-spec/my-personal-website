@@ -64,6 +64,7 @@ jobs:
           node tests/preview-auth.mjs "$browser"
           node tests/chat-session.mjs "$browser"
           node tests/chat-replies.mjs "$pg" "$browser"
+          node tests/button-integration.mjs "$pg" "$browser"
           node tests/bot-browser.mjs "$browser"
           node tests/game-center-mobile.mjs . "$browser"
           node tests/game-admin-release.mjs . HEAD "$browser"
