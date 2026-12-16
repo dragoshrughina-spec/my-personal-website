@@ -1,4 +1,5 @@
 // Offline-only fixture, copied into the local build instead of the Supabase module.
+import { demoPixel } from './demo-pixel.js';
 const key = 'dragos-offline-demo-42';
 const uuid = n => '00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const user = (n,username,displayName,avatar) => ({userId:uuid(n),username,displayName,avatar});
@@ -224,6 +225,7 @@ export const client={
     };
   },
   async rpc(name,args={}){
+    if (name.startsWith('pixel_')) return demoPixel(name,args,session()?state.profile:null);
     if(name==='button_stats'){
       const clicks=counter().total;
       const leaders=Array.from({length:9},(_,i)=>({username:'bot_'+i,score:(9-i)*7,avatar:'🤖'}));

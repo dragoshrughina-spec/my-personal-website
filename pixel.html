@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Пиксель Батл — Драгош всегда онлайн</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#C9B8FF">
+<meta property="og:site_name" content="Драгош всегда онлайн">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=ux31">
+<link rel="stylesheet" href="css/game-center.css">
+<link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
+<link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
+<link rel="stylesheet" href="css/public-v4.css?v=42-1">
+<link rel="stylesheet" href="css/pixel.css">
+</head>
+<body class="dsv-public dsv-pixel-page">
+<div class="wrap">
+
+<header class="site-navigation">
+  <a class="dsv-skip-link" href="#pixelGame">Перейти к содержимому</a>
+  <div class="dsv-nav-lead">
+    <a class="account-entry" href="account.html">Войти</a>
+    <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
+  </div>
+  <nav class="dsv-nav-links" aria-label="Разделы">
+    <a href="index.html">Привет</a>
+    <a href="links.html">Ссылки</a>
+    <a href="games.html" aria-current="page">Сыграть</a>
+    <a href="posts.html">Посты</a>
+    <a href="chats.html">Чаты</a>
+    <a href="friends.html">Друзья</a>
+  </nav>
+</header>
+
+<main class="panel on" id="pixelGame">
+  <a href="games.html" data-en="← All games">← Все игры</a>
+  <h1>Pixel Battle</h1>
+  <p id="pixelEvent" role="status" data-en="Loading the board…">Загружаем поле…</p>
+  <div class="pixel-layout">
+    <div>
+      <div class="pixel-tools">
+        <button id="pixelOut" aria-label="Уменьшить" data-label="Zoom out">−</button>
+        <button id="pixelFit" data-en="Fit">Всё поле</button>
+        <button id="pixelIn" aria-label="Увеличить" data-label="Zoom in">+</button>
+        <button id="pixelRefresh" data-en="Sync">Обновить</button>
+      </div>
+      <canvas id="pixelBoard" width="600" height="600" tabindex="0" aria-label="Игровое поле" data-label="Pixel board" aria-describedby="pixelHelp"></canvas>
+      <p id="pixelHelp" data-en="Tap or use arrow keys to pick a cell. Drag to pan. Pinch or scroll to zoom. Only the button paints.">Выбери клетку касанием или стрелками. Двигай поле пальцем или мышью. Меняй масштаб двумя пальцами или колёсиком. Рисует только кнопка.</p>
+    </div>
+    <section aria-labelledby="pixelChoose">
+      <h2 id="pixelChoose" data-en="Your move">Твой ход</h2>
+      <div id="pixelPalette" role="group" aria-label="Палитра" data-label="Palette"></div>
+      <div class="pixel-tools">
+        <label>X <input id="pixelX" type="number" inputmode="numeric" min="1" step="1"></label>
+        <label>Y <input id="pixelY" type="number" inputmode="numeric" min="1" step="1"></label>
+        <output id="pixelHex"></output>
+      </div>
+      <p id="pixelAccess"></p>
+      <button id="pixelPlace" disabled data-en="Place pixel">Закрасить</button>
+      <p id="pixelResult" role="status"></p>
+      <h2 data-en="Leaderboard">Лидеры</h2>
+      <p id="pixelStats"></p>
+      <ol id="pixelLeaders"></ol>
+      <button id="pixelMore" aria-expanded="false" data-en="Show top 10">Показать ТОП-10</button>
+    </section>
+  </div>
+  <p data-en="Inspired by Pixel Battle by Novka">Вдохновлено Пиксель Батлом от Новки</p>
+</main>
+<script type="module" src="js/pixel.js"></script><footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
+</div>
+<script type="module" src="js/site-settings.js?v=pages-1"></script>
+<script type="module" src="js/account-indicator.js?v=ux31"></script>
+</body>
+</html>

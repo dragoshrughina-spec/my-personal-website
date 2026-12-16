@@ -72,3 +72,5 @@
 16.12.2026 · C · fix(button): persist per-player batches and retry lost acknowledgements safely. База fae7492e4efdd5e7e0afe0d6a2e4d2f8cb36dac0. Далее — сервер D, Canvas, управление и F.
 
 16.12.2026 · D1 · feat(pixel): serialize placements and add protected event management and undo. База b7f50c8fc4baccf79126e20059bb0ffdb76b716a. Далее — экран игры, демо, управление владельца и совместный Preview.
+
+16.12.2026 · D2 · feat(pixel): add touch canvas, synchronized turns, leaderboard and offline demo. База 87a274187b84890abba971cabcb99d275d1e2ed8. Далее — админка D4 и стенд F.

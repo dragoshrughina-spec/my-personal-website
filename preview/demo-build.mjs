@@ -8,7 +8,7 @@ const source = fileURLToPath(new URL('../',import.meta.url));
 const out = resolve(process.argv[2] || join(tmpdir(),'dragos-v42-demo'));
 const read = async p => (await readFile(join(source,p),'utf8')).replaceAll('\r\n','\n');
 const files = new Map();
-const pages=['index','account','friends','chats','posts','games','button','links'];
+const pages=['index','account','friends','chats','posts','games','button','pixel','links'];
 for(const page of pages) {
   const html=(await read(page+'.html'))
     .replace(/<link\b[^>]*https?:[^>]*>/g,'')
@@ -26,10 +26,10 @@ for(const page of pages) {
   if (!html.includes('data-demo-banner') || !html.includes(policy)) throw Error('Missing demo markers on '+page);
   files.set(page+'.html',html);
 }
-for(const file of ['style','bot-game','button-game','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
+for(const file of ['style','bot-game','button-game','pixel','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
-for(const file of ['account-indicator','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','tabs','username-availability','my-statistics','avatar-picker']) {
+for(const file of ['account-indicator','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','pixel','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
 files.set('games/bot-engine.js',await read('games/bot-engine.js'));
@@ -45,7 +45,7 @@ const subscribeOwner = fn => fn(null), ownerId = 'no-owner';
 import { watchChatIdentity }`)
   .replace(/async function chatRequest[\s\S]*?function createMessage/,'function createMessage')
   .replace(/^setInterval.*$/m,''));
-for (const file of ['community-session.js','offline.js','data.js']) files.set('js/'+file,await read('preview/demo/'+file));
+for (const file of ['community-session.js','demo-pixel.js','offline.js','data.js']) files.set('js/'+file,await read('preview/demo/'+file));
 files.set('css/demo.css',await read('preview/demo/demo.css'));
 files.set('manifest.json',await read('manifest.json'));
 for(const file of ['favicon.ico','favicon.png','apple-touch-icon.png','icon-192.png','icon-512.png']){

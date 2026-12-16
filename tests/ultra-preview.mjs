@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 
 const [browser, shots] = process.argv.slice(2);
 const temp = await mkdtemp(join(tmpdir(),'dragos-demo-check-'));
-const pages = ['index','account','friends','links','games','button','posts','chats'];
+const pages = ['index','account','friends','links','games','button','pixel','posts','chats'];
 let server;
 try {
   if (shots) await mkdir(shots, {recursive:true});

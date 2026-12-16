@@ -62,6 +62,7 @@ jobs:
           node tests/friends-regressions.mjs "$RUNNER_TEMP/friends-preview" "$browser"
           node tests/ultra-preview.mjs "$browser"
           node tests/demo-invites.mjs "$browser"
+          node tests/pixel-browser.mjs "$browser"
           node tests/preview-auth.mjs "$browser"
           node tests/chat-session.mjs "$browser"
           node tests/chat-replies.mjs "$pg" "$browser"

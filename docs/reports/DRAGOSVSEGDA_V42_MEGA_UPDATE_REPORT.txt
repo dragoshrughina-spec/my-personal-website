@@ -23,3 +23,8 @@ D1. Сервер. Автоматическое стартовое событие
 Изменения в supabase/migrations/20261216010000_pixel_battle.sql, tests/fixtures/pixel.mjs, tests/pixel-concurrency.mjs, tests/pixel-db.mjs, .github/workflows/quality.yml.
 База b7f50c8fc4baccf79126e20059bb0ffdb76b716a. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703948533
 Далее — экран игры, демо, управление владельца и совместный Preview.
+
+D2. Вход из игрового центра. Canvas без тысяч узлов, перетаскивание, масштабирование двумя пальцами или колёсиком, стрелки, поля X/Y и отдельная кнопка. Запись по подтверждённой сессии с одним UUID на повтор, серверный таймер и очистка при выходе. Публичное чтение, ТОП-3/10. Пройдены JS/HTML/пути (92/13/212 в момент проверки), девять страниц демо × шесть ширин, pixel-browser на Edge с касаниями через CDP, 50/100/200, обрывом, повтором, выходом и дельтами. Здесь ответ сервера имитировался. Ветки A, B, C и D1 прошли GitHub Quality обоими заданиями.
+Изменения в pixel.html, css/pixel.css, js/pixel.js, preview/demo/demo-pixel.js, preview/demo/community-session.js, games.html, preview/demo-build.mjs, tests/ultra-preview.mjs, tests/pixel-browser.mjs, .github/workflows/quality.yml.
+База 87a274187b84890abba971cabcb99d275d1e2ed8. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704083631
+Далее — админка D4 и стенд F.
