@@ -1,3 +1,4 @@
+import { socialText as t } from './social-locale.js';
 import { clearRecord, showRecord } from './friend-record.js';
 import { friendsRpc } from './friend-session.js';
 import { client } from './community-session.js';
@@ -36,7 +37,16 @@ const refresh = element('button', 'friendRoomRefresh', 'Обновить');
 const closeButton = element('button', 'friendRoomClose', 'Закрыть');
 refresh.type = closeButton.type = 'button';
 const controls = element('div', 'friendRoomControls', '');
-controls.append(refresh, closeButton);
+const replay = element('button', 'friendRoomReplay', t('Реванш','Rematch'));
+replay.hidden = true;
+replay.type = 'button';
+replay.addEventListener('click', () => {
+  if (!active?.state?.result || !active.rematch || active.busy) return;
+  const again = active.rematch;
+  close();
+  again();
+});
+controls.append(refresh, replay, closeButton);
 const record = element('p', 'friendRoomRecord', '');
 record.setAttribute('aria-live', 'polite');
 record.hidden = true;
@@ -53,12 +63,13 @@ function canMove(room, cell) {
 
 function render(room, message) {
   const state = room.state;
-  const demo = document.querySelector('[data-demo-banner]') ? 'Демо · соперник — бот. ' : '';
+  const demo = client.simulatedOpponent ? t('Демо · соперник — бот. ', 'Demo · simulated opponent. ') : '';
   mark.textContent = state ? demo + 'Ты играешь за ' + state.mark : demo;
   if (message) status.textContent = message;
   else if (state.result === 'draw') status.textContent = 'Ничья!';
   else if (state.result) status.textContent = state.result === state.mark ? 'Ты победил!' : 'Победил соперник.';
   else status.textContent = state.turn === state.mark ? 'Твой ход.' : 'Сейчас ход соперника.';
+  replay.hidden = !state?.result || !room.rematch || room.busy;
   board.hidden = !state;
   board.setAttribute('aria-busy', String(room.busy));
   cells.forEach((cell, index) => {
@@ -145,9 +156,9 @@ function close() {
   render({ state: null, busy: false }, 'Партия закрыта.');
 }
 
-function open(inviteId, peerId) {
+function open(inviteId, peerId, rematch) {
   if (active) close();
-  const room = { inviteId, peerId, state: null, failed: false, busy: false, sequence: 0 };
+  const room = { inviteId, peerId, rematch, state: null, failed: false, busy: false, sequence: 0 };
   active = room;
   render(room, 'Открываем партию…');
   dialog.showModal();

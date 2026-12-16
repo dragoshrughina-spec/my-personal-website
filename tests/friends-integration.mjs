@@ -197,6 +197,8 @@ try {
     await see('#outgoingGameInvites','@bobby');
     await login(1);
     await click('#incomingGameInvites','Принять');
+    await see('#friendRoomStatus','ход соперника');
+    await page.click('#friendRoomClose');
     await see('#incomingGameInvites','Согласие подтверждено');
     assert.equal((await db.query("select count(*)::int n from private_community.friend_notifications where kind='game_accepted'")).rows[0].n,0);
     await click('#incomingGameInvites','Открыть партию');

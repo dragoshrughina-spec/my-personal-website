@@ -58,6 +58,18 @@ function notifications({p_action:action,p_id:id}) {
   } else if(action!=='list') return fail('INVALID_OPERATION');
   return ok({unread:items.filter(n=>!n.read).length,items});
 }
+// Only the offline fixture answers for a bot. A real invitation is always decided by its recipient.
+function acceptDemoChallenges() {
+  for (const item of state.invites) {
+    if (item.status !== 'pending' || item.direction !== 'outgoing' || !visible(item.user) ||
+        !state.friends.some(f => f.userId === item.user.userId) || !(Date.parse(item.expiresAt) > Date.now())) continue;
+    item.status = 'accepted';
+    item.room = makeRoom(item);
+    if (state.noticeSettings.games) state.notifications.unshift({
+      id: crypto.randomUUID(), kind: 'game_accepted', username: item.user.username, createdAt: now(), read: false
+    });
+  }
+}
 function friends({operation,target,handle,decision,game_id}) {
   const match = people.find(p=>p.username===handle?.trim().toLowerCase().replace(/^@/,''));
   const friend = state.friends.find(p=>p.userId===target && visible(p));
@@ -72,7 +84,9 @@ function friends({operation,target,handle,decision,game_id}) {
     case 'search': return ok(visible(match)?[match]:[]);
     case 'friends': return ok(state.friends.filter(visible).slice(0,200));
     case 'requests': return ok(requests.filter(r=>visible(r.user)).slice(0,200));
-    case 'invites': return ok(state.invites.filter(i=>visible(i.user)).slice(0,200).map(({room,...invite})=>({
+    case 'invites':
+      acceptDemoChallenges();
+      return ok(state.invites.filter(i=>visible(i.user)).slice(0,200).map(({room,...invite})=>({
       ...invite,
       expiresAt:invite.status==='accepted'&&room?.expiresAt?room.expiresAt:invite.expiresAt
     })));
@@ -167,6 +181,7 @@ function friendRoom({p_invite_id:id,p_cell:cell,p_revision:revision},write) {
   return ok(room);
 }
 export const client={
+  simulatedOpponent:true,
   auth:{
     async getSession(){return {data:{session:session()}};},
     onAuthStateChange(fn){

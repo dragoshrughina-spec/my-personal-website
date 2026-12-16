@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [dev, codex/reconcile-dev-v41, codex/ultra-development-v42, 'codex/*integration*', 'antigravity/*']
   push:
-    branches: [dev, codex/reconcile-dev-v41, codex/ultra-development-v42, 'codex/*integration*', 'antigravity/*']
+    branches: [dev, codex/mega-update-v42, codex/reconcile-dev-v41, codex/ultra-development-v42, 'codex/*integration*', 'antigravity/*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,6 +60,7 @@ jobs:
           node tests/friends-integration.mjs "$RUNNER_TEMP/friends-preview" "$pg" "$browser"
           node tests/friends-regressions.mjs "$RUNNER_TEMP/friends-preview" "$browser"
           node tests/ultra-preview.mjs "$browser"
+          node tests/demo-invites.mjs "$browser"
           node tests/preview-auth.mjs "$browser"
           node tests/chat-session.mjs "$browser"
           node tests/chat-replies.mjs "$pg" "$browser"

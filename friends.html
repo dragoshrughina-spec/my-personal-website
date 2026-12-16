@@ -267,12 +267,12 @@
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
 <script type="module" src="js/friend-notifications.js?v=42-settings"></script>
-<script type="module" src="js/friend-room.js?v=42-score"></script>
+<script type="module" src="js/friend-room.js?v=42-replay"></script>
 <script type="module">
   // friends-api.js и интерфейс используют общий js/community-session.js.
   // При недоступности SDK интерфейс покажет состояние недоступности API.
   try { await import("./js/friends-api.js?v=42-blocks"); } catch { /* handled by friends-ui */ }
-  await import("./js/friends-ui.js?v=42-3&rooms=5-blocks");
+  await import("./js/friends-ui.js?v=42-4&rooms=6-replay");
 </script>
 </body>
 </html>

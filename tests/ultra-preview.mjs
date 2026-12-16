@@ -103,6 +103,8 @@ try {
     await page.locator('#friendsList').filter({hasText:'@orion'}).waitFor();
     await page.setViewportSize({width:320,height:800});
     await page.locator('#incomingGameInvites button').filter({hasText:'Принять'}).click();
+    await page.waitForSelector('#friendRoom[open] [data-cell="4"][data-value="X"]');
+    await page.click('#friendRoomClose');
     await page.locator('#incomingGameInvites button').filter({hasText:'Открыть партию'}).click();
     await page.waitForSelector('#friendRoomBoard [data-cell="4"][data-value="X"]');
     await page.click('#friendRoomBoard [data-cell="0"]');

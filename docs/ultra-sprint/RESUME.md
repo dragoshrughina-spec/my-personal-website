@@ -60,3 +60,9 @@
 Следующее действие (требует отдельного решения владельца) — ревью ветки `antigravity/ultra-v42-audit-fixes`, read-only preflight и поэтапный накат 6 миграций 4.1 + 4 миграций 4.2 на изолированный облачный стенд `udsvbdusippbtoppkteq` по `docs/ultra-sprint/FRIENDS_PREVIEW.md`, проверка реальных HTTP/конкурентных транзакций/Email/Google OAuth и завершение ручной приёмки перед любым слиянием или публикацией.
 
 Облачные миграции, деплой, Production (`v2`/`main`), слияние веток и платные действия запрещены без явного разрешения владельца.
+
+## Большое обновление 4.2 · codex/mega-update-v42
+
+Проверить git status и удалённый HEAD. База 559c092ceec785a68fb2c6932077ea1da7485f5e. Журнал docs/reports/DRAGOSVSEGDA_V42_MEGA_UPDATE_REPORT.txt. В работе — приглашения, игры и изолированный Preview. Не применять облачные миграции и не публиковать.
+
+16.12.2026 · A · fix(friends): open accepted games and unblock offline rematches with Luna. База 559c092ceec785a68fb2c6932077ea1da7485f5e. Далее — закончить B и C, затем карта D и совместный Preview.

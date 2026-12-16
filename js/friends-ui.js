@@ -6,6 +6,7 @@
  *   3. js/friends-ui.js
  */
 
+import { socialText as t } from './social-locale.js';
 import { connectFriendBlocks } from './friend-blocks.js';
 import { clearRecord, showRecord } from './friend-record.js';
 import { observeFriendsAuth } from './friend-session.js';
@@ -50,7 +51,7 @@ export const ERROR_MESSAGES = Object.freeze({
   PAIR_EXISTS: 'Вы уже друзья или заявка между вами уже существует.',
   INVALID_DECISION: 'Недопустимое решение. Доступны только «Принять» или «Отклонить».',
   INVALID_GAME: 'Эта игра сейчас не поддерживается для приглашений.',
-  INVITE_PENDING: 'У вас уже есть приглашение или незаконченная партия. Проверь список приглашений.',
+  INVITE_PENDING: t('Входящее приглашение можно принять или отклонить. Для исходящего дождись ответа. Если партия уже началась, открой её и доиграй перед реваншем.', 'Accept or decline the incoming challenge, wait for a reply to yours, or finish the active game first.'),
   EXPIRED: 'Срок действия приглашения (15 минут) истёк. Отправь новое приглашение.',
   RATE_LIMITED:
     'Сейчас нельзя отправить новую заявку: получатель недавно отклонил запрос или достигнут лимит ожидающих заявок. Попробуй позже.',
@@ -1222,19 +1223,25 @@ export function initFriendsPage({
     }
   }
 
+  function launchRoom(inv, epoch) {
+    if (state.destroyed || epoch !== state.authEpoch || !canUseSocialControls() || !inv.gameMeta.supported) return;
+    if (!win?.DragosFriendRoom) {
+      setStatus(dom.gameInvitesStatus, 'Игра не загрузилась. Обнови страницу.', 'error');
+      return;
+    }
+    win.DragosFriendRoom.open(inv.inviteId, inv.user.userId, () => {
+      if (state.destroyed || epoch !== state.authEpoch || !canUseSocialControls()) return;
+      const peer = state.friends.find(friend => friend.userId === inv.user.userId);
+      if (peer) openGameInviteModal(peer, dom.quickInviteSubmit);
+    });
+  }
+
   function addRoomAction(inv, actions) {
     const epoch = state.authEpoch;
     const button = createEl(doc, 'button', {
       type: 'button', className: 'again friends-btn-mint friends-btn-sm', text: 'Открыть партию',
     });
-    button.addEventListener('click', () => {
-      if (epoch !== state.authEpoch || !canUseSocialControls()) return;
-      if (!win?.DragosFriendRoom) {
-        setStatus(dom.gameInvitesStatus, 'Игра не загрузилась. Обнови страницу.', 'error');
-        return;
-      }
-      win.DragosFriendRoom.open(inv.inviteId, inv.user.userId);
-    });
+    button.addEventListener('click', () => launchRoom(inv, epoch));
     actions.append(button);
     return createEl(doc, 'p', {
       className: 'friends-notice-box', text: 'Доступна обоим игрокам 30 минут после принятия.',
@@ -1289,10 +1296,11 @@ export function initFriendsPage({
               setStatus(
                 dom.gameInvitesStatus,
                 decision === 'accept'
-                  ? `Согласие сыграть в «${inv.gameMeta.name}» с @${inv.user.username} записано. Открой партию в этом приглашении.`
+                  ? t('Приглашение принято. Партию можно открыть снова из списка.', 'Accepted. Reopen the match from the list at any time.')
                   : `Приглашение в «${inv.gameMeta.name}» от @${inv.user.username} отклонено.`,
                 'ok'
               );
+              if (decision === 'accept') launchRoom(inv, actionEpoch);
               await refreshAll({ preserveStatuses: true });
             } catch (err) {
               if (state.destroyed || actionEpoch !== state.authEpoch) return;
@@ -1743,6 +1751,7 @@ export function initFriendsPage({
         isolateOnAuthFailure(err, { invalidateLoads: true });
         return;
       }
+      if (err.code === 'INVITE_PENDING') void refreshGameInvites();
       setStatus(dom.quickInviteStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
     } finally {
       if (!state.destroyed && actionEpoch === state.authEpoch && dom.quickInviteSubmit) {
@@ -1789,6 +1798,7 @@ export function initFriendsPage({
         return;
       }
       if (dom.inviteDialogSubmitBtn) dom.inviteDialogSubmitBtn.disabled = false;
+      if (err.code === 'INVITE_PENDING') void refreshGameInvites();
       setStatus(dom.inviteDialogStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
     }
   });

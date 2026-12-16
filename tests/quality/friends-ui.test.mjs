@@ -382,7 +382,7 @@ test('friends page preserves XSS-safe DOM creation, loading docs, and honest MVP
   assert.doesNotMatch(liveFriendsHtml, /<script[^>]+src=["']js\/friends-api\.js/i);
   assert.match(friendsHtml, /community-session\.js/);
   assert.match(friendsHtml, /js\/friends-api\.js/);
-  assert.match(friendsHtml, /js\/friends-ui\.js\?v=42-3&rooms=5-blocks/);
+  assert.match(friendsHtml, /js\/friends-ui\.js\?v=42-4&rooms=6-replay/);
 
   // Shared Supabase client reuse & synchronous onAuthStateChange
   assert.match(friendsJs, /import\(['"]\.\/community-session\.js['"]\)/);
