@@ -70,3 +70,5 @@
 16.12.2026 · B · feat(games): add three bot levels, match series and local account records. База cd8acc505685b8268fa2f689dd44c45b2f565f6c. Далее — C и D.
 
 16.12.2026 · C · fix(button): persist per-player batches and retry lost acknowledgements safely. База fae7492e4efdd5e7e0afe0d6a2e4d2f8cb36dac0. Далее — сервер D, Canvas, управление и F.
+
+16.12.2026 · D1 · feat(pixel): serialize placements and add protected event management and undo. База b7f50c8fc4baccf79126e20059bb0ffdb76b716a. Далее — экран игры, демо, управление владельца и совместный Preview.

@@ -18,3 +18,8 @@ C. Кнопка хранит очередь по пользователю с Web
 Изменения в button.html, css/button-game.css, js/button-game.js, tests/button-integration.mjs, preview/demo-build.mjs, preview/demo/community-session.js, .github/workflows/quality.yml.
 База fae7492e4efdd5e7e0afe0d6a2e4d2f8cb36dac0. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703828908
 Далее — сервер D, Canvas, управление и F.
+
+D1. Сервер. Автоматическое стартовое событие 100×100, 32 цвета, 60 с. Закрытые таблицы с RLS, системные часы, блокировка записи события, ключ повтора, дельты, рейтинг, история до 250000 ходов, архив, групповой откат и аудит. В группе БД пройдены pixel-db на PGlite и pixel-concurrency на PostgreSQL 17.12. Пять реальных пересечений подтверждены через pg_blocking_pids. Проверены две записи в одну точку, два разных запроса автора, повтор, конфликт содержимого, повтор после отмены транзакции. Проверены запрет прямых операций, роли, пределы, пауза и отказ аудита. Облачные БД не затронуты.
+Изменения в supabase/migrations/20261216010000_pixel_battle.sql, tests/fixtures/pixel.mjs, tests/pixel-concurrency.mjs, tests/pixel-db.mjs, .github/workflows/quality.yml.
+База b7f50c8fc4baccf79126e20059bb0ffdb76b716a. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703948533
+Далее — экран игры, демо, управление владельца и совместный Preview.
