@@ -55,3 +55,8 @@ E. Профили Chess.com и Lichess доступны из игр и акка�
 Изменения в chess.html, css/chess.css, js/chess.js, tests/chess-browser.mjs, games.html, games/tic-tac-toe.js, account.html, preview/demo-build.mjs, tests/ultra-preview.mjs, .github/workflows/quality.yml.
 База bc79a63e9a8fa4f15a030dc6bfd03a215e2daed0. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49798105450
 Далее — мобильная проверка G и фиксация кандидата H.
+
+G. На коротких горизонтальных экранах доска и управление располагаются рядом. Учтены безопасные отступы и доступность диалогов по высоте. Первый запуск показал, что эмуляции CDP недостаточно для tap. Создан сенсорный контекст только для этой проверки. В Edge прошли открытие двух диалогов и комнаты, касание клетки, проверка боковых вырезов 40 px, нижней зоны 26 px и сохранение фокуса после уменьшения высоты до 355 px в чате, поиске, профиле шахмат и Pixel. Зум страницы разрешён. Это эмуляция, реальная клавиатура и телефоны не проверялись. Установленного WebKit нет. CI на bc79a63 и f73210a полностью успешен.
+Изменения в css/public-v4.css, css/friend-room.css, tests/mega-mobile.mjs, tests/browser.mjs, .github/workflows/quality.yml.
+База f73210ac9e5ad46ac1a3a7d9064e0aa8df390b1c. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49798510118
+Далее — H, документация и окончательные проверки чистого checkout.

@@ -1,4 +1,4 @@
-/* Shared V4 layer, loaded only on the eight public pages. */
+/* Shared V4 layer for public pages. */
 :root { --dsv-online: #087444; }
 .dsv-public {
   background-color: var(--dsv-bg);
@@ -10,7 +10,22 @@
 .dsv-public::before { display: none; }
 .dsv-public .wrap {
   max-width: var(--dsv-container-home);
-  padding: clamp(12px, 2.3vw, 22px) clamp(12px, 2.6vw, 24px) 48px;
+  padding: max(clamp(12px, 2.3vw, 22px), env(safe-area-inset-top, 0px))
+    max(clamp(12px, 2.6vw, 24px), env(safe-area-inset-right, 0px))
+    max(48px, env(safe-area-inset-bottom, 0px))
+    max(clamp(12px, 2.6vw, 24px), env(safe-area-inset-left, 0px));
+}
+.dsv-public :is(.friends-dialog, #friendRoom) {
+  --edge-y: max(16px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px));
+  --edge-x: max(12px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  max-width: calc(100vw - 2 * var(--edge-x));
+  max-height: calc(100dvh - 2 * var(--edge-y));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-height: 460px) {
+  .dsv-public .site-navigation { position: static; }
+  .dsv-public :is(main, section, :focus) { scroll-margin-top: 12px; }
 }
 .dsv-public :is(main, section, :focus) { scroll-margin-top: 110px; }
 .dsv-public .site-navigation .account-entry {
