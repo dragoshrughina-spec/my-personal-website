@@ -1,0 +1,95 @@
+// Local, transient PostgreSQL only. No endpoint, connection string or cloud key.
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { migrations } from '../../tests/fixtures/friends-migrations.mjs';
+
+const files = new Set([...migrations,'20261216010000_pixel_battle.sql']);
+const fixture = path => readFile(new URL('../../'+path,import.meta.url),'utf8');
+const allowed = new Map([
+  ['friends_mvp',['operation','handle','target','decision','game_id']],
+  ['friend_blocks',['p_action','p_peer','p_after']],
+  ['friend_notifications',['p_action','p_id']],
+  ['friend_notification_settings',['p_friends','p_games']],
+  ['friend_match_record',['p_peer']],
+  ['friend_room',['p_invite_id']],
+  ['play_friend_move',['p_invite_id','p_cell','p_revision']],
+  ['pixel_board',['p_event','p_since']],
+  ['pixel_stats',['p_event','p_limit']],
+  ['pixel_place',['p_event','p_x','p_y','p_color','p_request']],
+  ['button_stats',[]],
+  ['save_button_batch',['batch_id','clicks','expected_player']]
+]);
+
+export async function createDatabase(engine) {
+  const { PGlite } = await import(pathToFileURL(engine));
+  const db = new PGlite();
+  const players = ['alice','bobby','carol'].map((username,i) => ({
+    id:randomUUID(),username,display_name:['Alice','Bobby','Carol'][i],avatar:['🐾','🦊','🦉'][i]
+  }));
+  try {
+    for (const path of ['tests/fixtures/friends-auth.sql','preview/schema.sql','tests/fixtures/friends-schema.sql']) {
+      await db.exec(await fixture(path));
+    }
+    for (const file of files) await db.exec(await fixture('supabase/migrations/'+file));
+    for (const p of players) {
+      await db.query('insert into auth.users(id,email_confirmed_at) values($1,now())',[p.id]);
+      await db.query('insert into public.community_profiles(user_id,username,display_name,avatar) values ($1,$2,$3,$4)',
+        [p.id,p.username,p.display_name,p.avatar]);
+      await db.query('insert into private_community.account_manual_approvals(user_id) values ($1)',[p.id]);
+      await db.query("insert into public.chat_applications(user_id,status) values ($1,'approved')",[p.id]);
+      if (p !== players[2]) await db.query('insert into private_community.legend_members(user_id) values($1)',[p.id]);
+    }
+  } catch (error) { await db.close(); throw error; }
+
+  // Only server-owned allowlists supply SQL identifiers. Actor comes exclusively
+  // from the authenticated session, never from a request field or URL parameter.
+  async function rpc(player,name,args) {
+    const keys = Object.keys(args);
+    const schema = allowed.get(name);
+    if (!schema || !keys.every(k => schema.includes(k)) ||
+        Object.values(args).some(v=>v!==null && !['string','number','boolean'].includes(typeof v))) {
+      return {error:{code:'INVALID_REQUEST'}};
+    }
+    const params = keys.map((k,i)=>k+' => $'+(i+1)).join(',');
+    try {
+      const data = await db.transaction(async tx=>{
+        await tx.exec('set local role authenticated');
+        await tx.query("select set_config('test.uid',$1,true)",[player.id]);
+        const rows = await tx.query('select public.'+name+'('+params+') as data',Object.values(args));
+        return rows.rows[0].data ?? null;
+      });
+      return {data,error:null};
+    } catch (error) {
+      if (error.code==='P0001' && /^[A-Za-z_]{1,64}$/.test(error.message)) {
+        return {data:null,error:{code:'P0001',message:error.message}};
+      }
+      return {data:null,error:{code:'INVALID_REQUEST'}};
+    }
+  }
+
+  // Mirror only three operations of the Edge chat adapter. The elevated role
+  // is synthetic, scoped to this transaction and never available to /rpc.
+  async function chat(player, room, body) {
+    if (!['access','public','legend'].includes(room)) return {error:400};
+    return db.transaction(async tx=>{
+      await tx.exec('set local role service_role');
+      await tx.query("select set_config('test.uid',$1,true)",[player.id]);
+      if (room==='access') {
+        return (await tx.query('select public.community_chat_permissions($1) as info',[player.id])).rows[0].info;
+      }
+      if (body) {
+        const reply = body.reply_to ?? null;
+        if (typeof body.text!=='string' || !body.text.trim() || body.text.length>2000 ||
+            (reply!==null && (typeof reply!=='string' || !/^[a-f0-9-]{36}$/i.test(reply)))) return {error:400};
+        const {rows} = await tx.query('select public.send_community_chat_entry($1,false,$2,$3,$4) as sent',
+          [player.id,room,body.text,reply]);
+        return rows[0].sent ? {sent:true} : {error:reply?409:403};
+      }
+      const result=await tx.query('select * from public.read_community_chat_feed($1,false,$2)',[player.id,room]);
+      return {messages:result.rows};
+    });
+  }
+
+  return {players,rpc,chat,close:()=>db.close()};
+}

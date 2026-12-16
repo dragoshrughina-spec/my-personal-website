@@ -1,0 +1,57 @@
+import { execFile } from 'node:child_process';
+import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { policy as offline } from '../demo/policy.mjs';
+
+// The offline builder provides the vetted allowlist and strips cloud endpoints.
+// Serve just the connected screens and replace every offline data adapter.
+export const policy = offline.replace("connect-src 'none'","connect-src 'self'");
+const pages=['friends','chats','pixel','button'];
+const navigation=pages.map((page,i)=>'<a href="'+page+'.html">'+['Друзья','Чаты','Pixel Battle','Кнопка'][i]+'</a>').join('');
+const login=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>DRAGOSVSEGDA · Multiplayer Preview</title>
+<style>body{font:1rem/1.6 system-ui;background:#f7f3ff;color:#231335}main{max-width:28rem;margin:10vh auto;padding:1rem}input,button{display:block;font:inherit;max-width:100%;box-sizing:border-box;padding:.65rem 1rem;border-radius:1rem;margin:.5rem 0}input{width:100%}button{background:#c9b8ff;color:inherit}</style></head>
+<body><main><h1>Multiplayer Preview</h1><p>Только тестовые данные. Не вводи личный пароль.<br>Test data only. Never enter your password.</p>
+<form method="post" autocomplete="off"><label>Одноразовый код / One-time code
+<input name="code" type="password" autocomplete="off" maxlength="64" required></label>
+<button>Войти / Sign in</button></form><p role="status"></p></main><script src="/login.js" defer></script></body></html>`;
+
+export async function assets() {
+  const path = await mkdtemp(join(tmpdir(),'dragos-preview-static-'));
+  const cache = new Map();
+  try {
+    await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../demo-build.mjs',import.meta.url)),path],{windowsHide:true});
+    const files=JSON.parse(await readFile(join(path,'.demo-files.json'),'utf8'));
+    for (const name of files) {
+      if (!/^(?:(?:js|css)\/)?[\w-]+\.(?:js|css|html|ico|png|json)$/.test(name)) continue;
+      const url='/'+name;
+      if (name.endsWith('.html')) {
+        if (!pages.includes(name.slice(0,-5))) continue;
+        const html=(await readFile(join(path,name),'utf8'))
+          .replace(offline,policy)
+          .replace(/<script[^>]*js\/offline\.js[^>]*><\/script>/g,'')
+          .replace(/(<div data-demo-banner[^>]*>).*?<\/div>/,'$1Multiplayer Preview · Тестовые данные / Test data</div>')
+          .replace(/(<nav class="dsv-nav-links"[^>]*>)[\s\S]*?<\/nav>/,'$1'+navigation+'</nav>')
+          .replaceAll('href="account.html"','href="#demo"')
+          .replaceAll('href="games.html"','href="friends.html"');
+        if (!html.includes('Multiplayer Preview') || !html.includes(policy) || html.includes('js/offline.js')) throw Error('Wrong preview page: '+name);
+        cache.set(url,html);
+      } else if (name==='js/chats.js') {
+        const chats=await readFile(join(path,name),'utf8');
+        cache.set(url,chats+'\nsetInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);\n');
+      } else if (!name.startsWith('js/') || /^js\/(?:account-indicator|social-locale|friend[\w-]*|button-game|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
+        cache.set(url,await readFile(join(path,name)));
+      }
+    }
+  } finally { await rm(path,{recursive:true,force:true}); }
+  if (pages.some(p=>!cache.has('/'+p+'.html'))) throw Error('Missing multiplayer preview page');
+  cache.set('/login',login);
+  cache.set('/login.js',await readFile(new URL('./login.js',import.meta.url)));
+  cache.set('/js/community-session.js',await readFile(new URL('./client.js',import.meta.url)));
+  cache.set('/js/data.js',`import {request} from './community-session.js';
+export function chatRequest(room,body){return request('chat',{room,body});}`);
+  return cache;
+}

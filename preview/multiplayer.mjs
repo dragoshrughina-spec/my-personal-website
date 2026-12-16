@@ -1,0 +1,164 @@
+import { randomBytes } from 'node:crypto';
+import { createServer as http } from 'node:http';
+import { createServer as https } from 'node:https';
+import { isIPv4 } from 'node:net';
+import { once } from 'node:events';
+import { extname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { assets, policy } from './multiplayer/assets.mjs';
+import { createDatabase } from './multiplayer/database.mjs';
+
+const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
+  '.ico':'image/x-icon','.png':'image/png','.json':'application/manifest+json'};
+const token=()=>randomBytes(24).toString('base64url');
+const lifetime=2*60*60*1000;
+const object=value=>!!value && typeof value==='object' && !Array.isArray(value);
+
+async function payload(req) {
+  if (req.headers['content-type']!=='application/json') return;
+  const chunks=[];
+  let length=0;
+  for await (const chunk of req) {
+    if ((length+=chunk.length)>16384) return;
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { return; }
+}
+
+export async function startPreview({engine,port=8796,lan,cert,key}={}) {
+  if (!engine || !Number.isInteger(port) || port<0 || port>65535 || (port && port<1024)) throw Error('Invalid engine or port');
+  if (lan!==undefined && (!isIPv4(lan) || !/^(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\./.test(lan) || !cert || !key)) {
+    throw Error('LAN requires a private IPv4 address and a trusted certificate with its private key');
+  }
+  const host=lan || '127.0.0.1';
+  const server=lan ? https({cert:await readFile(cert),key:await readFile(key),minVersion:'TLSv1.2'}) : http();
+  const cache=await assets();
+  const db=await createDatabase(engine);
+  const codes=new Map(db.players.map(player=>[token(),player]));
+  const sessions=new Map();
+  const expires=Date.now()+lifetime;
+  const cookie='dragos_preview';
+  const attributes='; HttpOnly; SameSite=Strict; Path=/'+(lan?'; Secure':'');
+  let origin;
+  let capacity=60;
+  let reset=0;
+
+  async function respond(req,res) {
+    res.setHeader('Content-Security-Policy',policy+"; frame-ancestors 'none'");
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+    const finish=status=>res.writeHead(status).end();
+    const json=data=>res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(data));
+    if(req.headers.host!==host+':'+server.address()?.port || Date.now()>=expires) return finish(403);
+    const path=req.url.split('?')[0];
+    const sid=(req.headers.cookie || '').split(/;\s*/).find(p=>p.startsWith(cookie+'='))?.slice(cookie.length+1);
+    const player=sessions.get(sid);
+    if (path.startsWith('/api/')) {
+      if (req.method!=='POST' || req.headers.origin!==origin) return finish(403);
+      const data=await payload(req);
+      if (!object(data)) return finish(400);
+      if (path==='/api/login') {
+        if (Date.now()>reset) {capacity=60;reset=Date.now()+60000;}
+        if (--capacity<0) return finish(429);
+        const invited=codes.get(data.code);
+        if (!invited || player) return finish(403);
+        codes.delete(data.code);
+        const session=token();
+        sessions.set(session,invited);
+        res.setHeader('Set-Cookie',cookie+'='+session+attributes);
+        return json({ok:true});
+      }
+      if (!player) return finish(401);
+      if (path==='/api/me') return json(player);
+      // Prevent a stale page in a different tab from acting on a new cookie.
+      if (req.headers['x-preview-player']!==player.id) return finish(401);
+      if (path==='/api/logout') {
+        sessions.delete(sid);
+        res.setHeader('Set-Cookie',cookie+'=; Max-Age=0'+attributes);
+        return json({ok:true});
+      }
+      if (path==='/api/rpc' && typeof data.name==='string' && object(data.args)) {
+        return json(await db.rpc(player,data.name,data.args));
+      }
+      if (path==='/api/chat') {
+        const answer=await db.chat(player,data.room,data.body);
+        return answer.error ? finish(answer.error) : json(answer);
+      }
+      return finish(400);
+    }
+    if (!['GET','HEAD'].includes(req.method)) return finish(405);
+    if (path==='/' || (path.endsWith('.html') && !player) || (player && path==='/login')) {
+      return res.writeHead(303,{Location:player?'/friends.html':'/login'}).end();
+    }
+    const file=cache.get(path);
+    if (!file) return finish(404);
+    return res.writeHead(200,{'Content-Type':types[extname(path)] || types['.html']}).end(req.method==='HEAD'?undefined:file);
+  }
+
+  server.requestTimeout=15000;
+  server.headersTimeout=10000;
+  server.maxConnections=48;
+  server.on('request',(req,res)=>void respond(req,res).catch(()=>{if (!res.headersSent) res.writeHead(400);res.end();}));
+  try {
+    server.listen(port,host);
+    await once(server,'listening');
+    origin=(lan?'https':'http')+'://'+host+':'+server.address().port;
+  } catch(error) { await db.close(); throw error; }
+  const invitations=Object.fromEntries([...codes].map(([code,p])=>[p.username,code]));
+  return {origin,invitations,async close(){
+    codes.clear();
+    sessions.clear();
+    const stopped=once(server,'close');
+    server.close();
+    server.closeAllConnections();
+    await stopped;
+    await db.close();
+  }};
+}
+
+async function launch() {
+  const [engine,...flags]=process.argv.slice(2);
+  const options={engine};
+  for (let i=0;i<flags.length;i+=2) {
+    const flag=flags[i],value=flags[i+1];
+    if (!['--port','--lan','--cert','--key'].includes(flag) || !value) throw Error('Invalid options');
+    options[flag.slice(2)]=flag==='--port'?Number(value):value;
+  }
+  if (Boolean(options.lan)!==Boolean(options.cert || options.key)) throw Error('Invalid LAN configuration');
+  const preview=await startPreview(options);
+  const dir=await mkdtemp(join(tmpdir(),'dragos-invitations-'));
+  const access=join(dir,'access.txt');
+  let closed=false;
+  async function stop(){
+    if (closed) return;
+    closed=true;
+    await rm(dir,{recursive:true,force:true});
+    await preview.close();
+  }
+  try {
+    // Restrict the new empty directory before writing one-time codes.
+    if (process.platform==='win32') {
+      const run=promisify(execFile);
+      const id=(await run('whoami.exe',['/user','/fo','csv','/nh'],{windowsHide:true})).stdout.match(/S-1-[\d-]+/)?.[0];
+      if (!id) throw Error('Local account unavailable');
+      await run('icacls.exe',[dir,'/inheritance:r','/grant:r','*'+id+':(OI)(CI)F'],{windowsHide:true});
+    }
+    await writeFile(access,Object.entries(preview.invitations).map(([user,code])=>user+' '+code).join('\n'),{flag:'wx',mode:0o600});
+    console.log('Multiplayer Preview',preview.origin,'· 2h · Ctrl+C');
+    console.log('One-time codes:',access);
+    for(const signal of ['SIGINT','SIGTERM']) process.once(signal,stop);
+    setTimeout(stop,lifetime).unref();
+  } catch(error) { await stop(); throw error; }
+}
+if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+  launch().catch(error=>{
+    console.error('Cannot start preview. Check PGlite path, build, port, TLS and local permissions.',error.code || '');
+    process.exitCode=1;
+  });
+}

@@ -1,0 +1,44 @@
+// Served only by the multiplayer harness. No SDK credentials or browser-provided actor.
+let profile;
+export async function request(path,body={}) {
+  const res=await fetch('/api/'+path,{method:'POST',cache:'no-store',mode:'same-origin',
+    headers:{'Content-Type':'application/json','X-Preview-Player':profile?.id || ''},body:JSON.stringify(body)});
+  if (res.status===401) location.replace('/login');
+  if (!res.ok) throw Object.assign(Error('Unavailable'),{status:res.status});
+  return res.json();
+}
+profile=await request('me');
+const session={user:{id:profile.id}};
+const banner=document.querySelector('[data-demo-banner]');
+const logout=document.createElement('button');
+logout.type='button';
+logout.textContent='Выйти / Sign out';
+logout.onclick=async()=>{
+  await request('logout');
+  location.replace('/login');
+};
+banner.append(' · @'+profile.username+' ',logout);
+window.addEventListener('pageshow',event=>{ if(event.persisted) location.reload(); });
+
+export const client={
+  auth:{
+    async getSession(){ return {data:{session}}; },
+    onAuthStateChange(fn){
+      let active=true;
+      queueMicrotask(()=>{if(active) fn('INITIAL_SESSION',session);});
+      return {data:{subscription:{unsubscribe(){active=false;}}}};
+    }
+  },
+  from(name){
+    if(name!=='community_profiles') throw Error('Unknown table');
+    return {
+      select(){return this;},
+      eq(column,id){this.own=column==='user_id' && id===profile.id;return this;},
+      async maybeSingle(){return {data:this.own ? {...profile} : null,error:null};}
+    };
+  },
+  async rpc(name,args={}){
+    if(name==='profile_is_site_owner') return {data:false,error:null};
+    return request('rpc',{name,args});
+  }
+};

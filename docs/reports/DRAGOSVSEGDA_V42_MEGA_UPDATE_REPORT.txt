@@ -38,3 +38,8 @@ D5. При сверке списка файлов обнаружен пропу�
 Изменения в js/pixel-palette.js.
 База 39cfc1079bd7c89cc743d0689f85957343e96141.
 Далее — проверка чистой сборки, затем F и E.
+
+F. Реальный loopback HTTP, одна PGlite, три отдельные сессии в Playwright. Проверены коды и Origin, дружба, приватная игра до победы, недоступность третьему лицу, реванш и отказ по новому ID, блокировка, NOT_FOUND при новом вызове и снятие блока с восстановлением видимости и счёта, ответы, упоминания, доступ к чатам, одинаковый цвет на двух картах, выход. CLI Windows проверен с закрытым файлом кодов и завершением по SIGINT. Сессии локальные синтетические, нет настоящего Supabase Auth. LAN/TLS извне не запускался. Для контроля прав см. MULTIPLAYER_PREVIEW.md. CI D2/D4 выявил пропуск палитры, исправлено в db8a01c.
+Изменения в preview/multiplayer.mjs, preview/multiplayer/assets.mjs, preview/multiplayer/database.mjs, preview/multiplayer/client.js, preview/multiplayer/login.js, tests/multiplayer-preview.mjs, docs/ultra-sprint/MULTIPLAYER_PREVIEW.md, .github/workflows/quality.yml.
+База db8a01c30029ad6cd4b3d1919c609403e4b625e1. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704760684
+Далее — шахматы, мобильные и итоговые проверки.
