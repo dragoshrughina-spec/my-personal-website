@@ -66,3 +66,5 @@
 Проверить git status и удалённый HEAD. База 559c092ceec785a68fb2c6932077ea1da7485f5e. Журнал docs/reports/DRAGOSVSEGDA_V42_MEGA_UPDATE_REPORT.txt. В работе — приглашения, игры и изолированный Preview. Не применять облачные миграции и не публиковать.
 
 16.12.2026 · A · fix(friends): open accepted games and unblock offline rematches with Luna. База 559c092ceec785a68fb2c6932077ea1da7485f5e. Далее — закончить B и C, затем карта D и совместный Preview.
+
+16.12.2026 · B · feat(games): add three bot levels, match series and local account records. База cd8acc505685b8268fa2f689dd44c45b2f565f6c. Далее — C и D.

@@ -26,12 +26,13 @@ for(const page of pages) {
   if (!html.includes('data-demo-banner') || !html.includes(policy)) throw Error('Missing demo markers on '+page);
   files.set(page+'.html',html);
 }
-for(const file of ['style','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
+for(const file of ['style','bot-game','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
 for(const file of ['account-indicator','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
+files.set('games/bot-engine.js',await read('games/bot-engine.js'));
 files.set('games/tic-tac-toe.js',await read('games/tic-tac-toe.js'));
 files.set('js/account.js',(await read('js/account.js')).replace(/const returnTo = '[^']+';/,"const returnTo = 'account.html';"));
 files.set('js/posts.js',(await read('js/posts.js')).replace(/\.\/posts-api\.js[^']*/,'./data.js'));

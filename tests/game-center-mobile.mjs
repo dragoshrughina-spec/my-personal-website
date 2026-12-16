@@ -15,6 +15,10 @@ await Promise.all(frames.map(frame => new Promise(resolve => {
 })));
 const docs = Object.fromEntries(frames.map(f => [f.dataset.page,f.contentDocument]));
 const games = docs.games;
+// The default is random. Explicitly exercise the player-first reset path here.
+const first = games.querySelector('#botFirst');
+first.value='player';
+first.dispatchEvent(new Event('change',{bubbles:true}));
 const cell = games.querySelector('#board button');
 cell.click();
 const played = cell.textContent.includes('✕') || cell.textContent.includes('X');

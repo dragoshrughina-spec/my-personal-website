@@ -1,0 +1,38 @@
+.bot-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 12px;
+  margin-block: 20px;
+}
+.bot-settings label { font-weight: 700; min-width: 0; font-size: var(--dsv-text-sm); }
+.bot-settings select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px;
+  background: var(--dsv-surface);
+  color: var(--ink);
+  font: 500 1rem var(--dsv-font-sans);
+  border: var(--dsv-border-thin) solid var(--ink);
+  border-radius: var(--dsv-radius-sm);
+}
+.bot-settings select, .bot-record summary { min-height: var(--dsv-touch-min); cursor: pointer; }
+.bot-settings select:disabled { cursor: default; opacity: .65; }
+.bot-layout { display: grid; align-items: start; gap: 24px; }
+.bot-play { min-width: 0; width: min(100%, 360px); }
+#soloPanel .score { margin-block: 10px; }
+#soloPanel .score em { font-size: clamp(1rem, 5vw, 1.55rem); font-variant-numeric: tabular-nums; }
+#soloPanel .cell { min-width: 0; line-height: 1; touch-action: manipulation; }
+#soloPanel :focus-visible { outline: 3px solid var(--dsv-focus-ring); outline-offset: 4px; }
+#botRound { margin: 0; font-weight: 500; }
+.bot-record { min-width: 0; border-top: 2px solid var(--ink); }
+.bot-record summary { padding: 12px 0; font-weight: 700; }
+#botStorage { margin: 0 0 12px; color: var(--dsv-ink-muted); font-size: var(--dsv-text-sm); }
+#botStats h3 { margin: 12px 0 4px; font-size: 1rem; }
+#botStats p { margin: 0; font-size: var(--dsv-text-sm); }
+@media (min-width: 790px) {
+  .bot-layout { grid-template-columns: 360px minmax(0, 1fr); gap: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #soloPanel .cell.win { animation: none; }
+}

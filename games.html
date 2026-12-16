@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
+<link rel="stylesheet" href="css/bot-game.css">
 </head>
 <body class="dsv-public dsv-games-page">
 <div class="wrap">
@@ -44,19 +45,57 @@
 <section class="game-card"><h2>Пиксель Батл</h2><p>Общее поле, один пиксель за ход.</p><strong>Скоро</strong></section></div><section id="game">
   <h2>Крестики-нолики</h2>
   <div class="online-controls"><button class="again" id="soloMode">Против бота</button><button class="again" id="netMode">С другом</button></div>
-<div id="netPanel" hidden><div class="online-controls"><button class="again" id="createRoom">Создать комнату</button><input id="roomInput" maxlength="6" placeholder="Код комнаты" aria-label="Код комнаты"><button class="again" id="joinRoom">Войти</button><button class="again" id="leaveRoom" hidden>Выйти</button></div><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden>Новая партия</button></div><div id="soloPanel"><div class="score">
-    <div>Ты (✕)<em id="sp">0</em></div>
-    <div>Ничьи<em id="sd">0</em></div>
-    <div>Бот (◯)<em id="sb">0</em></div>
+<div id="netPanel" hidden><div class="online-controls"><button class="again" id="createRoom">Создать комнату</button><input id="roomInput" maxlength="6" placeholder="Код комнаты" aria-label="Код комнаты"><button class="again" id="joinRoom">Войти</button><button class="again" id="leaveRoom" hidden>Выйти</button></div><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden>Новая партия</button></div>
+<div id="soloPanel">
+  <div class="bot-settings">
+    <label><span data-en="Difficulty">Сложность</span>
+      <select id="botDifficulty">
+        <option value="easy" data-en="Easy">Лёгкий</option>
+        <option value="medium" selected data-en="Medium">Средний</option>
+        <option value="impossible" data-en="Impossible">Невозможно</option>
+      </select>
+    </label>
+    <label><span data-en="First move">Первый ход</span>
+      <select id="botFirst">
+        <option value="random" data-en="Random">Случайно</option>
+        <option value="player" data-en="You">Ты</option>
+        <option value="bot" data-en="Bot">Бот</option>
+      </select>
+    </label>
+    <label><span data-en="Mode">Режим</span>
+      <select id="botMode">
+        <option value="match" data-en="Competition">Соревнование</option>
+        <option value="single" data-en="Single game">Одна партия</option>
+      </select>
+    </label>
+    <label><span data-en="Rounds">Раундов</span>
+      <select id="botRounds"><option>3</option><option selected>5</option><option>7</option><option>10</option></select>
+    </label>
   </div>
-  <p id="status">Твой ход</p>
-  <div id="board" aria-label="Игровое поле"></div>
-  <button class="again" id="again">Новая партия</button></div>
+  <div class="bot-layout">
+    <div class="bot-play">
+      <p id="botRound"></p>
+      <div class="score">
+        <div><span id="botPlayer"></span><em id="sp">0</em></div>
+        <div><span data-en="Draws">Ничьи</span><em id="sd">0</em></div>
+        <div><span id="botOpponent"></span><em id="sb">0</em></div>
+      </div>
+      <p id="status" role="status" aria-atomic="true"></p>
+      <div id="board" role="group" aria-describedby="status"></div>
+      <button class="again" id="again" type="button">Начать заново</button>
+    </div>
+    <details class="bot-record" id="botRecord">
+      <summary data-en="Your record against the bot">Твои результаты против бота</summary>
+      <p id="botStorage"></p>
+      <div id="botStats"></div>
+    </details>
+  </div>
+</div>
 </section></main>
 
 <footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
 </div>
-<script src="games/tic-tac-toe.js"></script>
+<script type="module" src="games/tic-tac-toe.js"></script>
 <script type="module" src="games/tic-tac-toe-online.js"></script>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>

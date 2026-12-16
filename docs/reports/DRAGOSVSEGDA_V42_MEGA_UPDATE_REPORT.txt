@@ -8,3 +8,8 @@ A. Исправлены вход в партию, сохранённый исх�
 Изменения в preview/demo/community-session.js, js/friend-room.js, js/friends-ui.js, friends.html, tests/quality/friends-ui.test.mjs, tests/friends-integration.mjs, tests/ultra-preview.mjs, tests/demo-invites.mjs, .github/workflows/quality.yml.
 База 559c092ceec785a68fb2c6932077ea1da7485f5e.
 Далее — закончить B и C, затем карта D и совместный Preview.
+
+B. Три уровня, случайный первый ход или выбор, матчи и серии, статистика на устройстве отдельно от серверных дружеских игр. В группе B прошли 5 тестов с перебором 5478 позиций и браузерный сценарий RU/EN, 320–1440 px, включая горизонтальный экран. Первая попытка выявила некорректную последовательность ходов теста, сценарий исправлен. Старый тест сброса теперь явно выбирает старт за X. Подтверждены game-center-mobile (4 размера, поля от 93 px без переполнения) и ultra-preview (8 страниц × 6 ширин) на совместной сборке с C. Только эмуляция в Edge, серверная сессия имитирована.
+Изменения в games.html, games/tic-tac-toe.js, games/bot-engine.js, css/bot-game.css, tests/bot-browser.mjs, tests/quality/bot-game.test.mjs, tests/game-center-mobile.mjs, preview/demo-build.mjs, .github/workflows/quality.yml.
+База cd8acc505685b8268fa2f689dd44c45b2f565f6c. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703643469
+Далее — C и D.

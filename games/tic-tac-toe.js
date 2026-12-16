@@ -1,73 +1,170 @@
+import { BotMatch, chooseMove, levels, statistics } from './bot-engine.js';
+import { socialText as t } from '../js/social-locale.js';
 
-const LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-const boardEl=document.getElementById('board');
-const statusEl=document.getElementById('status');
-const score={p:0,d:0,b:0};
-let cells,state,over,botTimer;
+const get = id => document.getElementById(id);
+const panel = get('soloPanel');
+const board = get('board');
+const options = {
+  difficulty: get('botDifficulty'), first: get('botFirst'),
+  mode: get('botMode'), rounds: get('botRounds'),
+};
+const labels = {
+  won: t('Твоя победа!', 'You won!'),
+  lost: t('Бот победил', 'Bot won'),
+  drawn: t('Ничья', 'Draw'),
+};
+const glyph = mark => mark === 'X' ? '✕' : '◯';
+const points = n => String(n).replace('.', t(',', '.'));
 
-function build(){
-  clearTimeout(botTimer); boardEl.innerHTML='';
-  cells=[...Array(9)].map((_,i)=>{
-    const c=document.createElement('button');
-    c.className='cell'; c.setAttribute('aria-label','Клетка '+(i+1));
-    c.addEventListener('click',()=>playerMove(i));
-    boardEl.appendChild(c); return c;
+panel.lang = t('ru', 'en');
+for (const node of panel.querySelectorAll('[data-en]')) node.textContent = t(node.textContent, node.dataset.en);
+board.setAttribute('aria-label', t('Игровое поле', 'Board'));
+const cells = Array.from({ length: 9 }, (_, i) => {
+  const cell = document.createElement('button');
+  cell.type = 'button';
+  cell.addEventListener('click', () => {
+    if (match.playerTurn && !panel.hidden) play(i);
   });
-  state=Array(9).fill(null); over=false;
-  statusEl.textContent='Твой ход';
+  board.append(cell);
+  return cell;
+});
+
+let match, stats, timer, storageKey, store;
+function read() {
+  try { return store && JSON.parse(store.getItem(storageKey)) || {}; }
+  catch { return {}; }
 }
-function mark(i,who){
-  state[i]=who; cells[i].textContent=who==='X'?'✕':'◯';
-  cells[i].classList.add(who.toLowerCase()); cells[i].disabled=true;
-}
-function winner(s){
-  for(const l of LINES){const [a,b,c]=l; if(s[a]&&s[a]===s[b]&&s[a]===s[c]) return {who:s[a],line:l}}
-  return null;
-}
-function finish(){
-  const w=winner(state);
-  if(w){
-    over=true; w.line.forEach(i=>cells[i].classList.add('win'));
-    cells.forEach(c=>c.disabled=true);
-    if(w.who==='X'){score.p++;statusEl.textContent='Ты победил! 🎉'}
-    else{score.b++;statusEl.textContent='Бот победил 😈'}
-  } else if(state.every(Boolean)){
-    over=true; score.d++; statusEl.textContent='Ничья 🤝';
+
+function persist() {
+  if (!store) return;
+  try {
+    store.setItem(storageKey, JSON.stringify({ options: match.options, stats }));
+  } catch {
+    store = null;
   }
-  if(over){
-    sp.textContent=score.p; sd.textContent=score.d; sb.textContent=score.b;
+}
+
+function renderStats() {
+  get('botStorage').textContent = !store
+    ? t('Только до закрытия страницы.', 'Only until you leave this page.')
+    : t('Локальная статистика в этом браузере. Без рейтинга.', 'Local to this browser. Unranked.');
+  const list = get('botStats');
+  list.replaceChildren();
+  for (const [i, level] of levels.entries()) {
+    const row = stats[level];
+    const title = document.createElement('h3');
+    title.textContent = options.difficulty.options[i].textContent;
+    const games = document.createElement('p');
+    games.textContent = t(
+      'Побед ' + row.won + ' · Поражений ' + row.lost + ' · Ничьих ' + row.drawn,
+      'Wins ' + row.won + ' · Losses ' + row.lost + ' · Draws ' + row.drawn
+    );
+    const series = document.createElement('p');
+    series.textContent = t(
+      'Соревнования · побед ' + row.victories + ' из ' + row.matches,
+      'Competitions · won ' + row.victories + ' of ' + row.matches
+    );
+    list.append(title, games, series);
   }
-  return over;
 }
-function findSpot(who){
-  for(const [a,b,c] of LINES){
-    const row=[state[a],state[b],state[c]];
-    if(row.filter(v=>v===who).length===2&&row.includes(null)) return [a,b,c][row.indexOf(null)];
+
+function syncOptions() {
+  for (const [key, select] of Object.entries(options)) select.value = String(match.options[key]);
+  options.rounds.disabled = match.limit === 1;
+}
+
+function render() {
+  const { player, limit, round, remaining, outcome, complete } = match;
+  get('botRound').hidden = limit === 1;
+  get('botRound').textContent = t(
+    'Раунд ' + round + ' из ' + limit + ' · Осталось ' + remaining,
+    'Round ' + round + ' of ' + limit + ' · Remaining ' + remaining
+  );
+  get('botPlayer').textContent = t('Ты', 'You') + ' (' + glyph(player) + ')';
+  get('botOpponent').textContent = t('Бот', 'Bot') + ' (' + glyph(player === 'X' ? 'O' : 'X') + ')';
+  get('sp').textContent = points(match.points.player);
+  get('sd').textContent = match.points.draws;
+  get('sb').textContent = points(match.points.bot);
+  let status = labels[outcome] || (match.playerTurn ? t('Твой ход', 'Your move') : t('Бот думает…', 'Bot is thinking…'));
+  if (complete && limit > 1) status += t(' · Итог соревнования — ', ' · Final result — ') + labels[match.champion];
+  get('status').textContent = status;
+  get('again').textContent = complete ? t('Реванш', 'Rematch')
+    : outcome ? t('Следующий раунд', 'Next round') : t('Начать заново', 'Restart');
+  cells.forEach((cell, i) => {
+    const mark = match.board[i];
+    cell.className = 'cell' + (mark ? ' ' + mark.toLowerCase() : '') + (match.line.includes(i) ? ' win' : '');
+    cell.textContent = mark ? glyph(mark) : '';
+    cell.setAttribute('aria-label', t('Клетка ', 'Cell ') + (i + 1) + ', ' + (mark || t('свободна', 'empty')));
+    cell.disabled = !!mark || !match.playerTurn;
+  });
+  schedule();
+}
+
+function play(i) {
+  if (!match.move(i, match.turn, stats)) return;
+  if (match.outcome) {
+    persist();
+    renderStats();
   }
-  return -1;
+  render();
 }
-function botMove(){
-  if(over) return;
-  let i=findSpot('O');
-  if(i<0) i=findSpot('X');
-  if(i<0&&!state[4]) i=4;
-  if(i<0){
-    const free=state.map((v,k)=>v?null:k).filter(v=>v!==null);
-    i=free[Math.floor(Math.random()*free.length)];
-  }
-  mark(i,'O');
-  if(!finish()) statusEl.textContent='Твой ход';
+
+function schedule() {
+  clearTimeout(timer);
+  if (panel.hidden || document.hidden || match.outcome || match.playerTurn) return;
+  const round = match.board;
+  timer = setTimeout(() => {
+    if (round !== match.board || panel.hidden || document.hidden || match.outcome || match.playerTurn) return;
+    play(chooseMove(round, match.turn, match.options.difficulty));
+  }, 450);
 }
-function playerMove(i){
-  if(over||state[i]) return;
-  mark(i,'X');
-  if(finish()) return;
-  statusEl.textContent='Бот думает…';
-  cells.forEach(c=>c.disabled=true);
-  botTimer=setTimeout(()=>{
-    botMove();
-    if(!over) cells.forEach((c,k)=>c.disabled=!!state[k]);
-  },450);
+
+new MutationObserver(schedule).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+document.addEventListener('visibilitychange', schedule);
+get('again').addEventListener('click', () => {
+  if (match.complete) match = new BotMatch(match.options);
+  else match.startRound();
+  render();
+});
+
+for (const [key, select] of Object.entries(options)) {
+  select.addEventListener('change', () => {
+    const value = key === 'rounds' ? Number(select.value) : select.value;
+    if (value === match.options[key]) return;
+    if (match.limit > 1 && match.started && !match.complete && !confirm(t(
+      'Начать новую игру с этими настройками? Счёт текущего соревнования сбросится.',
+      'Start a new game with these settings? The competition score will reset.'
+    ))) {
+      syncOptions();
+      return;
+    }
+    match = new BotMatch({ ...match.options, [key]: value });
+    syncOptions();
+    persist();
+    renderStats();
+    render();
+  });
 }
-document.getElementById('again').addEventListener('click',build);
-build();
+
+function switchAccount(id) {
+  const key = id === undefined ? null : 'dragos.bot.v1.' + (id || 'guest');
+  if (key === storageKey) return;
+  storageKey = key;
+  try { store = key && (id ? localStorage : sessionStorage); }
+  catch { store = null; }
+  const saved = read();
+  stats = statistics(saved.stats);
+  match = new BotMatch(saved.options);
+  get('botRecord').open = false;
+  syncOptions();
+  renderStats();
+  render();
+}
+
+// Until the shared session resolves (or offline), keep only ephemeral results.
+switchAccount(undefined);
+import('../js/community-session.js').then(({ client }) => {
+  client.auth.onAuthStateChange((event, session) => {
+    switchAccount(event === 'SIGNED_OUT' ? null : session?.user?.id ?? null);
+  });
+}).catch(() => { /* The bot also works without the account service. */ });
