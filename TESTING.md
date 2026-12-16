@@ -20,8 +20,8 @@ Quality запускается на PR и push для dev, codex/reconcile-dev-v
 В CI используется Deno 2.9.9 с deno.lock. Первому запуску нужен доступ к npm для получения зависимостей.
 
 ```sh
-deno check --frozen supabase/functions/site-posts/index.ts
-deno test --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY tests/*edge*.test.ts
+deno check --lock=deno.lock --frozen supabase/functions/site-posts/index.ts
+deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY tests/*edge*.test.ts
 ```
 
 Обработчик вызывается в памяти. Тесты задают фиктивные значения в процессе Deno, проверяют допустимые origin 4.1, права и привязку профиля. Реальные БД, RLS и провайдеры входа не проверяются.

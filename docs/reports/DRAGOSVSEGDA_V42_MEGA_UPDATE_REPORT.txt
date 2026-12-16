@@ -65,3 +65,8 @@ D6. Итоговая проверка обнаружила лишние полн
 Изменения в js/pixel.js, tests/pixel-browser.mjs.
 База be44edb65339b22eb12401fa071a9eeb2679934b. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49799017501
 Далее — итоговая приёмка H, инструкции запуска и ссылка на отчёт.
+
+H1. Все 60 статических ресурсов сборки af7acbf отданы по loopback. Переход с главной на карту через игровой центр и выбор клетки в Edge на 390 px пройдены. В CI af7acbf прошли проверки Friends, PostgreSQL и браузера. Deno запросил @supabase/auth-js 2.120.1, которого не было в ответе реестра. В существующем deno.lock зафиксирован 2.120.0. Обе команды теперь явно указывают файл с --frozen, зависимости и исходники обработчика сохранены.
+Изменения в .github/workflows/quality.yml, TESTING.md.
+База af7acbfd046641008546d35c563f42e3accca4d9. CI failure https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49799519983
+Далее — проверить Deno на чистом CI и оформить итоговую документацию.

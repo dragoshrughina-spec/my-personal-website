@@ -24,8 +24,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
-      - run: deno check --frozen supabase/functions/site-posts/index.ts
-      - run: deno test --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY tests/*edge*.test.ts
+      - run: deno check --lock=deno.lock --frozen supabase/functions/site-posts/index.ts
+      - run: deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY tests/*edge*.test.ts
 
   friends:
     runs-on: ubuntu-latest
