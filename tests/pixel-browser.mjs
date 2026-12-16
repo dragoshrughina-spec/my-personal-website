@@ -29,6 +29,10 @@ try {
           if(!name.startsWith('pixel_')) return rpc(name,args);
           window.calls.push([name,args]);
           if(window.disconnected) throw Error('simulated outage');
+          if(window.hang && name==='pixel_board') {
+            window.hang=false;
+            return new Promise(()=>{window.stalled=true;});
+          }
           if(window.drop && name==='pixel_place') {
             window.drop=false;
             throw Error('lost before delivery');
@@ -87,6 +91,25 @@ try {
     await see('#pixelAccess',/Связь потеряна|Offline/);
     assert.ok(await place.isDisabled());
     await page.evaluate(()=>{window.disconnected=false;window.dispatchEvent(new Event('online'));});
+    await page.waitForSelector('#pixelPlace:enabled');
+    // Exercise cancellation without waiting twelve real seconds.
+    await page.evaluate(()=>{
+      const timeout=AbortSignal.timeout;
+      window.hang=true;
+      AbortSignal.timeout=ms=>{
+        if(ms!==12000) return timeout(ms);
+        const controller=new AbortController();
+        AbortSignal.timeout=timeout;
+        window.trip=()=>controller.abort(new DOMException('Deadline','TimeoutError'));
+        return controller.signal;
+      };
+    });
+    await page.click('#pixelRefresh');
+    await page.waitForFunction(()=>window.stalled && !!window.trip);
+    await page.evaluate(()=>window.trip());
+    await see('#pixelAccess',/Связь потеряна|Offline/);
+    assert.ok(await place.isDisabled());
+    await page.click('#pixelRefresh');
     await page.waitForSelector('#pixelPlace:enabled');
     await page.evaluate(()=>{window.drop=true});
     await place.click();

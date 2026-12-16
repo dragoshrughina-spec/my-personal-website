@@ -60,3 +60,8 @@ G. На коротких горизонтальных экранах доска 
 Изменения в css/public-v4.css, css/friend-room.css, tests/mega-mobile.mjs, tests/browser.mjs, .github/workflows/quality.yml.
 База f73210ac9e5ad46ac1a3a7d9064e0aa8df390b1c. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49798510118
 Далее — H, документация и окончательные проверки чистого checkout.
+
+D6. Итоговая проверка обнаружила лишние полные снимки завершённой игры. Остановлен автоматический опрос такого поля до обновления или возврата на страницу. Для SDK запросов задан предел ожидания 12 с. Тест с зависанием RPC, управляемым сигналом отмены, возвратом связи и повтором с тем же ключом прошёл в Edge. В CI предыдущего этапа G прошли 52/52 Node, 3/3 Deno, PostgreSQL 18.7 и обе задачи Quality.
+Изменения в js/pixel.js, tests/pixel-browser.mjs.
+База be44edb65339b22eb12401fa071a9eeb2679934b. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49799017501
+Далее — итоговая приёмка H, инструкции запуска и ссылка на отчёт.

@@ -154,7 +154,7 @@ function update() {
   $('Access').textContent=!loaded?'':!online?t('Связь потеряна. Повторим при подключении.','Offline. Will reconnect automatically.')
     :!event?t('Нет открытого события.','No active event.')
     :event.status==='paused'?t('Событие на паузе.','Event paused.')
-    :event.status!=='active'?t('Событие завершено.','Event finished.')
+    :event.status!=='active'?t('Событие завершено. Нажми «Обновить», чтобы найти следующее.', 'Event finished. Use Sync to look for the next one.')
     :!account?.id?t('Войди, чтобы рисовать.','Sign in to paint.')
     :!event.canPlay?t('Рисование недоступно для этого профиля или события.','Painting is unavailable for this profile or event.')
     :wait?t('Следующий ход через ','Next move in ')+wait+t(' с',' s')
@@ -163,7 +163,9 @@ function update() {
 setInterval(()=>{if (!document.hidden && next) {update(); if (next<=performance.now()) next=0;}},500);
 
 async function read(name,args) {
-  const {data,error}=account.id ? await friendsRpc(client,name,args) : await client.rpc(name,args);
+  const signal=AbortSignal.timeout(12000);
+  const query=account.id ? friendsRpc(client,name,args,signal) : client.rpc(name,args);
+  const {data,error}=await (query.abortSignal ? query.abortSignal(signal) : query);
   if (error) throw error;
   return data;
 }
@@ -202,6 +204,9 @@ $('More').onclick=()=>{
 let checking=false;
 function resume() {
   clearTimeout(timer);
+  // Finished boards can contain 40,000 cells. Do not fetch another full
+  // snapshot until the user returns to the page or requests a new event.
+  if (online && ['finished','archived'].includes(event?.status)) return;
   if (!document.hidden && account && !writing && !checking) {
     const delay=failures?Math.min(60000,3000*2**failures):event?.status==='active'?12000:45000;
     timer=setTimeout(()=>sync(),delay);
@@ -264,7 +269,7 @@ $('Place').onclick=async()=>{
   writing=true; checking=false; ++sequence; clearTimeout(timer);
   say(''); update();
   try {
-    const {data,error}=await friendsRpc(client,'pixel_place',pending);
+    const {data,error}=await friendsRpc(client,'pixel_place',pending,AbortSignal.timeout(12000));
     if (who!==account) return;
     if (error || !Number.isInteger(data?.revision)) throw error;
     next=performance.now()+event.cooldown*1000;
