@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm';
 const expected = ['css/design-tokens-v4.css','css/navigation-v4.css','css/public-v4.css',
   'friends.html','css/friends.css','css/friend-room.css','js/friend-room.js','js/friend-session.js','js/friend-record.js','js/friend-blocks.js','js/social-locale.js','js/my-statistics.js','js/friend-notifications.js','js/friends-api.js','js/friends-ui.js',
   '_headers','js/avatar-picker.js','css/admin.css','js/community-admin.js','js/community-api.js',
-  'js/admin-transport.js','community-admin.html','index.html','account.html','css/style.css','js/account.js',
+  'js/admin-transport.js','js/pixel-admin.js','js/pixel-palette.js','community-admin.html','index.html','account.html','css/style.css','js/account.js',
   'js/community-session.js','js/preview-start.js','js/preview-config.js'].sort();
 
 test('isolated account build and overwrite guard', t => {

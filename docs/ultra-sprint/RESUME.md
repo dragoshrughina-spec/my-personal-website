@@ -74,3 +74,5 @@
 16.12.2026 · D1 · feat(pixel): serialize placements and add protected event management and undo. База b7f50c8fc4baccf79126e20059bb0ffdb76b716a. Далее — экран игры, демо, управление владельца и совместный Preview.
 
 16.12.2026 · D2 · feat(pixel): add touch canvas, synchronized turns, leaderboard and offline demo. База 87a274187b84890abba971cabcb99d275d1e2ed8. Далее — админка D4 и стенд F.
+
+16.12.2026 · D4 · feat(admin): manage Pixel Battle events through verified owner commands. База 24915f1d9f75beebe8a89b506d00dbe767113c4f. Далее — совместный Preview F и шахматы E.

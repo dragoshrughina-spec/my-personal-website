@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/fireba
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, setPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { socialText as t } from './social-locale.js';
 import { client } from './community-session.js';
-import { communityRequest } from './community-api.js?v=stage3-roles-1';
+import { communityRequest } from './community-api.js?v=42-pixel';
 
 const auth = getAuth(initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'}, 'cms'));
 const ownerId = 'j8tdNlMHZjPpkNWJLch9F2l5TCw1';
@@ -36,7 +36,7 @@ function clearPrivatePanels() {
   state.query = {}; state.auditQuery = {};
   profile.hidden = true;
   for (const id of ['accountProfile','accountsList','auditList','rolesList','permissionsList',
-    'supportModeList','supportList','moderationList','gamePlayers','gameActivity','ownerProfile',
+    'supportModeList','supportList','moderationList','gamePlayers','gameActivity','ownerProfile','pixelAdmin',
     'accountsStatus','moderationStatus','supportModeStatus','supportStatus','auditStatus','rolesStatus','linkStatus']) {
     $(id)?.replaceChildren();
   }
@@ -91,11 +91,30 @@ function switchView(view, focus = false) {
   if (view === 'roles') void loadRoles();
   if (view === 'users') { void loadRoles(); void loadAccounts({ reset: true }); }
   if (view === 'statistics') void loadStatistics(0);
+  if (view === 'pixel') void openPixelAdmin();
   if (view === 'audit') void loadAudit();
   if (view === 'support') { void loadSupportRequests(); void loadSupportMode(); }
 }
 
 for (const item of document.querySelectorAll('[data-admin-view]')) item.addEventListener('click', () => switchView(item.dataset.adminView, true));
+
+async function openPixelAdmin() {
+  const current = ownerRead('pixel');
+  const root = $('pixelAdmin');
+  root.textContent = t('Загрузка…','Loading…');
+  try {
+    const { mountPixelAdmin } = await import('./pixel-admin.js');
+    if (!current()) return;
+    const actor = state.actor;
+    mountPixelAdmin(root, {
+      current,
+      request: (operation, args) => communityRequest('pixel-admin', {user:actor, action:{operation,args}}),
+      board: eventId => client.rpc('pixel_board',{p_event:eventId,p_since:null})
+    });
+  } catch {
+    if (current()) root.textContent = t('Панель недоступна.', 'Panel unavailable.');
+  }
+}
 
 async function loadStatistics(page) {
   if (!state.owner) return;

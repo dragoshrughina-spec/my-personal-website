@@ -209,6 +209,31 @@ Deno.serve(async (request) => {
   };
   const params = new URL(request.url).searchParams;
   const mode = params.get("mode");
+  if (mode === "pixel-admin") {
+    const uid = await verifiedOwnerUid(request);
+    if (!uid) return reply({error:"Owner required"},403);
+    if (request.method !== "POST") return reply({error:"Method not allowed"},405);
+    const body = await readJson(request,4096);
+    const action = body?.operation;
+    const args = body?.args;
+    if (!["list","create","history","pause","resume","finish","archive","undo"].includes(action) ||
+        !args || typeof args !== "object" || Array.isArray(args) ||
+        Object.keys(body).some(k => k !== "operation" && k !== "args")) {
+      return reply({error:"Invalid operation"},400);
+    }
+    const fields = action === "list" ? [] : action === "create" ? ["title","size","cooldown","palette"]
+      : action === "history" ? ["eventId","before"] : action === "undo" ? ["eventId","revisions","confirm"]
+      : ["eventId","confirm"];
+    if (Object.keys(args).some(k => !fields.includes(k)) ||
+        (fields.includes("confirm") && args.confirm !== true)) return reply({error:"Invalid arguments"},400);
+    const {data,error} = await ownerDb.rpc("admin_pixel",{p_action:action,p_actor:uid,p_args:args});
+    if (error) {
+      const conflict = ["EVENT_EXISTS","INVALID_STATE","NOT_FOUND","INVALID_UNDO"].includes(error.message);
+      return reply({error:"Pixel operation rejected"},conflict ? 409 :
+        error.code === "P0001" || error.code?.startsWith("22") ? 400 : 502);
+    }
+    return reply(data);
+  }
   if (mode === "owner-profile") {
     const uid = await verifiedOwnerUid(request);
     if (!uid) return reply({error:"Owner required"},403);

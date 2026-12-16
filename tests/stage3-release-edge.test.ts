@@ -18,6 +18,7 @@ Deno.test("release Edge authorization and public read contracts", async () => {
   const ordinary = "00000000-0000-4000-8000-000000000002";
   const calls: string[] = [];
   const chatCalls: unknown[] = [];
+  const pixelCalls: unknown[] = [];
   let handler!: (r: Request) => Promise<Response>;
   const originalFetch = globalThis.fetch;
   const originalServe = Deno.serve;
@@ -34,6 +35,10 @@ Deno.test("release Edge authorization and public read contracts", async () => {
         if (credential === "Bearer fixture-moderator") return Response.json({ id: moderator });
         if (credential === "Bearer fixture-user") return Response.json({ id: ordinary });
         return Response.json({ message: "fixture invalid token" }, { status: 401 });
+      }
+      if (url.pathname.endsWith("/admin_pixel")) {
+        pixelCalls.push(await request.json());
+        return Response.json({revision:3});
       }
       if (url.pathname.endsWith("/admin_has_permission")) {
         const args = await request.json();
@@ -58,6 +63,23 @@ Deno.test("release Edge authorization and public read contracts", async () => {
       headers: { Origin: "https://dragosvsegda.online", ...(jwt ? { Authorization: "Bearer " + jwt } : {}) },
     }));
     const valid = await token(owner);
+    const pixel = (bearer:string, operation:string, args:Record<string,unknown>, extra={}) =>
+      handler(new Request("https://isolated.invalid/?mode=pixel-admin&p_actor=spoof",{
+        method:"POST",headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json"},
+        body:JSON.stringify({operation,args,...extra})
+      }));
+    for (const bad of ["fixture-moderator","fixture-user",await token(ordinary),await token(owner,now-1)]) {
+      assert.equal((await pixel(bad,"list",{})).status,403);
+    }
+    assert.equal((await read("mode=pixel-admin",valid)).status,405);
+    assert.equal((await pixel(valid,"delete",{})).status,400);
+    assert.equal((await pixel(valid,"pause",{eventId:ordinary})).status,400);
+    assert.equal((await pixel(valid,"list",{actor:ordinary})).status,400);
+    assert.equal((await pixel(valid,"list",{},{p_actor:ordinary})).status,400);
+    assert.equal(pixelCalls.length,0);
+    const confirmed = {eventId:ordinary,revisions:[2],confirm:true};
+    assert.equal((await pixel(valid,"undo",confirmed)).status,200);
+    assert.deepEqual(pixelCalls,[{p_action:"undo",p_actor:owner,p_args:confirmed}]);
     const profiles = await read("mode=accounts", valid);
     assert.equal(profiles.status, 200);
     assert.deepEqual((await profiles.json()).accounts, [{ id: ordinary, username: "fixture" }]);

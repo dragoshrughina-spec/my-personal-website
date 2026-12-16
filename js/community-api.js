@@ -13,7 +13,7 @@ export async function communityRequest(mode, { id, page, user, action, params, p
   if (user) headers.set('Authorization', 'Bearer ' + (typeof user.getIdToken === 'function' ? await user.getIdToken() : user.access_token));
   if (mode === 'owner-profile' && profileSession) headers.set('X-Profile-Token', profileSession.access_token);
   if (action) headers.set('Content-Type', 'application/json');
-  const response = await (action && user && !['comments','owner-profile'].includes(mode) ? sendCommand : fetch)(url, {
+  const response = await (action && user && !['comments','owner-profile','pixel-admin'].includes(mode) ? sendCommand : fetch)(url, {
     method: action ? 'POST' : 'GET', headers,
     body: action ? JSON.stringify(action) : undefined,
   });

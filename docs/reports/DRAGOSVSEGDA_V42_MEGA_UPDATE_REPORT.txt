@@ -28,3 +28,8 @@ D2. Вход из игрового центра. Canvas без тысяч узл
 Изменения в pixel.html, css/pixel.css, js/pixel.js, preview/demo/demo-pixel.js, preview/demo/community-session.js, games.html, preview/demo-build.mjs, tests/ultra-preview.mjs, tests/pixel-browser.mjs, .github/workflows/quality.yml.
 База 87a274187b84890abba971cabcb99d275d1e2ed8. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704083631
 Далее — админка D4 и стенд F.
+
+D4. Раздел в существующей панели для создания, настройки размера/цветов/интервала нового события, паузы, продолжения, завершения, истории, отмены 1–20 ходов и архива. Edge получает UID из проверенного токена владельца. Для неподтверждённых операций нет автоповтора. Проверены экран 360×800 с подставными сессиями и ответами, четыре роли панели, 11 тестов Node Preview и исходников. Локальный тест обработчика с имитацией Deno, JWT и RPC прошёл, настоящий Deno проверяется в CI. Облако не изменялось.
+Изменения в admin.html, css/admin.css, js/community-admin.js, js/community-api.js, js/pixel-admin.js, supabase/functions/site-posts/index.ts, preview/build.mjs, tests/quality/preview.test.mjs, tests/stage3-release-edge.test.ts, tests/pixel-admin.mjs, .github/workflows/quality.yml.
+База 24915f1d9f75beebe8a89b506d00dbe767113c4f. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704621481
+Далее — совместный Preview F и шахматы E.
