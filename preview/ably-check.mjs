@@ -14,6 +14,13 @@ const channel = 'dragos-pixel-test';
 const subscribe = host + '/event-stream?channels=' + channel + '&v=1.2';
 const publish = host + '/channels/' + channel + '/messages';
 const name = 'pixel.test';
+const clientId = 'dragos-pixel-probe';
+
+async function failure(phase, response) {
+  const body = await response.json().catch(() => null);
+  const code = Number(body?.error?.code || response.headers.get('x-ably-errorcode'));
+  return phase + ' HTTP ' + response.status + (Number.isSafeInteger(code) && code > 0 ? ' (Ably ' + code + ')' : '');
+}
 
 async function check(key, request, timeout = 15000) {
   if (!key || !/^[^\s:]+:[^\s:]+$/.test(key)) return 'missing or malformed ABLY_TEST_KEY';
@@ -25,13 +32,13 @@ async function check(key, request, timeout = 15000) {
   let phase = 'subscribe';
   try {
     const stream = await request(subscribe, { ...options, headers: { authorization, accept: 'text/event-stream' } });
-    if (!stream.ok) return 'subscribe HTTP ' + stream.status;
+    if (!stream.ok) return await failure('subscribe', stream);
     if (!stream.headers.get('content-type')?.startsWith('text/event-stream')) return 'unexpected response';
     phase = 'publish';
     const sent = await request(publish, { ...options, method: 'POST',
       headers: { authorization, 'content-type': 'application/json' },
-      body: JSON.stringify({ name, data }) });
-    if (!sent.ok) return 'publish HTTP ' + sent.status;
+      body: JSON.stringify({ name, data, clientId }) });
+    if (!sent.ok) return await failure('publish', sent);
     phase = 'receive';
     let buffer = '';
     for await (const chunk of stream.body.pipeThrough(new TextDecoderStream())) {
@@ -74,6 +81,8 @@ async function test() {
       }
       assert.equal(url, publish);
       assert.equal(opts.method, 'POST');
+      assert.equal(JSON.parse(opts.body).clientId, 'dragos-pixel-probe');
+      if (mode === 'identified') return Response.json({ error: { code: 40161 } }, { status: 401 });
       if (mode === 'limit') return new Response(null, { status: 429 });
       writer.enqueue(Buffer.from(': heartbeat\r\n\r\ndata: {"name":"pixel.test","data":"other"}\n\n'));
       if (mode === 'echo') {
@@ -90,7 +99,8 @@ async function test() {
   assert.equal(await check(fake, mock('denied')), 'subscribe HTTP 403');
   assert.equal(await check(fake, mock('limit')), 'publish HTTP 429');
   assert.equal(await check(fake, mock('timeout'), 50), 'receive timeout');
-  console.log('PASS 6 offline checks. No external connection.');
+  assert.equal(await check(fake, mock('identified')), 'publish HTTP 401 (Ably 40161)');
+  console.log('PASS 7 offline checks. No external connection.');
 }
 
 if (process.argv[2] === '--self-test') await test();
