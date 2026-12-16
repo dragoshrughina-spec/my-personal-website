@@ -7,7 +7,7 @@
 //       node preview/ably-check.mjs --live
 // } finally { Remove-Item Env:ABLY_TEST_KEY -ErrorAction SilentlyContinue; $k.Dispose() }
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 
 const host = 'https://main.realtime.ably.net';
 const channel = 'dragos-pixel-test';
@@ -15,6 +15,22 @@ const subscribe = host + '/event-stream?channels=' + channel + '&v=1.2';
 const publish = host + '/channels/' + channel + '/messages';
 const name = 'pixel.test';
 const clientId = 'dragos-pixel-probe';
+
+// Identify both requests at authentication time, before channel rules run.
+// Only this server-side diagnostic knows the key. Never log the JWT.
+function identify(key) {
+  const [kid, secret] = key.split(':');
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const iat = Math.floor(Date.now() / 1000);
+  const header = encode({ alg: 'HS256', typ: 'JWT', kid });
+  const claims = encode({
+    iat, exp: iat + 120,
+    'x-ably-clientId': clientId,
+    'x-ably-capability': JSON.stringify({ [channel]: ['publish', 'subscribe'] }),
+  });
+  const input = header + '.' + claims;
+  return 'Bearer ' + input + '.' + createHmac('sha256', secret).update(input).digest('base64url');
+}
 
 async function failure(phase, response) {
   const body = await response.json().catch(() => null);
@@ -27,7 +43,7 @@ async function check(key, request, timeout = 15000) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), timeout);
   const options = { signal: stop.signal, redirect: 'error' };
-  const authorization = 'Basic ' + Buffer.from(key).toString('base64');
+  const authorization = identify(key);
   const data = JSON.stringify({ id: randomUUID(), x: 4, y: 2, color: 7 });
   let phase = 'subscribe';
   try {
@@ -48,8 +64,13 @@ async function check(key, request, timeout = 15000) {
       if (buffer.length > 65536) return 'oversized event';
       for (const event of events) {
         const fields = event.split(/\r?\n/);
-        if (fields.includes('event: error')) return 'stream error';
+
         const payload = fields.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
+        if (fields.some(line => /^event:\s*error$/.test(line))) {
+          const error = JSON.parse(payload || '{}');
+          const code = error?.code ?? error?.error?.code;
+          return Number.isSafeInteger(code) ? 'stream error (Ably ' + code + ')' : 'stream error';
+        }
         if (!payload) continue;
         const msg = JSON.parse(payload);
         if (msg.name === name && msg.data === data) return 'ok';
@@ -70,7 +91,19 @@ async function test() {
     let writer;
     return async (url, opts) => {
       assert.equal(opts.redirect, 'error');
-      assert.equal(opts.headers.authorization, 'Basic ' + Buffer.from(fake).toString('base64'));
+      assert.match(opts.headers.authorization, /^Bearer /);
+      const [header, payload, signature] = opts.headers.authorization.slice(7).split('.');
+      const decode = part => JSON.parse(Buffer.from(part, 'base64url'));
+      assert.equal(decode(header).kid, 'dummy');
+      const claims = decode(payload);
+      assert.equal(claims['x-ably-clientId'], 'dragos-pixel-probe');
+      assert.equal(claims.exp - claims.iat, 120);
+      assert.deepEqual(JSON.parse(claims['x-ably-capability']), { 'dragos-pixel-test': ['publish','subscribe'] });
+      const encoder = new TextEncoder();
+      const verifier = await crypto.subtle.importKey('raw', encoder.encode('local'),
+        { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+      assert.ok(await crypto.subtle.verify('HMAC', verifier, Buffer.from(signature, 'base64url'),
+        encoder.encode(header + '.' + payload)));
       if (url === subscribe) {
         if (mode === 'denied') return new Response(null, { status: 403 });
         const body = new ReadableStream({ start(c) {
@@ -85,6 +118,7 @@ async function test() {
       if (mode === 'identified') return Response.json({ error: { code: 40161 } }, { status: 401 });
       if (mode === 'limit') return new Response(null, { status: 429 });
       writer.enqueue(Buffer.from(': heartbeat\r\n\r\ndata: {"name":"pixel.test","data":"other"}\n\n'));
+      if (mode === 'stream') writer.enqueue(Buffer.from('event: error\ndata: {"code":40161}\n\n'));
       if (mode === 'echo') {
         writer.enqueue(Buffer.from('da'));
         writer.enqueue(Buffer.from('ta: ' + opts.body + '\r\n\r\n'));
@@ -100,7 +134,8 @@ async function test() {
   assert.equal(await check(fake, mock('limit')), 'publish HTTP 429');
   assert.equal(await check(fake, mock('timeout'), 50), 'receive timeout');
   assert.equal(await check(fake, mock('identified')), 'publish HTTP 401 (Ably 40161)');
-  console.log('PASS 7 offline checks. No external connection.');
+  assert.equal(await check(fake, mock('stream')), 'stream error (Ably 40161)');
+  console.log('PASS 8 offline checks. No external connection.');
 }
 
 if (process.argv[2] === '--self-test') await test();
