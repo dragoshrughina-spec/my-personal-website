@@ -80,3 +80,5 @@
 16.12.2026 · D5 · fix(pixel): track shared default palette for demo and admin builds. База 39cfc1079bd7c89cc743d0689f85957343e96141. Далее — проверка чистой сборки, затем F и E.
 
 16.12.2026 · F · feat(preview): add closed three-player sessions on a shared disposable database. База db8a01c30029ad6cd4b3d1919c609403e4b625e1. Далее — шахматы, мобильные и итоговые проверки.
+
+16.12.2026 · C2 · Вкладки работают с одной транзакционной очередью на профиль. База cd5a57d8e199f007f3146eaaaa8ccc42a23a459f. Далее — проверить исправление в CI и завершить E, G и H.

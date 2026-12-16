@@ -11,19 +11,56 @@ let leaders = [];
 let expanded = false;
 let writing = 0;
 
-// A single same-origin, per-player outbox. A Web Lock serializes short local
-// updates only. An RPC may run twice in different tabs, always with the same
-// immutable key and amount. SQL serializes and deduplicates those submissions.
-function edit(s, action) {
-  return navigator.locks.request(s.key, () => {
-    const q = load(s);
-    action(q);
-    localStorage.setItem(s.key, JSON.stringify(q));
-    return q;
+// Cross-tab localStorage mirrors can lag a released Web Lock. Only IndexedDB
+// transactions read or mutate the outbox. The channel carries invalidations,
+// never click counts or credentials. The server still validates the player.
+const updates = typeof BroadcastChannel==='function' ? new BroadcastChannel('dragos-button-queue') : null;
+let database;
+function openQueue() {
+  if (!database) database = new Promise((resolve,reject) => {
+    const request = indexedDB.open('dragos-button',1);
+    request.onupgradeneeded = () => request.result.createObjectStore('queues');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+  return database;
+}
+async function edit(s, action) {
+  const db = await openQueue();
+  return new Promise((resolve,reject) => {
+    const tx = db.transaction('queues',action ? 'readwrite' : 'readonly');
+    const store = tx.objectStore('queues');
+    const get = store.get(s.key);
+    let q, changed=false, legacy;
+    get.onsuccess = () => {
+      try {
+        // Import a pre-upgrade queue once, preserving any unconfirmed batch ID.
+        if (!get.result && action) legacy = localStorage.getItem(s.key);
+        q = get.result || (legacy && JSON.parse(legacy)) || { waiting:0, batch:null };
+        const before = JSON.stringify(q);
+        action?.(q);
+        if (action && (!get.result || before!==JSON.stringify(q))) {
+          q.revision = (q.revision || 0)+1;
+          store.put(q,s.key);
+          changed=true;
+        }
+      } catch { tx.abort(); }
+    };
+    tx.onabort = () => reject(tx.error || Error('Unavailable'));
+    tx.oncomplete = () => {
+      try {
+        if (legacy && localStorage.getItem(s.key)===legacy) {
+          localStorage.setItem(s.key,JSON.stringify({waiting:0,batch:null,migrated:true}));
+        }
+      } catch { /* The durable IndexedDB record takes precedence. */ }
+      if ((s.queue?.revision||0)<=(q.revision||0)) s.queue=q;
+      if (changed) updates?.postMessage(s.key);
+      resolve(q);
+    };
   });
 }
 function load(s) {
-  return JSON.parse(localStorage.getItem(s.key)) || {waiting:0, batch:null};
+  return s.queue || {waiting:0,batch:null};
 }
 function storageError(s) {
   if (s !== active) return;
@@ -118,7 +155,10 @@ async function flush(s) {
     // an expired batch, which might already have counted before a lost reply.
     s.retry = false;
     await edit(s, q => {
-      if (q.batch?.batch_id === batch.batch_id) q.batch = null;
+      if (q.batch?.batch_id === batch.batch_id) {
+        q.batch = null;
+        q.ack = (q.ack || 0)+1;
+      }
     });
     if (s !== active) return;
     if (error) hint.textContent = t('Сервер отклонил пакет. Проверь счёт и часы устройства.',
@@ -168,7 +208,9 @@ async function start(s) {
       return;
     }
     hint.textContent = '';
-    if (!navigator.locks || !crypto.randomUUID) return storageError(s);
+    if (!globalThis.indexedDB || !crypto.randomUUID) return storageError(s);
+    try { await edit(s, () => {}); } catch { return storageError(s); }
+    if (s !== active) return;
     button.disabled = false;
     draw(s);
     schedule(s, 0);
@@ -196,12 +238,17 @@ client.auth.onAuthStateChange((event, session) => {
 window.addEventListener('beforeunload', event => {
   if (writing) { event.preventDefault(); event.returnValue = ''; }
 });
-window.addEventListener('storage', event => {
+updates?.addEventListener('message', async event => {
   const s = active;
-  if (!s?.id || event.key !== s.key) return;
-  draw(s);
-  if (!event.newValue || event.oldValue?.includes('"batch_id"') && !event.newValue.includes('"batch_id"')) void refresh(s);
-  schedule(s);
+  if (!s?.id || event.data !== s.key) return;
+  const before = s.queue?.ack || 0;
+  try {
+    await edit(s);
+    if (s !== active) return;
+    draw(s);
+    if ((s.queue.ack || 0) !== before) void refresh(s);
+    if (s.queue.waiting || s.queue.batch) schedule(s);
+  } catch { storageError(s); }
 });
 function resume() {
   const s = active;

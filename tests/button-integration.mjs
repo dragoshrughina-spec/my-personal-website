@@ -1,5 +1,5 @@
 // node tests/button-integration.mjs ABSOLUTE_PGLITE_PATH CHROMIUM_EXECUTABLE
-// Real page, Web Locks, tabs and PostgreSQL functions. Only the SDK transport,
+// Real page, IndexedDB transactions, tabs and PostgreSQL functions. Only the SDK transport,
 // identities and injected network failures are simulated. No hosted requests.
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
@@ -104,7 +104,20 @@ try {
   }
   const score=(p,n)=>p.waitForFunction(v=>document.getElementById('myClicks').textContent===String(v),n);
   const press=(p,n)=>p.evaluate(n=>{for(let i=0;i<n;i++) document.getElementById('pointButton').click();},n);
-  const stored=(p,n)=>p.waitForFunction(([key,n])=>JSON.parse(localStorage.getItem(key))?.waiting===n,[key,n]);
+  const stored=(p,n)=>p.waitForFunction(async ([key,n])=>{
+    const db=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('dragos-button');
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+    try {
+      return await new Promise((resolve,reject)=>{
+        const q=db.transaction('queues').objectStore('queues').get(key);
+        q.onsuccess=()=>resolve(q.result?.waiting===n);
+        q.onerror=()=>reject(q.error);
+      });
+    } finally { db.close(); }
+  },[key,n]);
   const page = await open();
   await score(page,0);
   assert.equal(await page.textContent('#totalClicks'),'65');
@@ -167,6 +180,7 @@ try {
   await page.evaluate(id=>window.switchUser(id),a);
   await score(page,15);
 
+  await page.locator('#saveClicks').filter({hasText:'Сохранено'}).waitFor();
   const other = await open();
   await Promise.all([press(page,67),press(other,53)]);
   await Promise.all([score(page,135),score(other,135)]);
@@ -181,6 +195,19 @@ try {
   assert.equal((await rpc(a,'save_button_batch',{...valid,clicks:95})).error.message,'rate_limit');
   assert.equal((await rpc(a,'save_button_batch',{...valid,batch_id:(Date.now()-700000)+'-'+randomUUID()})).error.message,'expired_batch');
   assert.equal((await rpc(a,'button_stats')).data.mine,135);
+  // Verify the durable queue itself before the server can reconcile the UI.
+  await context.setOffline(true);
+  await Promise.all([page,other].map(p=>p.waitForFunction(()=>!navigator.onLine)));
+  await Promise.all([press(page,67),press(other,53)]);
+  await Promise.all([stored(page,120),stored(other,120)]);
+  assert.equal((await rpc(a,'button_stats')).data.mine,135);
+  await other.evaluate(k=>{localStorage.setItem(k, JSON.stringify({waiting:3,batch:null}));},'dragos:button:v1:'+players[2]);
+  await other.evaluate(id=>window.switchUser(id),players[2]);
+  await storedForLegacy(other);
+  async function storedForLegacy(p) {
+    await p.locator('#saveClicks').filter({hasText:'Ждут подтверждения: 3'}).waitFor();
+    assert.ok(await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).migrated,'dragos:button:v1:'+players[2]));
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS button: offline touch, reload, lost response, auth races, two tabs, scores, ranks, rate/expiry/permissions and 320–1440 px');
 } finally { await browser.close(); await db.close(); }

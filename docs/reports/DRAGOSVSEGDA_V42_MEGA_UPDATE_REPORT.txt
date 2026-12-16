@@ -43,3 +43,10 @@ F. Реальный loopback HTTP, одна PGlite, три отдельные с
 Изменения в preview/multiplayer.mjs, preview/multiplayer/assets.mjs, preview/multiplayer/database.mjs, preview/multiplayer/client.js, preview/multiplayer/login.js, tests/multiplayer-preview.mjs, docs/ultra-sprint/MULTIPLAYER_PREVIEW.md, .github/workflows/quality.yml.
 База db8a01c30029ad6cd4b3d1919c609403e4b625e1. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704760684
 Далее — шахматы, мобильные и итоговые проверки.
+
+16 декабря. Восстановление со сверкой всех 12 деревьев. Ветка на GitHub и локально cd5a57d8e199f007f3146eaaaa8ccc42a23a459f, в ней 8 коммитов от 559c092. Без индекса, оставались четыре новых шахматных файла. В dev по-прежнему b981b5b и прежние пять путей. GitHub Actions db8a01c прошёл. На cd5a57d пройдены три сеанса, реванш и блокировки, но упал тест кнопки на строке 172. Локально получен такой же тайм-аут. В отдельном опыте без сети две вкладки сохранили 112 из 120 нажатий. Для очереди нужен атомарный цикл чтения и записи, одного Web Lock перед localStorage недостаточно.
+
+C2. Вкладки работают с одной транзакционной очередью на профиль. Перенос старого неподтверждённого пакета сохраняет его ключ, BroadcastChannel передаёт только сигнал обновления. Серверная схема прежняя. Повторный тест кнопки с Edge и PGlite прошёл. Обе вкладки подтвердили 135, включая 120 новых нажатий, затем сохранили все 120 дополнительных нажатий офлайн. Проверен перенос прежней очереди. В отдельном опыте без сети обе вкладки накопили 2400 из 2400.
+Изменения в js/button-game.js, tests/button-integration.mjs.
+База cd5a57d8e199f007f3146eaaaa8ccc42a23a459f. CI failure https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704968891
+Далее — проверить исправление в CI и завершить E, G и H.
