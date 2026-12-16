@@ -70,3 +70,77 @@ H1. Все 60 статических ресурсов сборки af7acbf от�
 Изменения в .github/workflows/quality.yml, TESTING.md.
 База af7acbfd046641008546d35c563f42e3accca4d9. CI failure https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49799519983
 Далее — проверить Deno на чистом CI и оформить итоговую документацию.
+
+ИТОГ ИНТЕГРАЦИИ 4.2 · 16 декабря 2026
+
+Программная часть кандидата — af7acbfd046641008546d35c563f42e3accca4d9. Проверенная конфигурация CI — a615b51e63d8d57a1e82fc046f8b37a97d7129bf. Следующий коммит содержит только документацию, включая этот отчёт. Его SHA определяется после записи Git, в скачиваемом экземпляре приведён отдельно. Итоговый список ниже уточняет промежуточные статусы журнала.
+
+Срезы A, B, C, D, F, G проверены локально. E ограничен публичными профилями по запросу и переходом на платформу. H — сборка и проверка кандидата без публикации. Изменения находятся в codex/mega-update-v42. Подтверждения независимого внешнего ревью этого набора нет.
+
+ХРОНОЛОГИЯ КОММИТОВ И ФАКТИЧЕСКИЕ ЗАПУСКИ GITHUB ACTIONS
+
+1. Приглашения и реванш. https://github.com/dragoshrughina-spec/my-personal-website/commit/cd8acc505685b8268fa2f689dd44c45b2f565f6c
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703643469
+2. Бот и соревнования. https://github.com/dragoshrughina-spec/my-personal-website/commit/fae7492e4efdd5e7e0afe0d6a2e4d2f8cb36dac0
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703828908
+3. Очередь кнопки, первая версия. https://github.com/dragoshrughina-spec/my-personal-website/commit/b7f50c8fc4baccf79126e20059bb0ffdb76b716a
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49703948533
+4. SQL поля и тесты гонок. https://github.com/dragoshrughina-spec/my-personal-website/commit/87a274187b84890abba971cabcb99d275d1e2ed8
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704083631
+5. Canvas, демо и статистика. https://github.com/dragoshrughina-spec/my-personal-website/commit/24915f1d9f75beebe8a89b506d00dbe767113c4f
+   Сбой сборки, исправлен в пункте 7 — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704621481
+6. Панель владельца. https://github.com/dragoshrughina-spec/my-personal-website/commit/39cfc1079bd7c89cc743d0689f85957343e96141
+   Сбой сборки, исправлен в пункте 7 — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704704064
+7. Исправлено включение палитры. https://github.com/dragoshrughina-spec/my-personal-website/commit/db8a01c30029ad6cd4b3d1919c609403e4b625e1
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704760684
+8. Три сеанса на общей базе. https://github.com/dragoshrughina-spec/my-personal-website/commit/cd5a57d8e199f007f3146eaaaa8ccc42a23a459f
+   Сбой проверки кнопки, исправлен в пункте 9 — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704968891
+9. Исправлена гонка между вкладками. https://github.com/dragoshrughina-spec/my-personal-website/commit/bc79a63e9a8fa4f15a030dc6bfd03a215e2daed0
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49798105450
+10. Шахматные профили. https://github.com/dragoshrughina-spec/my-personal-website/commit/f73210ac9e5ad46ac1a3a7d9064e0aa8df390b1c
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49798510118
+11. Проверка экранов и касаний. https://github.com/dragoshrughina-spec/my-personal-website/commit/be44edb65339b22eb12401fa071a9eeb2679934b
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49799017501
+12. Дедлайн сети и экономия запросов. https://github.com/dragoshrughina-spec/my-personal-website/commit/af7acbfd046641008546d35c563f42e3accca4d9
+   Ошибка получения зависимости, исправлена в пункте 13 — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49799519983
+13. Фиксация источника зависимостей Deno. https://github.com/dragoshrughina-spec/my-personal-website/commit/a615b51e63d8d57a1e82fc046f8b37a97d7129bf
+   Пройдено — https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49800017379
+
+ПРОВЕРКИ
+
+• На a615b51 обе задачи Quality успешны. Node.js 52/52, без падений. В подсчёт не включены отдельные браузерные программы и SQL. Синтаксис 96 JS-файлов, 14 HTML-документов, 234 локальные ссылки. Проверка секретов на этом коммите прочитала 178 текстовых файлов без находок. Это эвристика, а не гарантия отсутствия секретов в истории.
+• Deno 2.9.9 в CI с --lock=deno.lock --frozen скачал @supabase/auth-js 2.120.0. Пройдены проверка типов и 3/3 теста Edge без внешней сети. В тестах подставляются контексты провайдеров. На Windows Deno не установлен.
+• Временная PGlite проверяет существующую цепочку из 16 файлов плюс одну новую миграцию 20261216010000_pixel_battle.sql. Базовые фикстуры и тестовые роли не предназначены для облака. Проверены права чтения и записи, приватность профилей и статистики, соседние комнаты, лимиты, валидность хода, частичная отмена, транзакционный отказ аудита, архивы. Новые настройки игры задаются при создании, существующие карты не меняют размера.
+• Реальные конкурентные соединения PostgreSQL, два автора и наблюдатель. Для Pixel Battle локально 17.12, в CI 18.7. Проверены пересечения на одном пикселе, задержка одного игрока, повтор одинакового запроса, конфликт того же идентификатора, отмена транзакции и новая попытка. Пройдены ранее существовавшие регрессии Friends. Это не нагрузочное испытание.
+• В Edge и системном Chrome CI проверены страницы и локальные сценарии. Три контекста совместного стенда использовали HTTP и общую PGlite с разными одноразовыми кодами. Проверка чужой комнаты, блокировка и повторный вызов, чат легенд, ответ и упоминание, общий Canvas, завершение сеанса прошли без настоящих пользовательских данных. В демо Луна и игроки карты имитируются. В том числе проверялись синтетические старые данные sessionStorage. Личная сессия владельца не использовалась. Точную причину его старого клика установить нельзя. Воспроизведён и устранён недостающий ответ на исходящее приглашение.
+• Мобильные размеры от 320 до 1440 px, горизонтальная ориентация, свайпы, два пальца, оба диалога и уменьшение высоты при фокусе. Это Chromium, а не нативные Android и iOS. Реальный ввод системной клавиатурой и Safari не проверялись.
+• У кнопки после выявленной ошибки C2 заменила Web Locks и localStorage для клиентской очереди на IndexedDB. Тест проверяет состояние базы и итог в двух вкладках. Отдельная проверка 2400 нажатий проверяла именно сохранённую очередь. Видимый индикатор второй вкладки может обновиться позже через BroadcastChannel.
+• Все команды локального запуска перечислены в TESTING.md и .github/workflows/quality.yml. В итоговом тестировании не выполнялись входы через облачных провайдеров, платные запросы, развёртывания, публикации, изменение DNS или слияния.
+
+ЭКОНОМИКА ИГРЫ
+
+Карта 100×100, стартовая палитра 32 цвета, интервал 60 с. Гость может смотреть. Параметры нового события задаёт владелец. Изменения приходят по ревизии, на паузе запросы реже, завершённая карта не скачивается постоянно. Расчёт для 10, 50 и 100 активных игроков даёт соответственно около 1,61, 8,06 и 16,11 запросов RPC/с с запасом и около 3,7, 20,3 и 45,3 МБ тел ответов в час на всех без начальных снимков, HTTP и токенов. Условия, права, поля, ошибки и ограничение 250 000 ходов — в PIXEL_API_CONTRACT.md. Лимиты реального тарифа и задержки пиков не проверены.
+
+КАК ЗАПУСТИТЬ
+
+Из корня дерева ветки в PowerShell, с Node.js 24 LTS или совместимым. Для нового автономного демо
+$out = Join-Path $env:TEMP ("dragos-v42-" + [guid]::NewGuid())
+node preview/demo-build.mjs $out
+node preview/demo-serve.mjs $out 8795
+Открыть http://127.0.0.1:8795/ только на этом компьютере. Остановка Ctrl+C. Сетевая игра здесь имитируется. Подробнее в docs/ultra-sprint/PREVIEW.md.
+
+Для совместной проверки
+node preview/multiplayer.mjs "<абсолютный путь к PGlite dist/index.js>"
+Открыть http://127.0.0.1:8796/ в разных профилях браузера. По одному локальному коду на участника из закрытого временного файла. Не публиковать коды. Alice и Bobby играют, Carol проверяет изоляцию. Сессии завершаются при остановке или через два часа. Другой компьютер требует отдельного режима --lan, частного адреса, доверенного TLS и закрытой сети. Не использовались публичные туннели или проброс портов. См. docs/ultra-sprint/MULTIPLAYER_PREVIEW.md.
+
+ОГРАНИЧЕНИЯ И ДАЛЬНЕЙШИЕ ДЕЙСТВИЯ
+
+1. Первым делом провести независимую приёмку того же HEAD в закрытом стенде с двумя игроками. Физически проверить экранную клавиатуру, Safari/iOS и Android. Отдельно проверить TLS между реальными устройствами до передачи приглашений.
+2. Имена шахматных профилей локальные. Реальный CORS шахматных API, создание приглашения на Lichess и перенос имён между устройствами не проверены. OAuth не подключён. Справка https://www.chess.com/news/view/published-data-api и https://lichess.org/page/api-tips и https://lichess.org/api. Реальные игры и рейтинговые действия скриптом не отправлялись.
+3. После отдельного разрешения сверить историю изолированного Supabase, фактические роли, владельца Firebase, конфигурацию Edge и SQL с веткой. Не повторять применённые миграции. Проверить недостающие изменения только на изолированном проекте с реальными тестовыми JWT и PostgREST. Ранее принятые сценарии не повторять без технической причины.
+4. Публикация не согласована. До неё нужны внешняя приёмка, проверка резервирования и доступности отката, отдельный план и решение владельца. Откат локального стенда — остановить процесс и запустить предыдущую проверенную сборку отдельно. Переписывать ветку, удалять данные и выполнять автоматический обратный SQL не требуется.
+
+H. Кандидат для закрытой приёмки оформлен. Согласованы документация запуска, контракт и контрольные точки. Сайт не опубликован.
+Изменения в PIXEL_API_CONTRACT.md, PROJECT_STATUS.md, TESTING.md, FRIENDS_API_CONTRACT.md, docs/ultra-sprint/PREVIEW.md.
+База a615b51e63d8d57a1e82fc046f8b37a97d7129bf. CI success https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49800017379
+Далее — проверить SHA этой записи на GitHub и провести независимую приёмку до облачного этапа.
