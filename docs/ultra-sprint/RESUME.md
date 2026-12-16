@@ -76,3 +76,5 @@
 16.12.2026 · D2 · feat(pixel): add touch canvas, synchronized turns, leaderboard and offline demo. База 87a274187b84890abba971cabcb99d275d1e2ed8. Далее — админка D4 и стенд F.
 
 16.12.2026 · D4 · feat(admin): manage Pixel Battle events through verified owner commands. База 24915f1d9f75beebe8a89b506d00dbe767113c4f. Далее — совместный Preview F и шахматы E.
+
+16.12.2026 · D5 · fix(pixel): track shared default palette for demo and admin builds. База 39cfc1079bd7c89cc743d0689f85957343e96141. Далее — проверка чистой сборки, затем F и E.

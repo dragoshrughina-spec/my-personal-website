@@ -33,3 +33,8 @@ D4. Раздел в существующей панели для создани�
 Изменения в admin.html, css/admin.css, js/community-admin.js, js/community-api.js, js/pixel-admin.js, supabase/functions/site-posts/index.ts, preview/build.mjs, tests/quality/preview.test.mjs, tests/stage3-release-edge.test.ts, tests/pixel-admin.mjs, .github/workflows/quality.yml.
 База 24915f1d9f75beebe8a89b506d00dbe767113c4f. CI in_progress https://github.com/dragoshrughina-spec/my-personal-website/actions/runs/49704621481
 Далее — совместный Preview F и шахматы E.
+
+D5. При сверке списка файлов обнаружен пропуск. Общий модуль стандартной палитры использовался локально, но отсутствовал в коммитах D2 и D4. Включён отдельной поправкой без переписывания истории. Обязательна проверка CI чистого checkout.
+Изменения в js/pixel-palette.js.
+База 39cfc1079bd7c89cc743d0689f85957343e96141.
+Далее — проверка чистой сборки, затем F и E.
