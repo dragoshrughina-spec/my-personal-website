@@ -25,7 +25,7 @@ jobs:
         with:
           deno-version: v2.9.9
       - run: deno check --lock=deno.lock --frozen supabase/functions/site-posts/index.ts
-      - run: deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY tests/*edge*.test.ts
+      - run: deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ABLY_PIXEL_KEY,ABLY_PIXEL_PREFIX,ABLY_PIXEL_DRAIN_SECRET tests/*edge*.test.ts
 
   friends:
     runs-on: ubuntu-latest
@@ -54,7 +54,7 @@ jobs:
           pg="$tools/@electric-sql/pglite/dist/index.js"
           export PLAYWRIGHT_PATH="$tools/playwright/index.js"
           browser="$(command -v google-chrome)"
-          for test in friends-db friends-schema friend-rooms friend-notifications friends-remediation-sql friend-blocks pixel-db; do
+          for test in friends-db friends-schema friend-rooms friend-notifications friends-remediation-sql friend-blocks pixel-db pixel-stream-db; do
             node "tests/$test.mjs" "$pg"
           done
           node preview/build.mjs "$RUNNER_TEMP/friends-preview"
@@ -65,6 +65,9 @@ jobs:
           node tests/mega-mobile.mjs "$browser"
           node tests/pixel-browser.mjs "$browser"
           node tests/pixel-admin.mjs "$browser"
+          node preview/ably-check.mjs --self-test
+          node tests/pixel-network.mjs "$browser"
+          node tests/pixel-live-preview.mjs "$pg" "$browser"
           node tests/multiplayer-preview.mjs "$pg" "$browser"
           node tests/preview-auth.mjs "$browser"
           node tests/chat-session.mjs "$browser"

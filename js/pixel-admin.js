@@ -81,6 +81,23 @@ export function mountPixelAdmin(root, {current,request,board}) {
     const {eventId,size,title,palette:colors,cooldown,status:phase} = event;
     description.textContent = [size+'×'+size,colors.length+t(' цветов',' colors'),cooldown+t(' сек.',' s'),
       new Date(event.createdAt).toLocaleString()].join(' · ');
+    if (phase==='active' || phase==='paused') {
+      const delay=element('input');
+      delay.name='runtimeCooldown';
+      delay.type='number'; delay.min='1'; delay.max='86400'; delay.step='1'; delay.required=true;
+      delay.value=String(cooldown);
+      const save=button(t('Изменить интервал','Change interval'),()=>{
+        if (!current() || !delay.reportValidity()) return;
+        const seconds=delay.valueAsNumber;
+        if (seconds===cooldown || !confirm(t('Новый интервал от последнего хода каждого игрока: ',
+          'New interval from each player’s last move: ')+seconds+t(' с?',' s?'))) return;
+        run(async()=>{
+          await request('cooldown',{eventId,cooldown:seconds,confirm:true});
+          if (current()) await load(eventId);
+        });
+      });
+      toolbar.append(label(t('Секунд между ходами (1–86400)','Seconds between moves (1–86400)'),delay),save);
+    }
     const transitions = {active:['pause','finish'],paused:['resume','finish'],finished:['archive'],archived:[]};
     for (const op of transitions[phase]) {
       toolbar.append(button(actions[op],()=>{
@@ -206,8 +223,8 @@ function eventEditor(container) {
   form.append(label(t('Название','Title'),title),label(t('Размер поля','Board size'),size),
     label(t('Задержка в секундах','Cooldown in seconds'),cooldown),
     label(t('Палитра — 2–64 цвета #RRGGBB через пробел','Palette — 2–64 space-separated #RRGGBB colors'),colors),
-    element('p',t('Размер и параметры можно задать только при создании события.',
-      'Size and settings are fixed when you start the event.')),submit);
+    element('p',t('Размер и палитра задаются при создании. Интервал можно менять во время игры.',
+      'Size and palette are fixed. The interval can change during play.')),submit);
   container.append(element('summary',t('Новое событие','New event')),form);
   return form;
 }

@@ -1,3 +1,4 @@
+import { drainPixel, pixelConfig, pixelTicket } from "./pixel-relay.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6";
 
@@ -15,6 +16,15 @@ const owner = "j8tdNlMHZjPpkNWJLch9F2l5TCw1";
 const inviteCallback = "https://dragosvsegda.online/account.html";
 const publicDb = createClient(url, requiredEnv("SUPABASE_ANON_KEY"));
 const ownerDb = createClient(url, requiredEnv("SUPABASE_SERVICE_ROLE_KEY"));
+// The service RPC interface can only dequeue committed events, never a client message.
+const relayRpc=(name:string,args:Record<string,unknown>={})=>ownerDb.rpc(name,args);
+async function relayAfterCommit(config:ReturnType<typeof pixelConfig>) {
+  if(!config) return;
+  const task=drainPixel(config,relayRpc).catch(()=>undefined);
+  const runtime=(globalThis as {EdgeRuntime?:{waitUntil:(p:Promise<unknown>)=>void}}).EdgeRuntime;
+  if(runtime) runtime.waitUntil(task);
+  else await task;
+}
 const allowedOrigins = new Set(["https://dragosvsegda.online", "https://www.dragosvsegda.online"]);
 const fields = "id,title,body,created_at,published_at,archived_at";
 
@@ -209,6 +219,43 @@ Deno.serve(async (request) => {
   };
   const params = new URL(request.url).searchParams;
   const mode = params.get("mode");
+  if (mode === "pixel-ticket" || mode === "pixel-drain" || mode === "pixel-place") {
+    if (request.method !== "POST") return reply({error:"POST required"},405);
+    const config = pixelConfig(Deno.env.get("ABLY_PIXEL_KEY"),Deno.env.get("ABLY_PIXEL_PREFIX"));
+    if (mode === "pixel-ticket") {
+      if(!config) return reply({disabled:true});
+      // Public spectator ticket, no client-defined channels or claims.
+      if (!origin || !allowedOrigins.has(origin)) return reply({error:"Origin required"},403);
+      const body=await readJson(request,64);
+      if (!body || typeof body!=="object" || Array.isArray(body) || Object.keys(body).length)
+        return reply({error:"Empty object required"},400);
+      try { return reply(await pixelTicket(config,relayRpc)); }
+      catch { return reply({error:"Stream unavailable"},503); }
+    }
+    const auth = request.headers.get("Authorization") || "";
+    if (mode === "pixel-drain") {
+      const secret = Deno.env.get("ABLY_PIXEL_DRAIN_SECRET");
+      if(origin || !secret || secret.length<32 || auth!=="Bearer "+secret) return reply({error:"Forbidden"},403);
+      if(!config) return reply({error:"Disabled"},503);
+      try { return reply(await drainPixel(config,relayRpc)); }
+      catch { return reply({error:"Relay unavailable"},503); }
+    }
+    if (!/^Bearer [\w.-]+$/.test(auth)) return reply({error:"Unauthorized"},401);
+    const args=await readJson(request,512);
+    const fields=["p_event","p_request","p_x","p_y","p_color"];
+    if (!args || typeof args!=="object" || Object.keys(args).length!==5 ||
+      !fields.every(k=>Object.hasOwn(args,k)) ||
+      ![args.p_event,args.p_request].every(v=>typeof v==="string" && /^[a-f0-9-]{36}$/i.test(v)) ||
+      ![args.p_x,args.p_y,args.p_color].every(Number.isSafeInteger)) return reply({error:"Invalid pixel"},400);
+    // PostgREST verifies the supplied JWT. Never place via the service role.
+    const {data,error}=await publicDb.rpc("pixel_place",args).setHeader("Authorization",auth);
+    if (error) {
+      const expected=error.code==="P0001" && /^[A-Z_]{3,48}$/.test(error.message);
+      return reply({error:{message:expected?error.message:"UNAVAILABLE"}},expected?409:403);
+    }
+    await relayAfterCommit(config);
+    return reply({data,error:null});
+  }
   if (mode === "pixel-admin") {
     const uid = await verifiedOwnerUid(request);
     if (!uid) return reply({error:"Owner required"},403);
@@ -216,22 +263,29 @@ Deno.serve(async (request) => {
     const body = await readJson(request,4096);
     const action = body?.operation;
     const args = body?.args;
-    if (!["list","create","history","pause","resume","finish","archive","undo"].includes(action) ||
+    if (!["list","create","history","pause","resume","finish","archive","undo","cooldown"].includes(action) ||
         !args || typeof args !== "object" || Array.isArray(args) ||
         Object.keys(body).some(k => k !== "operation" && k !== "args")) {
       return reply({error:"Invalid operation"},400);
     }
     const fields = action === "list" ? [] : action === "create" ? ["title","size","cooldown","palette"]
+      : action === "cooldown" ? ["eventId","cooldown","confirm"]
       : action === "history" ? ["eventId","before"] : action === "undo" ? ["eventId","revisions","confirm"]
       : ["eventId","confirm"];
     if (Object.keys(args).some(k => !fields.includes(k)) ||
         (fields.includes("confirm") && args.confirm !== true)) return reply({error:"Invalid arguments"},400);
-    const {data,error} = await ownerDb.rpc("admin_pixel",{p_action:action,p_actor:uid,p_args:args});
+    if (action==="cooldown" && (!Number.isInteger(args.cooldown) || args.cooldown<1 || args.cooldown>86400))
+      return reply({error:"Invalid interval"},400);
+    const {data,error} = action==="cooldown"
+      ? await ownerDb.rpc("admin_pixel_cooldown",{p_actor:uid,p_args:args})
+      : await ownerDb.rpc("admin_pixel",{p_action:action,p_actor:uid,p_args:args});
     if (error) {
       const conflict = ["EVENT_EXISTS","INVALID_STATE","NOT_FOUND","INVALID_UNDO"].includes(error.message);
       return reply({error:"Pixel operation rejected"},conflict ? 409 :
         error.code === "P0001" || error.code?.startsWith("22") ? 400 : 502);
     }
+    if (action!=="list" && action!=="history")
+      await relayAfterCommit(pixelConfig(Deno.env.get("ABLY_PIXEL_KEY"),Deno.env.get("ABLY_PIXEL_PREFIX")));
     return reply(data);
   }
   if (mode === "owner-profile") {

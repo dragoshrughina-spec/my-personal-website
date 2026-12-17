@@ -19,7 +19,8 @@ const login=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <input name="code" type="password" autocomplete="off" maxlength="64" required></label>
 <button>Войти / Sign in</button></form><p role="status"></p></main><script src="/login.js" defer></script></body></html>`;
 
-export async function assets() {
+export async function assets(live=false) {
+  const security=live?policy.replace("connect-src 'self'","connect-src 'self' https://main.realtime.ably.net"):policy;
   const path = await mkdtemp(join(tmpdir(),'dragos-preview-static-'));
   const cache = new Map();
   try {
@@ -31,14 +32,14 @@ export async function assets() {
       if (name.endsWith('.html')) {
         if (!pages.includes(name.slice(0,-5))) continue;
         const html=(await readFile(join(path,name),'utf8'))
-          .replace(offline,policy)
+          .replace(offline,security)
           .replace(/<script[^>]*js\/offline\.js[^>]*><\/script>/g,'')
           .replace(/(<div data-demo-banner[^>]*>).*?<\/div>/,'$1Multiplayer Preview · Тестовые данные / Test data</div>')
           .replace(/(<nav class="dsv-nav-links"[^>]*>)[\s\S]*?<\/nav>/,'$1'+navigation+'</nav>')
           .replaceAll('href="account.html"','href="#demo"')
           .replaceAll('href="games.html"','href="friends.html"');
         if (!html.includes('Multiplayer Preview') || !html.includes(policy) || html.includes('js/offline.js')) throw Error('Wrong preview page: '+name);
-        cache.set(url,html);
+        cache.set(url,name==='pixel.html'?html.replace('Multiplayer Preview ·',live?'Preview · Ably ·':'Preview · Local SSE ·'):html);
       } else if (name==='js/chats.js') {
         const chats=await readFile(join(path,name),'utf8');
         cache.set(url,chats+'\nsetInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);\n');
@@ -48,6 +49,8 @@ export async function assets() {
     }
   } finally { await rm(path,{recursive:true,force:true}); }
   if (pages.some(p=>!cache.has('/'+p+'.html'))) throw Error('Missing multiplayer preview page');
+  cache.set('/js/pixel-network.js',await readFile(new URL('./pixel-network.js',import.meta.url)));
+  cache.set('/js/realtime.js',await readFile(new URL('../../js/realtime.js',import.meta.url)));
   cache.set('/login',login);
   cache.set('/login.js',await readFile(new URL('./login.js',import.meta.url)));
   cache.set('/js/community-session.js',await readFile(new URL('./client.js',import.meta.url)));

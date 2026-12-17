@@ -1,11 +1,15 @@
 // Served only by the multiplayer harness. No SDK credentials or browser-provided actor.
 let profile;
-export async function request(path,body={}) {
-  const res=await fetch('/api/'+path,{method:'POST',cache:'no-store',mode:'same-origin',
+export async function request(path,body={},signal) {
+  const res=await fetch('/api/'+path,{signal,method:'POST',cache:'no-store',mode:'same-origin',
     headers:{'Content-Type':'application/json','X-Preview-Player':profile?.id || ''},body:JSON.stringify(body)});
   if (res.status===401) location.replace('/login');
   if (!res.ok) throw Object.assign(Error('Unavailable'),{status:res.status});
   return res.json();
+}
+export function stream(signal) {
+  return fetch('/api/pixel-stream',{method:'POST',cache:'no-store',mode:'same-origin',signal,
+    headers:{'Content-Type':'application/json','X-Preview-Player':profile.id},body:'{}'});
 }
 profile=await request('me');
 const session={user:{id:profile.id}};

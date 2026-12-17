@@ -36,7 +36,13 @@ Deno.test("release Edge authorization and public read contracts", async () => {
         if (credential === "Bearer fixture-user") return Response.json({ id: ordinary });
         return Response.json({ message: "fixture invalid token" }, { status: 401 });
       }
-      if (url.pathname.endsWith("/admin_pixel")) {
+      if (url.pathname.endsWith("/pixel_stream_current")) return Response.json(ordinary);
+      if (url.pathname.endsWith("/pixel_place")) {
+        if (request.headers.get("Authorization")!=="Bearer fixture-user")
+          return Response.json({message:"invalid jwt",code:"PGRST301"},{status:401});
+        return Response.json({revision:1,replayed:false});
+      }
+      if (url.pathname.endsWith("/admin_pixel") || url.pathname.endsWith("/admin_pixel_cooldown")) {
         pixelCalls.push(await request.json());
         return Response.json({revision:3});
       }
@@ -80,6 +86,36 @@ Deno.test("release Edge authorization and public read contracts", async () => {
     const confirmed = {eventId:ordinary,revisions:[2],confirm:true};
     assert.equal((await pixel(valid,"undo",confirmed)).status,200);
     assert.deepEqual(pixelCalls,[{p_action:"undo",p_actor:owner,p_args:confirmed}]);
+    const delay={eventId:ordinary,cooldown:1,confirm:true};
+    for(const bad of ["fixture-moderator",await token(owner,now-2),"invalid"]) {
+      assert.equal((await pixel(bad,"cooldown",delay)).status,403);
+    }
+    for (const cooldown of [0,86401,3.5,"1"]) assert.equal((await pixel(valid,"cooldown",{...delay,cooldown})).status,400);
+    assert.equal((await pixel(valid,"cooldown",{...delay,p_actor:"spoof"})).status,400);
+    assert.equal((await pixel(valid,"cooldown",delay)).status,200);
+    assert.deepEqual(pixelCalls[1],{p_actor:owner,p_args:delay});
+    // Server verifies the caller through PostgREST; do not use the owner credential to write.
+    const postPixel=(mode:string, args:unknown, jwt?:string)=>handler(new Request("https://isolated.invalid/?mode=pixel-"+mode,{
+      method:"POST",headers:{Origin:"https://dragosvsegda.online","Content-Type":"application/json",
+        ...(jwt?{authorization:"Bearer "+jwt}:{})},body:JSON.stringify(args)
+    }));
+    const args={p_event:ordinary,p_request:moderator,p_x:1,p_y:2,p_color:0};
+    assert.equal((await postPixel("place",args)).status,401);
+    assert.equal((await postPixel("place",{...args,actor:owner},"fixture-user")).status,400);
+    assert.equal((await postPixel("place",args,"expired")).status,403);
+    assert.equal((await postPixel("place",args,"fixture-user")).status,200);
+    assert.equal((await postPixel("drain",{},"fixture-user")).status,403);
+    Deno.env.set("ABLY_PIXEL_KEY","test.only:"+crypto.randomUUID());
+    Deno.env.set("ABLY_PIXEL_PREFIX","test-preview");
+    try {
+      assert.equal((await postPixel("ticket",{channels:["*"]})).status,400);
+      const grant=await (await postPixel("ticket",{})).json();
+      assert.deepEqual(grant.channels,["test-preview:lobby","test-preview:"+ordinary]);
+      assert.equal(grant.ttl,600);
+    } finally {
+      Deno.env.delete("ABLY_PIXEL_KEY");
+      Deno.env.delete("ABLY_PIXEL_PREFIX");
+    }
     const profiles = await read("mode=accounts", valid);
     assert.equal(profiles.status, 200);
     assert.deepEqual((await profiles.json()).accounts, [{ id: ordinary, username: "fixture" }]);

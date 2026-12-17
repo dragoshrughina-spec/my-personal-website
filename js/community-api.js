@@ -1,5 +1,5 @@
 import { sendCommand } from './admin-transport.js';
-const endpoint = 'https://iekbkygmbhaogjlewnfk.supabase.co/functions/v1/site-posts';
+export const endpoint = 'https://iekbkygmbhaogjlewnfk.supabase.co/functions/v1/site-posts';
 
 export async function communityRequest(mode, { id, page, user, action, params, profileSession } = {}) {
   const url = new URL(endpoint);

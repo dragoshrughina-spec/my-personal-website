@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { previewRelay } from './multiplayer/pixel-relay.mjs';
 import { assets, policy } from './multiplayer/assets.mjs';
 import { createDatabase } from './multiplayer/database.mjs';
 
@@ -29,15 +30,17 @@ async function payload(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { return; }
 }
 
-export async function startPreview({engine,port=8796,lan,cert,key}={}) {
+export async function startPreview({engine,port=8796,lan,cert,key,ablyKey}={}) {
   if (!engine || !Number.isInteger(port) || port<0 || port>65535 || (port && port<1024)) throw Error('Invalid engine or port');
   if (lan!==undefined && (!isIPv4(lan) || !/^(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\./.test(lan) || !cert || !key)) {
     throw Error('LAN requires a private IPv4 address and a trusted certificate with its private key');
   }
   const host=lan || '127.0.0.1';
   const server=lan ? https({cert:await readFile(cert),key:await readFile(key),minVersion:'TLSv1.2'}) : http();
-  const cache=await assets();
+  const cache=await assets(Boolean(ablyKey));
+  const security=ablyKey?policy.replace("connect-src 'self'","connect-src 'self' https://main.realtime.ably.net"):policy;
   const db=await createDatabase(engine);
+  const pixels=previewRelay(db,ablyKey);
   const codes=new Map(db.players.map(player=>[token(),player]));
   const sessions=new Map();
   const expires=Date.now()+lifetime;
@@ -48,7 +51,7 @@ export async function startPreview({engine,port=8796,lan,cert,key}={}) {
   let reset=0;
 
   async function respond(req,res) {
-    res.setHeader('Content-Security-Policy',policy+"; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy',security+"; frame-ancestors 'none'");
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Referrer-Policy','no-referrer');
@@ -78,13 +81,18 @@ export async function startPreview({engine,port=8796,lan,cert,key}={}) {
       if (path==='/api/me') return json(player);
       // Prevent a stale page in a different tab from acting on a new cookie.
       if (req.headers['x-preview-player']!==player.id) return finish(401);
+      if(path==='/api/pixel-ticket') return json(await pixels.ticket());
+      if(path==='/api/pixel-stream') return pixels.attach(res,sid,()=>sessions.has(sid));
       if (path==='/api/logout') {
+        pixels.revoke(sid);
         sessions.delete(sid);
         res.setHeader('Set-Cookie',cookie+'=; Max-Age=0'+attributes);
         return json({ok:true});
       }
       if (path==='/api/rpc' && typeof data.name==='string' && object(data.args)) {
-        return json(await db.rpc(player,data.name,data.args));
+        const answer=await db.rpc(player,data.name,data.args);
+        if(data.name==='pixel_place' && answer.data) void pixels.flush();
+        return json(answer);
       }
       if (path==='/api/chat') {
         const answer=await db.chat(player,data.room,data.body);
@@ -109,9 +117,17 @@ export async function startPreview({engine,port=8796,lan,cert,key}={}) {
     server.listen(port,host);
     await once(server,'listening');
     origin=(lan?'https':'http')+'://'+host+':'+server.address().port;
-  } catch(error) { await db.close(); throw error; }
+  } catch(error) { pixels.close();await db.close(); throw error; }
   const invitations=Object.fromEntries([...codes].map(([code,p])=>[p.username,code]));
-  return {origin,invitations,async close(){
+  // The in-process harness can drive the owner RPC. Never an HTTP control.
+  return {origin,invitations,streamCount:()=>pixels.count,
+    async pixelControl(action,args){
+      const result=await db.control(action,args);
+      await pixels.flush();
+      return result;
+    },
+    async close(){
+    pixels.close();
     codes.clear();
     sessions.clear();
     const stopped=once(server,'close');
@@ -131,6 +147,11 @@ async function launch() {
     options[flag.slice(2)]=flag==='--port'?Number(value):value;
   }
   if (Boolean(options.lan)!==Boolean(options.cert || options.key)) throw Error('Invalid LAN configuration');
+  if(process.env.PIXEL_LIVE_TEST==='1'){
+    if(!process.env.ABLY_TEST_KEY) throw Error('Missing test key');
+    options.ablyKey=process.env.ABLY_TEST_KEY;
+    delete process.env.ABLY_TEST_KEY;
+  }
   const preview=await startPreview(options);
   const dir=await mkdtemp(join(tmpdir(),'dragos-invitations-'));
   const access=join(dir,'access.txt');

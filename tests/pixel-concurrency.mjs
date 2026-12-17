@@ -28,6 +28,8 @@ await withLocalPostgres(process.argv[2],process.argv[3],async (observer,a,b) => 
       blocked = await scalar(observer,'select $1=any(pg_blocking_pids($2))',[a.processID,b.processID]);
     }
     const snapshot = await board(observer,event,cursor);
+    const queued = await scalar(observer,'select count(*)::int from private_community.pixel_outbox');
+    assert.equal(queued,cursor,'Uncommitted delivery visible');
     await a.query(rollback ? 'rollback' : 'commit');
     const {value,error} = await pending;
     await b.query(error ? 'rollback' : 'commit');
@@ -67,5 +69,6 @@ await withLocalPostgres(process.argv[2],process.argv[3],async (observer,a,b) => 
   assert.deepEqual([final.total,final.players],[6,6]);
   assert.ok(final.leaders.every(row=>row.score===1));
   assert.equal(await scalar(observer,'select count(*)::int from private_community.pixel_moves where event_id=$1',[event]),6);
+  assert.equal(await scalar(observer,'select count(*)::int from private_community.pixel_outbox'),6);
   console.log('PASS rollback then retry, no lost revisions or duplicate scores');
 });

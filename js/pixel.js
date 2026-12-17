@@ -1,4 +1,5 @@
-import { client } from './community-session.js';
+import {client,openStream} from './pixel-network.js';
+import {classifyDelta} from './pixel-delta.js';
 import { friendsRpc, observeFriendsAuth } from './friend-session.js';
 import { socialText as t } from './social-locale.js';
 
@@ -147,7 +148,7 @@ function resetBoard(data) {
 function update() {
   const wait=Math.max(0,Math.ceil((next-performance.now())/1000));
   const writable=online && event?.status==='active' && event.canPlay && account?.id;
-  $('Place').disabled=Boolean(!writable || writing || wait || !selected || pointers.size);
+  $('Place').disabled=Boolean(!writable || writing || checking || wait || !selected || pointers.size);
   $('More').disabled=!online || !event;
   $('Place').textContent=writing?t('Сохраняем…','Saving…'):t('Закрасить','Place pixel')+
       (selected?' ('+(selected.x+1)+', '+(selected.y+1)+')':'');
@@ -163,7 +164,7 @@ function update() {
 setInterval(()=>{if (!document.hidden && next) {update(); if (next<=performance.now()) next=0;}},500);
 
 async function read(name,args) {
-  const signal=AbortSignal.timeout(12000);
+  const signal=AbortSignal.any([readScope.signal,AbortSignal.timeout(12000)]);
   const query=account.id ? friendsRpc(client,name,args,signal) : client.rpc(name,args);
   const {data,error}=await (query.abortSignal ? query.abortSignal(signal) : query);
   if (error) throw error;
@@ -171,7 +172,8 @@ async function read(name,args) {
 }
 let scoredAt=0, rankedRevision=-1;
 async function stats(){
-  if (!event) return;
+  if (!event || !visible()) return;
+  clearTimeout(rankTimer);rankTimer=null;
   const ticket=++ranking;
   try {
     const id=event.eventId, revision=event.revision;
@@ -201,51 +203,135 @@ $('More').onclick=()=>{
   void stats();
 };
 
-let checking=false;
-function resume() {
+let checking=false,connected=false,subscribedTo,stop,buffer=[],missed=false,discover=false;
+let rankTimer, readScope=new AbortController(),lastPlaced=null,detached=false;
+const visible=()=>!document.hidden && !detached;
+function resume(){
   clearTimeout(timer);
-  // Finished boards can contain 40,000 cells. Do not fetch another full
-  // snapshot until the user returns to the page or requests a new event.
-  if (online && ['finished','archived'].includes(event?.status)) return;
-  if (!document.hidden && account && !writing && !checking) {
-    const delay=failures?Math.min(60000,3000*2**failures):event?.status==='active'?12000:45000;
-    timer=setTimeout(()=>sync(),delay);
+  if(!visible() || !account || writing || checking || navigator.onLine===false) return;
+  // A closed board is immutable apart from moderation. When streaming,
+  // heartbeat reconciliation is still a delta, never another large image.
+  if(!openStream && online && ['finished','archived'].includes(event?.status)) return;
+  const delay=failures?Math.min(60000,3000*2**Math.min(5,failures)):
+    connected?120000:event?.status==='active'?12000:45000;
+  timer=setTimeout(()=>sync(),delay);
+}
+function paint(cells) {
+  for(const [x,y,index] of cells) {
+    if(index===-1) pixels.clearRect(x,y,1,1);
+    else {pixels.fillStyle=event.palette[index];pixels.fillRect(x,y,1,1);}
   }
 }
+function title(){
+  $('Game').dataset.revision=String(event?.revision??'');
+  $('Game').dataset.stream=connected?'connected':'fallback';
+  $('Event').textContent=event?
+    event.title+' · '+event.size+'×'+event.size+' · '+event.cooldown+t(' с между ходами',' s per move')+
+    (client.simulatedOpponent?t(' · Другие игроки имитируются',' · Other players are simulated'):''):
+    t('События пока нет','No current event');
+}
+function rankLater(){
+  if(rankTimer || !visible() || !event || event.revision===rankedRevision) return;
+  rankTimer=setTimeout(()=>{
+    rankTimer=null;
+    if(visible() && online && event && event.revision!==rankedRevision) void stats();
+  },Math.max(1000,30000-performance.now()+scoredAt));
+}
+function shutdown(){
+  stop?.(); stop=null; connected=false; subscribedTo=undefined;
+  $('Game').dataset.stream='closed';
+  clearTimeout(timer); clearTimeout(rankTimer); rankTimer=null;
+  buffer=[]; missed=discover=false;
+  readScope.abort(); readScope=new AbortController();
+  if(checking) { ++sequence; checking=false; }
+  ++ranking;
+}
+function ingest(message){
+  if(!visible() || !connected) return;
+  if(checking || writing){
+    if(buffer.length<128) buffer.push(message); else missed=true;
+    return;
+  }
+  const delta=classifyDelta(event,message);
+  if(delta==='ignore') return;
+  if(delta==='discover' || delta==='gap') {
+    if(delta==='discover') discover=true;
+    void sync(); return;
+  }
+  const previous=event.status;
+  event.revision=delta.revision;
+  event.status=delta.status;
+  event.cooldown=delta.cooldown;
+  if(lastPlaced!==null) next=Math.max(0,lastPlaced+event.cooldown*1000);
+  if(delta.fullBoard || event.status!=='active') event.canPlay=false;
+  paint(delta.cells);
+  title(); draw(); update(); rankLater();
+  if(previous==='paused' && event.status==='active') void sync();
+  if(event.status==='archived') {discover=true;void sync();}
+}
+function listen(){
+  if(!openStream || !visible() || stop || !account || navigator.onLine===false) return;
+  stop=openStream({
+    ready(grant){
+      connected=true;
+      subscribedTo=grant.eventId;
+      discover=(event?.eventId??null)!==subscribedTo;
+      // Close the initial GET -> subscribe window on every attachment.
+      if(checking || writing) missed=true;
+      else void sync();
+    },
+    receive:ingest,
+    offline(){
+      connected=false;
+      $('Game').dataset.stream='fallback';
+      resume();
+    }
+  });
+}
 async function sync(force=false) {
-  if (!account || writing || checking || document.hidden) return;
+  if (!account || writing || checking || !visible()) return;
   clearTimeout(timer);
   checking=true;
   const ticket=++sequence;
+  const find=discover || (event && ['finished','archived'].includes(event.status) && (force || !connected));
+  discover=false;
   try {
-    const last=event && ['active','paused'].includes(event.status)?event:null;
+    const last=find?null:event;
     const data=await read('pixel_board',{p_event:last?.eventId??null,p_since:last?.revision??null});
     if (ticket!==sequence) return;
     const changed=data?.eventId!==event?.eventId;
+    const becameClosed=last && ['active','paused'].includes(last.status) &&
+      ['finished','archived'].includes(data?.status);
+    if(!changed && data && data.revision<event.revision) throw Error('Stale cursor');
     event=data;
-    if (changed) { ++ranking; rankedRevision=-1; resetBoard(data); say(''); }
+    if (changed) { ++ranking; rankedRevision=-1; resetBoard(data); say(''); lastPlaced=null; }
     if (data) {
       const until=data.nextAt?Date.parse(data.nextAt)-Date.parse(data.serverTime):0;
+      lastPlaced=data.nextAt?performance.now()+until-data.cooldown*1000:null;
       next=until>0?performance.now()+until:0;
-      if (data.full) pixels.clearRect(0,0,data.size,data.size);
-      for (const [x,y,index] of data.cells) {
-        if (index===-1) pixels.clearRect(x,y,1,1);
-        else { pixels.fillStyle=data.palette[index]; pixels.fillRect(x,y,1,1); }
-      }
-      $('Event').textContent=data.title+' · '+data.size+'×'+data.size+' · '+data.cooldown+t(' с между ходами',' s per move')+
-        (client.simulatedOpponent?t(' · Другие игроки имитируются',' · Other players are simulated'):'');
-      if (force || changed || rankedRevision<0 || (rankedRevision!==data.revision && performance.now()-scoredAt>=30000)) void stats();
-    } else $('Event').textContent=t('События пока нет','No current event');
-    online=true;
-    failures=0;
-    draw();
+      if(data.full) pixels.clearRect(0,0,data.size,data.size);
+      paint(data.cells);
+      if(force || changed || rankedRevision<0) void stats();
+      else rankLater();
+    }
+    title();online=true;failures=0;draw();
+    if(connected && (event?.eventId??null)!==subscribedTo) {
+      stop?.(); stop=null;connected=false;
+    }
+    if(becameClosed && openStream) discover=true;
+    listen();
   } catch {
     if (ticket!==sequence) return;
-    failures++;
-    online=false;
-    if (!event) $('Event').textContent=t('Не удалось получить поле.','Board unavailable.');
+    if(find) discover=true;
+    failures++; online=false;
+    if(!event) $('Event').textContent=t('Не удалось получить поле.','Board unavailable.');
   } finally {
-    if (ticket===sequence) { checking=false; loaded=true; update(); resume(); }
+    if(ticket===sequence){
+      checking=false;loaded=true;update();resume();
+      const backlog=buffer;buffer=[];
+      if(online && connected) for(const item of backlog) ingest(item);
+      if(online && (missed || discover)) {missed=false;void sync();}
+    }
   }
 }
 $('Refresh').onclick=()=>sync(true);
@@ -261,6 +347,7 @@ const errors={
 };
 $('Place').onclick=async()=>{
   if ($('Place').disabled || !account?.id || !selected || !event?.canPlay || !online || writing) return;
+  if(checking || !visible()) return;
   const who=account, id=event.eventId;
   const {x,y}=selected;
   if (!pending || pending.p_event!==id || pending.p_x!==x || pending.p_y!==y || pending.p_color!==color) {
@@ -292,12 +379,22 @@ $('Place').onclick=async()=>{
 observeFriendsAuth(client,(_,session)=>{
   const id=session?.user?.id||null;
   if (account?.id===id) return;
+  shutdown(); lastPlaced=null;
   account={id}; ++sequence; ++ranking;
   checking=writing=online=loaded=false;
   event=null;
   resetBoard(null); draw(); say(''); update();
   setTimeout(()=>sync(true),0);
 });
-document.addEventListener('visibilitychange',()=>document.hidden?clearTimeout(timer):sync());
-window.addEventListener('offline',()=>{online=false;update();});
-window.addEventListener('online',()=>sync(true));
+function suspend(){shutdown();online=false;update();}
+function wake(){
+  if(visible() && account && navigator.onLine!==false) {
+    if(event && ['finished','archived'].includes(event.status)) discover=true;
+    void sync();
+  }
+}
+document.addEventListener('visibilitychange',()=>document.hidden?suspend():wake());
+window.addEventListener('pagehide',()=>{detached=true;suspend();});
+window.addEventListener('pageshow',e=>{if(e.persisted){detached=false;wake();}});
+window.addEventListener('offline',suspend);
+window.addEventListener('online',wake);

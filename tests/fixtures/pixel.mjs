@@ -13,7 +13,7 @@ export const stats = (db, event, limit=3) => scalar(db,
 
 export async function setupPixel(db) {
   const exec = sql => db.exec ? db.exec(sql) : db.query(sql);
-  const chain = [...migrations,'20261216010000_pixel_battle.sql'];
+  const chain = [...migrations,'20261216010000_pixel_battle.sql','20261217010000_pixel_realtime.sql'];
   for (const name of ['friends-auth.sql','../../preview/schema.sql','friends-schema.sql',
     ...chain.map(file=>'../../supabase/migrations/'+file)]) {
     await exec(await readFile(new URL(name,import.meta.url),'utf8'));

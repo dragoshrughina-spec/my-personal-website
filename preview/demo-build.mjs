@@ -29,7 +29,7 @@ for(const page of pages) {
 for(const file of ['style','bot-game','button-game','pixel','chess','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
-for(const file of ['account-indicator','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','pixel','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
+for(const file of ['account-indicator','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','pixel','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
 // Keep only the local profile form. No third-party URLs, credentials or network code.
@@ -42,6 +42,7 @@ files.set('games/tic-tac-toe.js',await read('games/tic-tac-toe.js'));
 files.set('js/account.js',(await read('js/account.js')).replace(/const returnTo = '[^']+';/,"const returnTo = 'account.html';"));
 files.set('js/posts.js',(await read('js/posts.js')).replace(/\.\/posts-api\.js[^']*/,'./data.js'));
 files.set('js/post-comments.js',(await read('js/post-comments.js')).replace('./community-api.js','./data.js'));
+files.set('js/pixel-network.js',"export {client} from './community-session.js'; export const openStream=null;");
 files.set('js/chat-identity.js',await read('js/chat-identity.js'));
 files.set('js/chats.js',(await read('js/chats.js'))
   .replace(/^[\s\S]*?import \{ watchChatIdentity \}/, `import { chatRequest } from './data.js';

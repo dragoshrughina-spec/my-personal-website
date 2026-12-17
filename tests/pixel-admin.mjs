@@ -55,6 +55,7 @@ await isolatedBrowser(process.argv[2],async page=>{
       if(window.fail) throw new TypeError('synthetic network failure');
       if(window.delay) await new Promise(resolve=>{window.finish=resolve;});
       if(operation==='list') return Response.json([event]);
+      if(operation==='cooldown') event.cooldown=args.cooldown;
       if(operation==='history') return Response.json(moves);
       if(operation==='create') Object.assign(event,args,{status:'active'});
       if(operation==='undo') for(const row of moves) if(args.revisions.includes(row.revision)) row.undone=true;
@@ -82,7 +83,19 @@ await isolatedBrowser(process.argv[2],async page=>{
   assert.equal(await panel.locator('img').count(),0);
   await act('Pause',false);
   assert.equal(await page.evaluate(()=>window.calls.length),1);
+  const delay=panel.locator('[name="runtimeCooldown"]');
+  await delay.fill('0');
+  await button('Change interval').click();
+  assert.equal(await page.evaluate(()=>window.calls.length),1);
+  await delay.fill('86400');
+  await act('Change interval');
+  await panel.getByText(/ · 86400 s · /).waitFor();
   await act('Pause');
+  await delay.fill('1');
+  await act('Change interval');
+  await panel.getByText(/ · 1 s · /).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.calls.filter(c=>c.operation==='cooldown').map(c=>c.args)),
+    [86400,1].map(cooldown=>({eventId:'test-event',cooldown,confirm:true})));
   await act('Resume');
   await button('History').click();
   await panel.getByRole('checkbox').nth(0).check();
@@ -91,6 +104,7 @@ await isolatedBrowser(process.argv[2],async page=>{
   assert.deepEqual(await page.evaluate(()=>window.calls.find(c=>c.operation==='undo').args),
     {eventId:'test-event',revisions:[3,2],confirm:true});
   await act('Finish');
+  assert.equal(await delay.count(),0);
   await act('Archive');
   await button('View board').click();
   await panel.locator('canvas').waitFor();

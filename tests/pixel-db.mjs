@@ -20,7 +20,7 @@ const refused = message => ({code:'P0001',message});
 
 try {
   await setupPixel(db);
-  assert.equal(await one("select count(*)::int from pg_class where relname like 'pixel_%' and relkind='r' and relrowsecurity"),4);
+  assert.equal(await one("select count(*)::int from pg_class where relname like 'pixel_%' and relkind='r' and relrowsecurity"),5);
   await db.exec('set role anon');
   const start = await board(db);
   const ev = start.eventId;
@@ -46,7 +46,7 @@ try {
     await assert.rejects(place(db,ev,1),refused('PROFILE_REQUIRED'));
   }
   await asUser(1);
-  for (const table of ['events','moves','players','cells']) {
+  for (const table of ['events','moves','players','cells','outbox']) {
     await assert.rejects(db.query('select * from private_community.pixel_'+table),denied);
     await assert.rejects(db.query('insert into private_community.pixel_'+table+' default values'),denied);
   }
