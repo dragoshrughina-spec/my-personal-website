@@ -68,6 +68,7 @@ jobs:
           node preview/ably-check.mjs --self-test
           node tests/pixel-network.mjs "$browser"
           node tests/pixel-live-preview.mjs "$pg" "$browser"
+          node tests/pixel-ably.mjs --fixture "$pg" "$browser"
           node tests/multiplayer-preview.mjs "$pg" "$browser"
           node tests/preview-auth.mjs "$browser"
           node tests/chat-session.mjs "$browser"

@@ -9,6 +9,8 @@ import { policy as offline } from '../demo/policy.mjs';
 // The offline builder provides the vetted allowlist and strips cloud endpoints.
 // Serve just the connected screens and replace every offline data adapter.
 export const policy = offline.replace("connect-src 'none'","connect-src 'self'");
+export const pagePolicy=(name,live)=>live && name==='pixel.html'
+  ? policy.replace("connect-src 'self'","connect-src 'self' https://main.realtime.ably.net") : policy;
 const pages=['friends','chats','pixel','button'];
 const navigation=pages.map((page,i)=>'<a href="'+page+'.html">'+['Друзья','Чаты','Pixel Battle','Кнопка'][i]+'</a>').join('');
 const login=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
@@ -20,7 +22,7 @@ const login=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <button>Войти / Sign in</button></form><p role="status"></p></main><script src="/login.js" defer></script></body></html>`;
 
 export async function assets(live=false) {
-  const security=live?policy.replace("connect-src 'self'","connect-src 'self' https://main.realtime.ably.net"):policy;
+  // Only the game may open a provider stream.
   const path = await mkdtemp(join(tmpdir(),'dragos-preview-static-'));
   const cache = new Map();
   try {
@@ -31,6 +33,7 @@ export async function assets(live=false) {
       const url='/'+name;
       if (name.endsWith('.html')) {
         if (!pages.includes(name.slice(0,-5))) continue;
+        const security=pagePolicy(name,live);
         const html=(await readFile(join(path,name),'utf8'))
           .replace(offline,security)
           .replace(/<script[^>]*js\/offline\.js[^>]*><\/script>/g,'')
@@ -38,7 +41,7 @@ export async function assets(live=false) {
           .replace(/(<nav class="dsv-nav-links"[^>]*>)[\s\S]*?<\/nav>/,'$1'+navigation+'</nav>')
           .replaceAll('href="account.html"','href="#demo"')
           .replaceAll('href="games.html"','href="friends.html"');
-        if (!html.includes('Multiplayer Preview') || !html.includes(policy) || html.includes('js/offline.js')) throw Error('Wrong preview page: '+name);
+        if (!html.includes('Multiplayer Preview') || !html.includes(security) || html.includes('js/offline.js')) throw Error('Wrong preview page: '+name);
         cache.set(url,name==='pixel.html'?html.replace('Multiplayer Preview ·',live?'Preview · Ably ·':'Preview · Local SSE ·'):html);
       } else if (name==='js/chats.js') {
         const chats=await readFile(join(path,name),'utf8');

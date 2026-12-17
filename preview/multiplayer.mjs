@@ -10,7 +10,7 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { previewRelay } from './multiplayer/pixel-relay.mjs';
-import { assets, policy } from './multiplayer/assets.mjs';
+import { assets, pagePolicy } from './multiplayer/assets.mjs';
 import { createDatabase } from './multiplayer/database.mjs';
 
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -30,7 +30,7 @@ async function payload(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { return; }
 }
 
-export async function startPreview({engine,port=8796,lan,cert,key,ablyKey}={}) {
+export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewerTtl}={}) {
   if (!engine || !Number.isInteger(port) || port<0 || port>65535 || (port && port<1024)) throw Error('Invalid engine or port');
   if (lan!==undefined && (!isIPv4(lan) || !/^(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\./.test(lan) || !cert || !key)) {
     throw Error('LAN requires a private IPv4 address and a trusted certificate with its private key');
@@ -38,9 +38,8 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey}={}) {
   const host=lan || '127.0.0.1';
   const server=lan ? https({cert:await readFile(cert),key:await readFile(key),minVersion:'TLSv1.2'}) : http();
   const cache=await assets(Boolean(ablyKey));
-  const security=ablyKey?policy.replace("connect-src 'self'","connect-src 'self' https://main.realtime.ably.net"):policy;
   const db=await createDatabase(engine);
-  const pixels=previewRelay(db,ablyKey);
+  const pixels=previewRelay(db,ablyKey,viewerTtl);
   const codes=new Map(db.players.map(player=>[token(),player]));
   const sessions=new Map();
   const expires=Date.now()+lifetime;
@@ -51,6 +50,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey}={}) {
   let reset=0;
 
   async function respond(req,res) {
+    const security=pagePolicy(req.url.split('?')[0].slice(1),Boolean(ablyKey));
     res.setHeader('Content-Security-Policy',security+"; frame-ancestors 'none'");
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Cache-Control','no-store');

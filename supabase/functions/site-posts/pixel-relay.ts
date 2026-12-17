@@ -11,11 +11,11 @@ export function pixelConfig(key?:string,prefix?:string):Config|null {
     ? {key,prefix} : null;
 }
 
-async function sign(config:Config,channels:string[],publish=false) {
+async function sign(config:Config,channels:string[],publish=false,ttl=600) {
   const [kid,secret]=config.key.split(":");
   const now=Math.floor(Date.now()/1000);
   const claims={
-    iat:now, exp:now+(publish?60:600),
+    iat:now, exp:now+(publish?60:ttl),
     "x-ably-clientId":publish?"pixel-server":"viewer-"+crypto.randomUUID(),
     "x-ably-capability":JSON.stringify(Object.fromEntries(channels.map(c=>[c,[publish?"publish":"subscribe"]])))
   };
@@ -28,12 +28,14 @@ async function sign(config:Config,channels:string[],publish=false) {
 
 // All spectators can read the public board. Only a content-free change
 // hint uses the lobby. No usernames, player ids or request ids on the wire.
-export async function pixelTicket(config:Config,rpc:RPC) {
+export async function pixelTicket(config:Config,rpc:RPC,ttl=600) {
+  // Only the in-process acceptance harness shortens the lifetime. No HTTP field.
+  if(!Number.isInteger(ttl) || ttl<30 || ttl>600) throw Error("Invalid viewer lifetime");
   const {data:id,error}=await rpc("pixel_stream_current");
   if (error || (id!==null && (typeof id!=="string" || !uuid.test(id)))) throw Error("No stream");
   const channels=[config.prefix+":lobby"];
   if(id) channels.push(config.prefix+":"+id);
-  return {token:await sign(config,channels),channels,eventId:id,ttl:600};
+  return {token:await sign(config,channels,false,ttl),channels,eventId:id,ttl};
 }
 
 // A failed POST or ACK only leaves a retryable lease. Acknowledgements

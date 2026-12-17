@@ -3,7 +3,7 @@
 import {randomBytes} from 'node:crypto';
 import {pixelConfig,pixelTicket,drainPixel} from '../../supabase/functions/site-posts/pixel-relay.ts';
 
-export function previewRelay(db,key) {
+export function previewRelay(db,key,viewerTtl) {
   const prefix='pixel-preview-'+randomBytes(6).toString('hex');
   const config=pixelConfig(key??'test.local:'+randomBytes(32).toString('hex'),prefix);
   if(!config) throw Error('Invalid test configuration');
@@ -39,7 +39,7 @@ export function previewRelay(db,key) {
   return {
     flush,
     async ticket(){
-      const grant=await pixelTicket(config,db.relay);
+      const grant=await pixelTicket(config,db.relay,viewerTtl);
       return key?grant:{eventId:grant.eventId,ttl:grant.ttl,local:true};
     },
     async attach(res,sid,valid) {
