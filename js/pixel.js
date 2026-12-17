@@ -163,21 +163,23 @@ function update() {
 }
 setInterval(()=>{if (!document.hidden && next) {update(); if (next<=performance.now()) next=0;}},500);
 
-async function read(name,args) {
-  const signal=AbortSignal.any([readScope.signal,AbortSignal.timeout(12000)]);
+async function read(name,args,extra=[]) {
+  const signal=AbortSignal.any([readScope.signal,AbortSignal.timeout(12000),...extra]);
   const query=account.id ? friendsRpc(client,name,args,signal) : client.rpc(name,args);
   const {data,error}=await (query.abortSignal ? query.abortSignal(signal) : query);
   if (error) throw error;
   return data;
 }
-let scoredAt=0, rankedRevision=-1;
+let scoredAt=0, rankedRevision=-1, rankingRead;
 async function stats(){
   if (!event || !visible()) return;
   clearTimeout(rankTimer);rankTimer=null;
+  rankingRead?.abort();
+  rankingRead=new AbortController();
   const ticket=++ranking;
   try {
     const id=event.eventId, revision=event.revision;
-    const data=await read('pixel_stats',{p_event:id,p_limit:expanded?10:3});
+    const data=await read('pixel_stats',{p_event:id,p_limit:expanded?10:3},[rankingRead.signal]);
     if (ticket!==ranking || event?.eventId!==id) return;
     rankedRevision=revision;
     scoredAt=performance.now();
@@ -204,14 +206,14 @@ $('More').onclick=()=>{
 };
 
 let checking=false,connected=false,subscribedTo,stop,buffer=[],missed=false,discover=false;
-let rankTimer, readScope=new AbortController(),lastPlaced=null,detached=false;
+let lastCreated, rankTimer, readScope=new AbortController(),lastPlaced=null,detached=false;
 const visible=()=>!document.hidden && !detached;
 function resume(){
   clearTimeout(timer);
   if(!visible() || !account || writing || checking || navigator.onLine===false) return;
   // A closed board is immutable apart from moderation. When streaming,
   // heartbeat reconciliation is still a delta, never another large image.
-  if(!openStream && online && ['finished','archived'].includes(event?.status)) return;
+  if(!connected && online && ['finished','archived'].includes(event?.status)) return;
   const delay=failures?Math.min(60000,3000*2**Math.min(5,failures)):
     connected?120000:event?.status==='active'?12000:45000;
   timer=setTimeout(()=>sync(),delay);
@@ -241,7 +243,7 @@ function shutdown(){
   stop?.(); stop=null; connected=false; subscribedTo=undefined;
   $('Game').dataset.stream='closed';
   clearTimeout(timer); clearTimeout(rankTimer); rankTimer=null;
-  buffer=[]; missed=discover=false;
+  buffer=[]; missed=discover=false;lastCreated=null;
   readScope.abort(); readScope=new AbortController();
   if(checking) { ++sequence; checking=false; }
   ++ranking;
@@ -255,7 +257,11 @@ function ingest(message){
   const delta=classifyDelta(event,message);
   if(delta==='ignore') return;
   if(delta==='discover' || delta==='gap') {
-    if(delta==='discover') discover=true;
+    if(delta==='discover') {
+      if(lastCreated===message.data) return;
+      lastCreated=message.data;
+      discover=true;
+    }
     void sync(); return;
   }
   const previous=event.status;
@@ -282,9 +288,11 @@ function listen(){
     },
     receive:ingest,
     offline(){
+      const lost=connected;
       connected=false;
       $('Game').dataset.stream='fallback';
-      resume();
+      // Failed handshakes must not keep postponing the fallback poll.
+      if(lost) resume();
     }
   });
 }

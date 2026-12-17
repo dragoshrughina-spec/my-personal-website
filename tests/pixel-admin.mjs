@@ -104,6 +104,8 @@ await isolatedBrowser(process.argv[2],async page=>{
   assert.deepEqual(await page.evaluate(()=>window.calls.find(c=>c.operation==='undo').args),
     {eventId:'test-event',revisions:[3,2],confirm:true});
   await act('Finish');
+  // Wait for the server response and re-render, not just the confirm click.
+  await button('Archive').waitFor();
   assert.equal(await delay.count(),0);
   await act('Archive');
   await button('View board').click();

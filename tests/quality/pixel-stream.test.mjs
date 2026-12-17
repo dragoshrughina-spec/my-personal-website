@@ -81,6 +81,21 @@ test('application cursor rejects duplicate, forged, out-of-order and cross-event
 });
 
 const tick=()=>new Promise(r=>setImmediate(r));
+test('outage reuses only a valid handshake ticket, 401 invalidates it',async()=>{
+  let next,issued=0;
+  const clock={setTimeout(fn){next=fn;return fn;},clearTimeout(){}};
+  const used=[];
+  const cancel=subscribe({clock,
+    ticket:async()=>({ttl:600,token:'fake-'+(++issued)}),
+    connect:async g=>{
+      used.push(g.token);
+      if(used.length===2) return new Response(null,{status:401});
+      throw Error('test outage');
+    },ready:assert.fail,offline:()=>{}});
+  await tick();next();await tick();next();await tick();cancel();
+  assert.deepEqual(used,['fake-1','fake-1','fake-2']);
+});
+
 test('SSE partial records, failed attach, renewal, reconnect, and cleanup without timers left behind', async()=>{
   const jobs=new Map();
   const clock={setTimeout(fn,ms){jobs.set(fn,ms);return fn;},clearTimeout(fn){jobs.delete(fn);}};

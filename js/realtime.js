@@ -3,8 +3,8 @@
 // the next one. The caller rechecks its durable cursor after each connection.
 export function subscribe({ticket,connect,ready,receive,offline,clock=globalThis,random=Math.random}) {
   const root=new AbortController();
-  let timer, attempt=0, active;
-  const cancel=()=>{root.abort();active?.abort();clock.clearTimeout(timer);};
+  let timer, attempt=0, active, cached, renewAt=0;
+  const cancel=()=>{root.abort();cached=null;active?.abort();clock.clearTimeout(timer);};
   async function run() {
     if(root.signal.aborted) return;
     const session=active=new AbortController();
@@ -17,15 +17,22 @@ export function subscribe({ticket,connect,ready,receive,offline,clock=globalThis
     let renewal;
     try {
       timeout(12000);
-      const grant=await ticket(signal);
+      // If the SSE endpoint is down, don't mint a new JWT at every retry.
+      const now=Date.now();
+      const reuse=cached && renewAt>now+12000;
+      const grant=reuse?cached:await ticket(signal);
       signal.throwIfAborted();
       if(grant.disabled) {offline();return;}
       if(!Number.isFinite(grant.ttl) || grant.ttl<30 || grant.ttl>3600) throw Error('Invalid TTL');
+      if(!reuse && grant.token) {cached=grant;renewAt=now+grant.ttl*900;}
       const response=await connect(grant,signal);
+      if(response.status===401 || response.status===403) cached=null;
       signal.throwIfAborted();
       if(!response.ok || !response.headers.get('content-type')?.startsWith('text/event-stream'))
         throw Error('Stream unavailable');
-      renewal=clock.setTimeout(()=>{renewing=true;session.abort();},grant.ttl*900);
+      const lifetime=cached?Math.max(0,renewAt-Date.now()):grant.ttl*900;
+      cached=null; // reconnects after a successful attachment must rediscover the current game
+      renewal=clock.setTimeout(()=>{renewing=true;session.abort();},lifetime);
       timeout(90000);
       ready(grant);
       let tail='';
