@@ -71,4 +71,47 @@ await withLocalPostgres(process.argv[2],process.argv[3],async (observer,a,b) => 
   assert.equal(await scalar(observer,'select count(*)::int from private_community.pixel_moves where event_id=$1',[event]),6);
   assert.equal(await scalar(observer,'select count(*)::int from private_community.pixel_outbox'),6);
   console.log('PASS rollback then retry, no lost revisions or duplicate scores');
+
+  // Different coordinates must still share one strictly ordered event cursor.
+  for (const n of [7,8]) {
+    await observer.query('insert into auth.users(id,email_confirmed_at) values($1,now())',[id(n)]);
+    await observer.query("insert into public.community_profiles(user_id,username,display_name,avatar) values($1,$2,$2,'🐾')",
+      [id(n),'pixeltest'+n]);
+  }
+  const [seven,eight]=await overlap(7,8,db=>place(db,event,7,12,12,7),db=>place(db,event,8,13,13,8));
+  assert.deepEqual([seven.revision,eight.revision],[7,8]);
+  assert.deepEqual((await board(observer,event,6)).cells,[[12,12,7],[13,13,8]]);
+  console.log('PASS concurrent different cells, two revisions and both deltas');
+
+  // Two real backend connections race for the same queue.
+  const take = db=>scalar(db,'select public.pixel_claim_delivery()');
+  await a.query("begin; set local role service_role");
+  const first=await take(a);
+  assert.deepEqual(first.items.map(i=>i.body.revision),[1,2,3,4,5,6,7,8]);
+  await b.query("begin; set local role service_role; set local statement_timeout='10s'");
+  const other=take(b);
+  const until=performance.now()+5000;
+  let waiting=false;
+  while(!waiting && performance.now()<until){
+    waiting=await scalar(observer,'select $1=any(pg_blocking_pids($2))',[a.processID,b.processID]);
+  }
+  await a.query('commit');
+  assert.deepEqual((await other).items,[]);
+  await b.query('commit');
+  assert.ok(waiting);
+  const receipt=await scalar(observer,'select public.pixel_finish_delivery($1,$2::uuid[])',
+    [first.lease,first.items.map(i=>i.id)]);
+  assert.equal(receipt.acked,8);
+  assert.deepEqual(receipt.next.items,[]);
+  console.log('PASS overlapping workers, one ordered batch, no second lease');
+  // Use the real clock: no timestamp manipulation for the next legal move.
+  const limit=await scalar(observer,"select public.admin_pixel_cooldown('test-owner',$1)",
+    [JSON.stringify({eventId:event,cooldown:1,confirm:true})]);
+  assert.equal(limit.revision,9);
+  await begin(a,7);
+  await a.query('select pg_sleep(1.02)');
+  assert.equal((await place(a,event,9,12,12,10)).revision,10);
+  await a.query('commit');
+  assert.equal((await stats(observer,event)).total,9);
+  console.log('PASS legal move after real cooldown expiry');
 });

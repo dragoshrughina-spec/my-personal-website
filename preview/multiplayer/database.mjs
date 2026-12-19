@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { migrations } from '../../tests/fixtures/friends-migrations.mjs';
 
-const files = new Set([...migrations,'20261216010000_pixel_battle.sql','20261217010000_pixel_realtime.sql']);
+const files = new Set([...migrations,'20261216010000_pixel_battle.sql','20261217010000_pixel_realtime.sql','20261219200000_pixel_delivery_recovery.sql']);
 const fixture = path => readFile(new URL('../../'+path,import.meta.url),'utf8');
 const allowed = new Map([
   ['friends_mvp',['operation','handle','target','decision','game_id']],
@@ -100,6 +100,8 @@ export async function createDatabase(engine) {
     if(name==='pixel_stream_current') return {data:await service('select public.pixel_stream_current() as value')};
     if(name==='pixel_claim_delivery') return {data:await service('select public.pixel_claim_delivery() as value')};
     if(name==='pixel_ack_delivery') return {data:await service('select public.pixel_ack_delivery($1,$2::uuid[]) as value',
+      [args.p_lease,args.p_ids])};
+    if(name==='pixel_finish_delivery') return {data:await service('select public.pixel_finish_delivery($1,$2::uuid[]) as value',
       [args.p_lease,args.p_ids])};
     throw Error('Unknown relay method');
   }

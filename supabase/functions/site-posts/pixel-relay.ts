@@ -1,7 +1,7 @@
 // Server-only. Ably JWTs never include the signing secret. The browser
 // cannot select a channel, identity, capability, lease or publication.
 type Config = {key: string; prefix: string};
-type Batch = {lease:string;items:{id:string;body:{eventId:string; revision:number}}[]};
+type Batch = {lease:string;handoff?:boolean;items:{id:string;body:{eventId:string; revision:number}}[]};
 type RPC = (name:string,args?:Record<string,unknown>)=>PromiseLike<{data:unknown;error:unknown}>;
 const host="https://main.realtime.ably.net";
 const encode=(text:string)=>btoa(text).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
@@ -43,7 +43,12 @@ export async function pixelTicket(config:Config,rpc:RPC,ttl=600) {
 export async function drainPixel(config:Config,rpc:RPC,send=fetch) {
   const {data,error}=await rpc("pixel_claim_delivery");
   if (error || !data) throw Error("No batch");
-  const {items,lease}=data as Batch;
+  return publishBatch(config,rpc,send,data as Batch,16);
+}
+
+async function publishBatch(config:Config,rpc:RPC,send:typeof fetch,batch:Batch,capacity:number):Promise<{claimed:number;acked:number}> {
+  const {items,lease}=batch;
+  if(items.length>capacity) throw Error("Oversized delivery");
   if(!items.length) return {claimed:0,acked:0};
   const groups=new Map<string,typeof items>();
   for(const item of items) {
@@ -69,7 +74,18 @@ export async function drainPixel(config:Config,rpc:RPC,send=fetch) {
     } catch { /* durable lease expires independently of the isolate */ }
   }));
   if(!ids.length) return {claimed:items.length,acked:0};
+  // Older databases lack handoff. Never claim after a partial failure.
+  // At most 2 sends per topic and 16 envelopes in total per invocation.
+  if(batch.handoff && capacity===16 && items.length<16 && ids.length===items.length) {
+    const receipt=await rpc("pixel_finish_delivery",{p_lease:lease,p_ids:ids});
+    const done=receipt.data as {acked:number;next?:Batch};
+    if(receipt.error || !Number.isInteger(done?.acked) || done.acked<0 || done.acked>ids.length) throw Error("Handoff rejected");
+    const next=done.acked===ids.length && done.next?.items.length
+      ? await publishBatch(config,rpc,send,done.next,capacity-items.length)
+      : {claimed:0,acked:0};
+    return {claimed:items.length+next.claimed,acked:done.acked+next.acked};
+  }
   const ack=await rpc("pixel_ack_delivery",{p_lease:lease,p_ids:ids});
-  if(ack.error) throw Error("Ack rejected");
+  if(ack.error || typeof ack.data!=="number" || !Number.isInteger(ack.data) || ack.data<0 || ack.data>ids.length) throw Error("Ack rejected");
   return {claimed:items.length,acked:ack.data};
 }
