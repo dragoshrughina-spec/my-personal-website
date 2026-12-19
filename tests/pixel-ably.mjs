@@ -26,7 +26,7 @@ async function run() {
       verify(key.length<512);
     }
     key=key.trim();
-    if(!pixelConfig(key,'test-preview')){
+    if(!pixelConfig(key,'pixel-preview')){
       console.log('BLOCKED: test key missing or malformed on stdin');
       process.exitCode=2;
       return;
@@ -38,15 +38,19 @@ async function run() {
   // then feed the same wire envelopes through the real browser SSE parser.
   async function transmit(url,options){
     const target=new URL(url);
-    verify(target.origin===host && target.pathname.startsWith('/channels/pixel-preview-'));
+    const match=/^\/channels\/([^/]+)\/messages$/.exec(target.pathname);
+    verify(target.origin===host && match);
+    const topic=decodeURIComponent(match[1]);
+    verify(/^pixel-preview:(?:lobby|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.test(topic));
     if(live)return send(url,options);
     const [h,b,s]=options.headers.authorization.slice(7).split('.');
     verify(createHmac('sha256',key.split(':')[1]).update(h+'.'+b).digest('base64url')===s);
     const claims=JSON.parse(Buffer.from(b,'base64url'));
-    const topic=decodeURIComponent(target.pathname.split('/')[2]);
     verify(claims.exp>Date.now()/1000);
-    if(!JSON.parse(claims['x-ably-capability'])[topic]?.includes('publish'))
+    const rights=JSON.parse(claims['x-ably-capability']);
+    if(!rights[topic]?.includes('publish'))
       return Response.json({error:{code:40160}},{status:401});
+    verify(Object.keys(rights).length===1 && rights[topic].join()==='publish');
     const rows=JSON.parse(options.body);
     for(const p of connections) await p.evaluate(({topic,rows})=>window.feed?.(topic,rows),{topic,rows});
     return new Response(null,{status:201});
@@ -91,7 +95,8 @@ async function run() {
         const claims=JSON.parse(atob(jwt.split('.')[1].replaceAll('-','+').replaceAll('_','/')));
         const topics=url.searchParams.get('channels').split(',');
         const cap=JSON.parse(claims['x-ably-capability']);
-        if(claims.exp-claims.iat!==35 || !topics.every(t=>cap[t]?.join()==='subscribe') ||
+        if(claims.exp-claims.iat!==35 || !topics.includes('pixel-preview:lobby') ||
+          !topics.every(t=>t.startsWith('pixel-preview:')) || !topics.every(t=>cap[t]?.join()==='subscribe') ||
           Object.keys(cap).length!==topics.length)throw Error('Unexpected grant');
         const response=live?await request(input,init):new Response(new ReadableStream({
           start(c){
@@ -143,8 +148,8 @@ async function run() {
   stage='subscriber publish denial';
   const grant=await b.evaluate(async()=> (await import('./js/community-session.js')).request('pixel-ticket'));
   const eventId=grant.eventId;
-  const topic=grant.channels.find(c=>c.endsWith(':'+eventId));
-  verify(topic && grant.ttl===35);
+  const topic=grant.channels.find(c=>c==='pixel-preview:'+eventId);
+  verify(topic && grant.ttl===35 && grant.channels.length===2 && grant.channels.includes('pixel-preview:lobby'));
   // Harmless invalid game payload. A bad credential or network error is NOT a denial.
   const denial=await transmit(host+'/channels/'+encodeURIComponent(topic)+'/messages',{
     method:'POST',headers:{authorization:'Bearer '+grant.token,'content-type':'application/json'},

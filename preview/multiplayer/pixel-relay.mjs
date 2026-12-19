@@ -4,7 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {pixelConfig,pixelTicket,drainPixel} from '../../supabase/functions/site-posts/pixel-relay.ts';
 
 export function previewRelay(db,key,viewerTtl) {
-  const prefix='pixel-preview-'+randomBytes(6).toString('hex');
+  const prefix='pixel-preview';
   const config=pixelConfig(key??'test.local:'+randomBytes(32).toString('hex'),prefix);
   if(!config) throw Error('Invalid test configuration');
   const streams=new Map();

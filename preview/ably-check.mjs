@@ -1,6 +1,6 @@
 // Standalone Node 24 diagnostic. Never import into the site or include in a build.
 // Offline: node preview/ably-check.mjs --self-test
-// Live: use an isolated Ably app, publish + subscribe on dragos-pixel-test only.
+// Live: use an isolated Ably app, publish + subscribe on pixel-preview:* only.
 // PowerShell (from repo root, no key in terminal history):
 // $k = Read-Host "Ably test key" -AsSecureString
 // try { $env:ABLY_TEST_KEY = [Net.NetworkCredential]::new('', $k).Password
@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 
 const host = 'https://main.realtime.ably.net';
-const channel = 'dragos-pixel-test';
+const channel = 'pixel-preview:' + randomUUID();
 const subscribe = host + '/event-stream?channels=' + channel + '&v=1.2';
 const publish = host + '/channels/' + channel + '/messages';
 const name = 'pixel.test';
@@ -98,7 +98,7 @@ async function test() {
       const claims = decode(payload);
       assert.equal(claims['x-ably-clientId'], 'dragos-pixel-probe');
       assert.equal(claims.exp - claims.iat, 120);
-      assert.deepEqual(JSON.parse(claims['x-ably-capability']), { 'dragos-pixel-test': ['publish','subscribe'] });
+      assert.deepEqual(JSON.parse(claims['x-ably-capability']), { [channel]: ['publish','subscribe'] });
       const encoder = new TextEncoder();
       const verifier = await crypto.subtle.importKey('raw', encoder.encode('local'),
         { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
