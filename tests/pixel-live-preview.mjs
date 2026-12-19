@@ -28,6 +28,11 @@ try{
   function connected(p,n){
     return p.waitForSelector('#pixelGame[data-stream="connected"][data-revision="'+n+'"]');
   }
+  const streams=async count=>{
+    const until=performance.now()+6000;
+    while(preview.streamCount()!==count && performance.now()<until) await new Promise(resolve=>setTimeout(resolve,25));
+    assert.equal(preview.streamCount(),count);
+  };
   const [a,b]=await Promise.all([open('alice',1280),open('bobby',390)]);
   const both=n=>Promise.all([connected(a,n),connected(b,n)]);
   const board=()=>a.evaluate(async()=> (await (await import('./js/community-session.js')).client.rpc('pixel_board')).data);
@@ -38,10 +43,30 @@ try{
     await p.locator('#pixelPalette button').nth(color).click();
   };
   assert.equal(preview.streamCount(),2);
+  const tab=await a.context().newPage();
+  tab.on('pageerror',e=>faults.push(e.message));
+  // Hold the first ranking read until the post-attach reconciliation finishes.
+  let unblock,rankReads=0;
+  const hold=new Promise(r=>{unblock=r});
+  await tab.route(origin+'/api/rpc',async route=>{
+    if(route.request().postDataJSON().name==='pixel_stats'){rankReads++;await hold;}
+    await route.fallback();
+  });
+  await tab.goto(origin+'/pixel.html');
+  await connected(tab,0);
+  await streams(3);
+  unblock();
+  await tab.waitForFunction(()=>document.querySelector('#pixelStats').textContent.includes('Moves '));
+  assert.equal(rankReads,1,'do not duplicate the pending ranking read after attach');
   await Promise.all([pick(a,2),pick(b,1)]);
   const reads=b.reads;
   await a.click('#pixelPlace');
   await both(1);
+  await connected(tab,1);
+  await tab.goto('about:blank');
+  await streams(2);
+  await tab.close();
+  console.log('PASS same session in two tabs, shared event, single in-flight ranking read, stream detached on exit');
   assert.equal(b.reads,reads,'incoming cell must not fetch the board');
   await a.waitForSelector('#pixelPlace:disabled');
   await control('cooldown',{cooldown:86400});
@@ -79,10 +104,19 @@ try{
   await b.evaluate(()=>{delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));});
   await connected(b,9);
   await control('resume');await both(10);
-  await b.evaluate(()=>window.dispatchEvent(new Event('offline')));
+  const beforeOffline=b.reads;
+  await b.context().setOffline(true);
+  await b.waitForFunction(()=>navigator.onLine===false && document.querySelector('#pixelGame').dataset.stream==='closed');
+  await streams(1);
   await control('finish');await connected(a,11);
-  await b.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await b.click('#pixelRefresh');
+  assert.equal(b.reads,beforeOffline);
+  assert.equal(await b.getAttribute('#pixelGame','data-revision'),'10');
+  await b.context().setOffline(false);
   await connected(b,11);
+  await streams(2);
+  assert.ok(b.reads>beforeOffline);
+  console.log('PASS real browser offline/online, no offline RPC, missed revision restored without reload');
   await control('archive');await both('');
   const created=await control('create',{title:'Next round',size:50,palette:['#112233','#FFFFFF'],cooldown:7});
   await both(0);

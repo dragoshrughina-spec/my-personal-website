@@ -43,6 +43,7 @@ export function subscribe({ticket,connect,ready,receive,offline,clock=globalThis
         tail=frames.pop();
         if(tail.length>65536) throw Error('Frame too large');
         for(const frame of frames){
+          signal.throwIfAborted(); // A prior frame may have caused room exit.
           if(frame.length>65536 || /^event:\s*(error|disconnect)/m.test(frame)) throw Error('Stream interrupted');
           const data=frame.split(/\r?\n/).filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n');
           if(!data) continue; // SSE comments and keepalives
@@ -59,6 +60,7 @@ export function subscribe({ticket,connect,ready,receive,offline,clock=globalThis
     }
     if(root.signal.aborted) return;
     offline();
+    if(root.signal.aborted) return;
     const delay=renewing?0:Math.min(60000,2000*2**Math.min(5,attempt++))*(1+random()*.2);
     timer=clock.setTimeout(run,delay);
   }

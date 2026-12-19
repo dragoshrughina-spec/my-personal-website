@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHmac,randomUUID} from 'node:crypto';
 import {pixelTicket,pixelConfig,drainPixel} from '../../supabase/functions/site-posts/pixel-relay.ts';
+import {revisionStep} from '../../js/game-revision.js';
 import {classifyDelta} from '../../js/pixel-delta.js';
 import {subscribe,ablyStream} from '../../js/realtime.js';
 
@@ -124,4 +125,38 @@ test('SSE partial records, failed attach, renewal, reconnect, and cleanup withou
   assert.deepEqual(logs.slice(-3),['off',4,'x']);
   cancel();await tick();
   assert.equal(open,0);assert.equal(jobs.size,0);
+});
+
+test('game cursor never joins different rooms, rounds or private projections',()=>{
+  const scope='game:room:round:shared';
+  for(const other of ['game:room:round:private','game:room:rematch:shared','game:other:round:shared',null]){
+    assert.equal(revisionStep(scope,4,other,5),'ignore');
+  }
+  for(const n of [0,2,4])assert.equal(revisionStep(scope,4,scope,n),'ignore');
+  for(const n of [-1,6,null,'5',5.5,2**53])assert.equal(revisionStep(scope,4,scope,n),'gap');
+  assert.equal(revisionStep(scope,4,scope,5),'apply');
+  assert.equal(revisionStep('',0,'',1),'ignore');
+});
+
+test('leaving inside the first SSE message discards already decoded frames and timers',async()=>{
+  const jobs=new Set(),seen=[];
+  const clock={setTimeout(fn){jobs.add(fn);return fn},clearTimeout(fn){jobs.delete(fn)}};
+  const line=v=>'data: '+JSON.stringify({name:'board',data:v})+'\n\n';
+  const exit=subscribe({clock,ticket:async()=>({ttl:600}),
+    connect:async()=>new Response(line('first')+line('stale'),{headers:{'content-type':'text/event-stream'}}),
+    ready(){},receive(msg){seen.push(msg.data);exit()},offline:()=>assert.fail('closed subscription')});
+  await tick();
+  assert.deepEqual(seen,['first']);
+  assert.equal(jobs.size,0);
+});
+
+test('leaving in offline callback does not create a reconnect timer',async()=>{
+  const jobs=new Set();
+  const clock={setTimeout(fn){jobs.add(fn);return fn},clearTimeout(fn){jobs.delete(fn)}};
+  let offline=0;
+  const exit=subscribe({clock,ticket:async()=>{throw Error('offline')},
+    connect:assert.fail,ready:assert.fail,receive:assert.fail,offline(){offline++;exit()}});
+  await tick();
+  assert.equal(offline,1);
+  assert.equal(jobs.size,0);
 });

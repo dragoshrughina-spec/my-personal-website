@@ -46,12 +46,15 @@ export async function assets(live=false) {
       } else if (name==='js/chats.js') {
         const chats=await readFile(join(path,name),'utf8');
         cache.set(url,chats+'\nsetInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);\n');
-      } else if (!name.startsWith('js/') || /^js\/(?:account-indicator|social-locale|friend[\w-]*|button-game|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
+      } else if (!name.startsWith('js/') || /^js\/(?:account-indicator|social-locale|friend[\w-]*|button-game|game-revision|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
         cache.set(url,await readFile(join(path,name)));
       }
     }
   } finally { await rm(path,{recursive:true,force:true}); }
   if (pages.some(p=>!cache.has('/'+p+'.html'))) throw Error('Missing multiplayer preview page');
+  for(const module of ['pixel','pixel-delta','game-revision']) {
+    if(!cache.has('/js/'+module+'.js')) throw Error('Missing multiplayer module: '+module);
+  }
   cache.set('/js/pixel-network.js',await readFile(new URL('./pixel-network.js',import.meta.url)));
   cache.set('/js/realtime.js',await readFile(new URL('../../js/realtime.js',import.meta.url)));
   cache.set('/login',login);

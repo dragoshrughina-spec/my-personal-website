@@ -145,9 +145,15 @@ function resetBoard(data) {
   choose(data.palette.indexOf('#6A5CFF')>=0?data.palette.indexOf('#6A5CFF'):0);
 }
 
+let countdown, initialSync;
 function update() {
   const wait=Math.max(0,Math.ceil((next-performance.now())/1000));
   const writable=online && event?.status==='active' && event.canPlay && account?.id;
+  clearTimeout(countdown);
+  if(writable && wait && !document.hidden) {
+    // Wake only when the displayed remaining second changes.
+    countdown=setTimeout(update,Math.max(1,Math.ceil(next-performance.now()-(wait-1)*1000)));
+  }
   $('Place').disabled=Boolean(!writable || writing || checking || wait || !selected || pointers.size);
   $('More').disabled=!online || !event;
   $('Place').textContent=writing?t('Сохраняем…','Saving…'):t('Закрасить','Place pixel')+
@@ -161,7 +167,7 @@ function update() {
     :wait?t('Следующий ход через ','Next move in ')+wait+t(' с',' s')
     :t('Выбери клетку и цвет.','Choose a cell and color.');
 }
-setInterval(()=>{if (!document.hidden && next) {update(); if (next<=performance.now()) next=0;}},500);
+
 
 async function read(name,args,extra=[]) {
   const signal=AbortSignal.any([readScope.signal,AbortSignal.timeout(12000),...extra]);
@@ -170,9 +176,12 @@ async function read(name,args,extra=[]) {
   if (error) throw error;
   return data;
 }
-let scoredAt=0, rankedRevision=-1, rankingRead;
+let scoredAt=0, rankedRevision=-1, rankingRead, rankKey;
 async function stats(){
-  if (!event || !visible()) return;
+  if (!event || !visible() || navigator.onLine===false) return;
+  const key=[event.eventId,event.revision,expanded].join(':');
+  if(rankKey===key) return;
+  rankKey=key;
   clearTimeout(rankTimer);rankTimer=null;
   rankingRead?.abort();
   rankingRead=new AbortController();
@@ -196,6 +205,8 @@ async function stats(){
       $('Leaders').replaceChildren();
       rankedRevision=-1;
     }
+  } finally {
+    if(ticket===ranking) rankKey=null;
   }
 }
 $('More').onclick=()=>{
@@ -243,6 +254,8 @@ function shutdown(){
   stop?.(); stop=null; connected=false; subscribedTo=undefined;
   $('Game').dataset.stream='closed';
   clearTimeout(timer); clearTimeout(rankTimer); rankTimer=null;
+  clearTimeout(countdown); clearTimeout(initialSync);
+  rankingRead?.abort(); rankKey=null;
   buffer=[]; missed=discover=false;lastCreated=null;
   readScope.abort(); readScope=new AbortController();
   if(checking) { ++sequence; checking=false; }
@@ -297,7 +310,7 @@ function listen(){
   });
 }
 async function sync(force=false) {
-  if (!account || writing || checking || !visible()) return;
+  if (!account || writing || checking || !visible() || navigator.onLine===false) return;
   clearTimeout(timer);
   checking=true;
   const ticket=++sequence;
@@ -312,7 +325,7 @@ async function sync(force=false) {
       ['finished','archived'].includes(data?.status);
     if(!changed && data && data.revision<event.revision) throw Error('Stale cursor');
     event=data;
-    if (changed) { ++ranking; rankedRevision=-1; resetBoard(data); say(''); lastPlaced=null; }
+    if (changed) { ++ranking; rankKey=null; rankingRead?.abort(); rankedRevision=-1; resetBoard(data); say(''); lastPlaced=null; }
     if (data) {
       const until=data.nextAt?Date.parse(data.nextAt)-Date.parse(data.serverTime):0;
       lastPlaced=data.nextAt?performance.now()+until-data.cooldown*1000:null;
@@ -392,7 +405,7 @@ observeFriendsAuth(client,(_,session)=>{
   checking=writing=online=loaded=false;
   event=null;
   resetBoard(null); draw(); say(''); update();
-  setTimeout(()=>sync(true),0);
+  initialSync=setTimeout(()=>sync(true),0);
 });
 function suspend(){shutdown();online=false;update();}
 function wake(){
