@@ -54,7 +54,7 @@ jobs:
           pg="$tools/@electric-sql/pglite/dist/index.js"
           export PLAYWRIGHT_PATH="$tools/playwright/index.js"
           browser="$(command -v google-chrome)"
-          for test in friends-db friends-schema friend-rooms friend-notifications friends-remediation-sql friend-blocks pixel-db pixel-stream-db; do
+          for test in friends-db friends-schema friend-rooms friend-notifications friends-remediation-sql friend-blocks pixel-db pixel-stream-db pixel-staging-chain pixel-restart pixel-recovery; do
             node "tests/$test.mjs" "$pg"
           done
           node preview/build.mjs "$RUNNER_TEMP/friends-preview"
@@ -66,6 +66,9 @@ jobs:
           node tests/pixel-browser.mjs "$browser"
           node tests/pixel-admin.mjs "$browser"
           node preview/ably-check.mjs --self-test
+          node preview/pixel-staging-edge.mjs --self-test
+          node tests/pixel-staging.mjs --offline "$browser"
+          node tests/pixel-usage.mjs
           node tests/pixel-network.mjs "$browser"
           node tests/pixel-live-preview.mjs "$pg" "$browser"
           node tests/pixel-ably.mjs --fixture "$pg" "$browser"
