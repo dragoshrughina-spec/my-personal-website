@@ -1,0 +1,104 @@
+#battleshipGame { font-size: 1rem; }
+#battleshipGame :is(section, div) { min-width: 0; }
+#battleshipGame h2 { font-size: clamp(1rem, 2vw, 1.3rem); line-height: 1.35; }
+#battleshipGame a { color: var(--ink); font-weight: 700; text-underline-offset: 3px; }
+#battleshipGame > .sea-line, #room > .sea-line { justify-content: space-between; }
+#battleshipGame :is(button:not(.square), select) {
+  min-height: var(--dsv-touch-min);
+  max-width: 100%;
+  font: 700 1rem var(--dsv-font-sans);
+  padding: .55rem 1rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--dsv-shadow-xs);
+  cursor: pointer;
+}
+#battleshipGame button.primary, #battleshipGame button[aria-pressed=true] { background: var(--lemon); }
+#battleshipGame button:not(.square):enabled:hover { background: var(--mint); }
+#battleshipGame button:not(.square):disabled { cursor: default; opacity: .55; box-shadow: none; }
+#battleshipGame .sea-line { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block: .9rem; }
+#battleshipGame > .sea-line { margin-top: 0; }
+#battleshipGame .sea-welcome {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  align-items: center;
+  background: var(--dsv-accent-sky);
+  padding: clamp(14px, 3vw, 28px);
+  border: 3px solid var(--ink);
+  border-radius: var(--dsv-radius-md);
+  gap: 1rem;
+}
+.sea-welcome svg { width: 100%; max-height: 220px; }
+#battleshipGame .sea-invite { margin: 1.5rem 0 2rem; font-weight: 700; }
+#battleshipGame select { flex: 1; min-width: min(12rem, 100%); }
+#rooms { padding: 0; margin: 1rem 0 2rem; }
+#rooms li { padding-top: .75rem; border-top: 2px dashed var(--dsv-ink-muted); }
+#rooms li button { margin-inline-start: auto; }
+#seaNotice:not(:empty), #phase { padding: .7rem 1rem; background: var(--dsv-surface-tint); border-radius: 12px; font-weight: 700; }
+#phase[data-active=true] { background: var(--mint); }
+#seaNotice:empty { margin: 0; }
+#connection, #roomHint, #legend, #battleshipGame small { color: var(--dsv-ink-soft); font-size: .92rem; }
+#tables { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 1.6rem; }
+#tables section { width: 100%; max-width: 460px; margin-inline: auto; }
+#tables p { margin: .5rem 0 .9rem; }
+#lengths button { padding-inline: .6rem; }
+.sea-grid {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0,1fr));
+  grid-template-rows: repeat(11, minmax(0,1fr));
+  aspect-ratio: 1;
+  align-items: stretch;
+  line-height: 1;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  padding: 0 3px 3px 0;
+  gap: 1px;
+  background: var(--dsv-ink-soft);
+}
+.sea-grid > * {
+  display: grid;
+  min-height: 0;
+  min-width: 0;
+  place-items: center;
+  color: var(--paper);
+  font-size: .85rem;
+  font-weight: 700;
+}
+.square {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  background: #e4f7ff;
+  color: var(--ink);
+  font: 800 clamp(1.1rem, 4.2vw, 1.65rem)/1 var(--dsv-font-sans);
+  touch-action: manipulation;
+}
+.square.ship { background: var(--dsv-accent-sky); box-shadow: inset 0 0 0 2px var(--ink); }
+.square.miss { background: #f6fcff; }
+.square.hit { background: var(--dsv-accent-peach); }
+.square.sunk { background: var(--dsv-accent-pink); }
+.square.selected { background: var(--lemon); }
+.square[aria-disabled=false] { cursor: pointer; }
+.square[aria-disabled=false]:hover { box-shadow: inset 0 0 0 3px var(--ink); background: var(--lemon); }
+.square:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; box-shadow: inset 0 0 0 6px var(--lemon); }
+#placement { padding-top: 1rem; }
+#battleshipGame [inert] { cursor: wait; }
+#battleshipGame :is(h1,h2) { font-weight: 700; }
+#battleshipGame h1 { margin-bottom: 1rem; }
+@media (max-width: 350px) {
+  .sea-grid { margin-inline: -8px; }
+  #battleshipGame .sea-grid { width: calc(100% + 16px); }
+  .square { font-size: 1rem; }
+}
+@media (max-width: 720px) {
+  #tables, #battleshipGame .sea-welcome { grid-template-columns: 1fr; }
+  #battleshipGame .sea-welcome svg { max-height: 110px; grid-row: 1; }
+  #battleshipGame .sea-welcome { gap: .4rem; }
+  #placement { padding: 0; }
+  #battleshipGame .sea-invite { align-items: start; }
+  #battleshipGame .sea-invite label { width: 100%; }
+  .dsv-public #battleshipGame { padding: 12px; }
+  .sea-grid > span { font-size: .75rem; }
+}

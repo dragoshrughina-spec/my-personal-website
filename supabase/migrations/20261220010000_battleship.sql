@@ -294,6 +294,7 @@ declare
   complete boolean;
   target record;
   reply jsonb;
+  notice_kind text;
   writing boolean := p_action not in ('list','stats','snapshot','auto');
 begin
   if me is null or private_community.friend_card(me) is null then raise exception 'PROFILE_REQUIRED'; end if;
@@ -446,6 +447,21 @@ begin
       revision=revision+1 where id=r.id;
   else
     raise exception 'ROUND_CLOSED';
+  end if;
+
+  -- Existing Friends inbox, game mute preference, block filters and ceiling.
+  -- The inbox receives no layout, room URL or free-form payload.
+  if peer is not null and p_action in ('create','rematch','accept','decline') then
+    notice_kind:=case p_action when 'accept' then 'game_accepted' when 'decline' then 'game_declined'
+                     else 'game_invite' end;
+    perform pg_advisory_xact_lock(hashtextextended('friends-inbox:'||peer::text,0));
+    insert into private_community.friend_notifications(recipient,actor,source_id,kind)
+      values(peer,me,r.id,notice_kind) on conflict (source_id,kind) do nothing;
+    delete from private_community.friend_notifications n
+      where n.recipient=peer and n.id in (
+        select id from private_community.friend_notifications
+        where recipient=peer order by created_at desc,id desc offset 50
+      );
   end if;
 
   if peer is null and p_action in ('ready','shoot') then

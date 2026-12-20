@@ -103,6 +103,9 @@ try {
   await assert.rejects(snapshot(randomUUID()),hidden);
   await assert.rejects(write('accept',waiting),hidden);
   await login(b);
+  const inbox=async()=> (await one("select public.friend_notifications('list')")).items;
+  assert.equal((await inbox()).filter(i=>i.kind==='game_invite').length,1);
+  await one("select public.friend_notification_settings(true,false)");
   const placing=await write('accept',waiting);
   assert.equal(placing.status,'placing');
   assert.equal(placing.seat,2);
@@ -123,6 +126,7 @@ try {
   await assert.rejects(write('ready',placing,{...submission,fleet:fleets[1]}),fail('REQUEST_CONFLICT'));
   await assert.rejects(write('ready',ready,{fleet:fleets[1]}),{code:'P0001'});
   await login(a);
+  assert.equal((await inbox()).filter(i=>i.kind==='game_accepted').length,1);
   const other=await snapshot(placing.id);
   checkView(other,[]);
   assert.deepEqual(other.ready,[false,true]);
@@ -182,6 +186,9 @@ try {
   console.log('PASS Battleship turns, miss, hit, sunk, request replay, 20-deck win, hidden survivor and fresh rematch');
 
   const resigned=await startRound();
+  await login(b);
+  assert.equal((await inbox()).filter(i=>i.kind==='game_invite').length,1,'muted invitations do not add a notice');
+  await login(a);
   const end=await write('resign',resigned);
   assert.equal(end.winner,2);
   checkView(end,fleets[1]);

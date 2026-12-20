@@ -58,6 +58,7 @@ if (!/<script type="module">[\s\S]*?\.\/js\/friends-ui\.js/.test(friendsSource))
   throw new Error('Preview source changed: friends.html inline module');
 }
 assets['friends.html'] = friendsSource
+  .replace(/^.*id="battleshipInvites".*\n/m, '')
   .replace(/^<link rel="(?:icon|apple-touch-icon|manifest)".*\n/gm, '')
   .replace(/<nav [^>]*>[\s\S]*?<\/nav>/, '<nav><a href="index.html">Настройка Preview</a></nav>')
   .replace(/^<script .*src="js\/(?:site-settings|account-indicator)\.js.*\n/gm, '')

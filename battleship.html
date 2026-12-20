@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Морской бой — Драгош всегда онлайн</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#C9B8FF">
+<meta property="og:site_name" content="Драгош всегда онлайн">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=ux31">
+<link rel="stylesheet" href="css/game-center.css">
+<link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
+<link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
+<link rel="stylesheet" href="css/public-v4.css?v=42-1">
+<link rel="stylesheet" href="css/battleship.css">
+</head>
+<body class="dsv-public dsv-battleship-page">
+<div class="wrap">
+
+<header class="site-navigation">
+  <a class="dsv-skip-link" href="#battleshipGame" data-en="Skip to content">Перейти к содержимому</a>
+  <div class="dsv-nav-lead">
+    <a class="account-entry" href="account.html">Войти</a>
+    <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
+  </div>
+  <nav class="dsv-nav-links" aria-label="Разделы">
+    <a href="index.html" data-en="Home">Привет</a>
+    <a href="links.html" data-en="Links">Ссылки</a>
+    <a href="games.html" aria-current="page" data-en="Games">Сыграть</a>
+    <a href="posts.html" data-en="Posts">Посты</a>
+    <a href="chats.html" data-en="Chats">Чаты</a>
+    <a href="friends.html" data-en="Friends">Друзья</a>
+  </nav>
+</header>
+
+<main class="panel on" id="battleshipGame">
+  <div class="sea-line">
+    <a href="games.html" data-en="← All games">← Все игры</a>
+    <button id="refresh" data-en="Sync">Обновить</button>
+  </div>
+  <h1 data-en="Battleship">Морской бой</h1>
+  <p id="seaNotice" role="status" aria-live="polite" data-en="Connecting…">Подключаемся…</p>
+  <div id="entry">
+    <a id="login" href="account.html" hidden data-en="Sign in to play">Войти, чтобы играть</a>
+    <section id="lobby" hidden>
+      <div class="sea-welcome">
+        <div>
+          <h2 data-en="Choose your opponent">Выбери соперника</h2>
+          <p data-en="10 ships each. Hit a ship to fire again. Sink all 20 decks to win.">У каждого по 10 кораблей. При попадании стреляй снова. Порази все 20 палуб, чтобы победить.</p>
+          <button id="bot" class="primary" data-en="Play the bot">Против бота</button>
+        </div>
+        <svg viewBox="0 0 330 200" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+          <circle cx="243" cy="68" r="45" fill="#ffe45c"/>
+          <path d="M20 52q12-10 23 3 10-14 24-9M73 26q10-7 16 2 6-10 15-7"/>
+          <path fill="#fffdf7" d="M88 124v-23h32V70h55v31h23l12 23z"/>
+          <path fill="#ff82a9" d="M147 68V24l-39 12 39 12"/>
+          <path d="M116 72h64m-49 13h5m10 0h5m10 0h4m73 35 35-18"/>
+          <path fill="#8cf0c4" d="M217 124v-12h27l10 13"/>
+          <path fill="#c9b8ff" d="m39 121 122 5 130-7-45 44H68z"/>
+          <path d="M97 140h1m28 0h1m28 0h1" stroke-width="10"/>
+          <path fill="#9cd9ff" d="M12 160q21 15 40 0 20 15 40 0 20 15 40 0 20 15 40 0 20 15 40 0 20 15 40 0 20 15 40 0 13 10 25 7"/>
+          <path d="M57 182h51m34 1h18m54-1h55" stroke-width="4"/>
+        </svg>
+      </div>
+      <div class="sea-line sea-invite">
+        <label for="peer" data-en="Play a friend">С другом</label>
+        <select id="peer"></select>
+        <button id="invite" data-en="Invite">Пригласить</button>
+        <a href="friends.html" data-en="Find friends">Найти друзей</a>
+      </div>
+      <h2 data-en="Rooms and invitations">Комнаты и приглашения</h2>
+      <p id="roomHint" data-en="Refresh to see new invitations.">Чтобы увидеть новые приглашения, нажми «Обновить».</p>
+      <ul id="rooms"></ul>
+      <h2 data-en="Your record">Твой счёт</h2>
+      <p id="stats"></p>
+    </section>
+  </div>
+  <section id="room" hidden>
+    <div class="sea-line">
+      <button id="leave" data-en="← Rooms">← Комнаты</button>
+      <b id="opponent"></b>
+      <span id="connection"></span>
+    </div>
+    <p id="phase" role="status"></p>
+    <div id="tables">
+      <section id="targetSide">
+        <h2 data-en="Enemy waters">Поле соперника</h2>
+        <p id="fired"></p>
+        <div id="target" class="sea-grid" role="group" aria-labelledby="fired"></div>
+      </section>
+      <section id="ownSide">
+        <h2 data-en="Your fleet">Твой флот</h2>
+        <p id="damage"></p>
+        <div id="own" class="sea-grid" role="group" aria-labelledby="damage"></div>
+      </section>
+      <section id="placement">
+        <h2 data-en="Deploy your fleet">Расстановка</h2>
+        <p data-en="Choose a size, then tap the first square. Leave a gap, even diagonally. Tap a ship to move or rotate it.">Выбери длину и нажми на первую клетку. Оставь зазор даже по диагонали. Нажми на корабль, чтобы сдвинуть или повернуть его.</p>
+        <div class="sea-line" id="lengths"></div>
+        <div class="sea-line">
+          <button id="rotate"></button>
+          <button id="remove" data-en="Remove">Убрать</button>
+          <button id="clear" data-en="Clear">Очистить</button>
+        </div>
+        <div class="sea-line">
+          <button id="auto" data-en="Auto-place">Авторасстановка</button>
+          <button id="ready" class="primary" data-en="Ready">Готов</button>
+        </div>
+        <small data-en="Your fleet locks and is saved when you press Ready.">Нажми «Готов», чтобы сохранить и закрепить флот.</small>
+      </section>
+    </div>
+    <p id="legend" data-en="• Miss   × Hit   ✹ Sunk   ·   Use arrow keys to move and Enter to select.">• Мимо   × Попадание   ✹ Потоплен   ·   Перемещайся стрелками, выбирай клавишей Enter.</p>
+    <div class="sea-line">
+      <button id="accept" class="primary" data-en="Accept">Принять</button>
+      <button id="decline" data-en="Decline">Отклонить</button>
+      <button id="cancel" data-en="Cancel game">Отменить игру</button>
+      <button id="resign" data-en="Resign">Сдаться</button>
+      <button id="rematch" class="primary" data-en="Rematch">Реванш</button>
+      <small id="deadline"></small>
+    </div>
+  </section>
+</main>
+<script type="module" src="js/battleship.js"></script>
+<footer class="dsv-footer"><p class="dsv-footer-copy" data-en="© 2026 — Dragos. Made out of boredom.">© 2026 — Драгош. Сделано от скуки.</p></footer>
+</div>
+<script type="module" src="js/site-settings.js?v=pages-1"></script>
+<script type="module" src="js/account-indicator.js?v=ux31"></script>
+</body>
+</html>
