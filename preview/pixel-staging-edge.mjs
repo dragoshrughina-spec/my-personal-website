@@ -36,6 +36,21 @@ for(const marker of [ticketCheck,prefix,drainCheck])assert(routes.split(marker).
 const pixelRoutes=routes.replace(ticketCheck,'if (!origin || !originAllowed)')
   .replace(drainCheck,'if(origin!==null || !secret')
   .replace(prefix,'Deno.env.get("ABLY_PIXEL_PREFIX")==="pixel-preview" ? "pixel-preview" : undefined');
+// Keep the default Preview package unchanged. An explicitly selected owner
+// package reuses the canonical Firebase verifier and the same SQL contracts.
+const controls=process.argv[4]==='--owner-controls';
+assert(!process.argv[4] || controls);
+let admin='';
+if(controls){
+  assert(!self && base.includes('async function verifiedOwnerUid('));
+  const code=section('  if (mode === "pixel-admin")', '  if (mode === "owner-profile")');
+  const actions='["list","create","history","pause","resume","finish","archive","undo","cooldown"]';
+  assert(code.split(actions).length===2 && code.split(prefix).length===2);
+  assert(code.includes('await verifiedOwnerUid(request)') && code.includes('p_actor:uid'));
+  admin=code.replace('    const uid =', '    if (pixelModes.length!==1 || !origin || !allowedOrigins.has(origin)) return reply({error:"Forbidden"},403);\n    const uid =')
+    .replace(actions,'["cooldown","undo"]')
+    .replace(prefix,'Deno.env.get("ABLY_PIXEL_PREFIX")==="pixel-preview" ? "pixel-preview" : undefined');
+}
 const output=section('import { drainPixel','import { createClient')+
   base.replace(guard,guard+'\nif (!preview) throw Error("Preview only");\n'+section('const relayRpc=', 'const allowedOrigins'))
     .replace(origin,origin+`
@@ -45,8 +60,8 @@ const output=section('import { drainPixel','import { createClient')+
   const originAllowed = origin !== null && (pixelLocal || allowedOrigins.has(origin));`)
     .replace(allow,'  if (origin && originAllowed)')
     .replace(deny,'  if (origin && !originAllowed)')
-    .replace(mode,()=>mode+'\n'+pixelRoutes);
-assert(output.includes('==="pixel-preview"') && !output.includes('pixel-admin'));
+    .replace(mode,()=>mode+'\n'+pixelRoutes+admin);
+assert(output.includes('==="pixel-preview"') && output.includes('pixel-admin')===controls);
 for(const source of [output,relay])stripTypeScriptTypes(source);
 if(self)console.log('PASS overlay markers and TS syntax on synthetic wrapper only');
 else{
