@@ -1,5 +1,6 @@
 import { drainPixel, pixelConfig, pixelTicket } from "./pixel-relay.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { battleshipRoute } from "./battleship-relay.ts";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6";
 
 const keys = createRemoteJWKSet(new URL(
@@ -219,6 +220,16 @@ Deno.serve(async (request) => {
   };
   const params = new URL(request.url).searchParams;
   const mode = params.get("mode");
+  if (mode === "battleship-ticket" || mode === "battleship-move") {
+    if (request.method !== "POST") return reply({error:"POST required"},405);
+    if (!origin || !allowedOrigins.has(origin)) return reply({error:"Origin required"},403);
+    const auth = request.headers.get("Authorization") || "";
+    if (!/^Bearer [\w.-]+$/.test(auth)) return reply({error:"Unauthorized"},401);
+    const args = await readJson(request,2048);
+    // PostgREST authenticates the user and the RPC checks their current room membership.
+    return battleshipRoute(mode,args,Deno.env.get("ABLY_BATTLESHIP_KEY"),
+      input => publicDb.rpc("battleship",input).setHeader("Authorization",auth),reply);
+  }
   if (mode === "pixel-ticket" || mode === "pixel-drain" || mode === "pixel-place") {
     if (request.method !== "POST") return reply({error:"POST required"},405);
     const config = pixelConfig(Deno.env.get("ABLY_PIXEL_KEY"),Deno.env.get("ABLY_PIXEL_PREFIX"));
