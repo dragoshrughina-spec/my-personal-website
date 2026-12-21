@@ -48,7 +48,8 @@ if(controls){
   assert(code.split(actions).length===2 && code.split(prefix).length===2);
   assert(code.includes('await verifiedOwnerUid(request)') && code.includes('p_actor:uid'));
   admin=code.replace('    const uid =', '    if (pixelModes.length!==1 || !origin || !allowedOrigins.has(origin)) return reply({error:"Forbidden"},403);\n    const uid =')
-    .replace(actions,'["cooldown","undo"]')
+    // The owner UI loads the picker and undo checklist through these two reads.
+    .replace(actions,'["list","history","cooldown","undo"]')
     .replace(prefix,'Deno.env.get("ABLY_PIXEL_PREFIX")==="pixel-preview" ? "pixel-preview" : undefined');
 }
 const output=section('import { drainPixel','import { createClient')+
