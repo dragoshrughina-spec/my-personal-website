@@ -4,9 +4,10 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { migrations } from '../../tests/fixtures/friends-migrations.mjs';
 
-const files = new Set([...migrations,'20261216010000_pixel_battle.sql','20261217010000_pixel_realtime.sql','20261219200000_pixel_delivery_recovery.sql']);
+const files = new Set([...migrations,'20261216010000_pixel_battle.sql','20261217010000_pixel_realtime.sql','20261219200000_pixel_delivery_recovery.sql','20261220010000_battleship.sql']);
 const fixture = path => readFile(new URL('../../'+path,import.meta.url),'utf8');
 const allowed = new Map([
+  ['battleship',['p_action','p_room','p_peer','p_request','p_revision','p_fleet','p_x','p_y']],
   ['friends_mvp',['operation','handle','target','decision','game_id']],
   ['friend_blocks',['p_action','p_peer','p_after']],
   ['friend_notifications',['p_action','p_id']],
@@ -45,6 +46,9 @@ export async function createDatabase(engine) {
   // Only server-owned allowlists supply SQL identifiers. Actor comes exclusively
   // from the authenticated session, never from a request field or URL parameter.
   async function rpc(player,name,args) {
+    if (name==='battleship' && Array.isArray(args.p_fleet)) {
+      args={...args,p_fleet:JSON.stringify(args.p_fleet)};
+    }
     const keys = Object.keys(args);
     const schema = allowed.get(name);
     if (!schema || !keys.every(k => schema.includes(k)) ||

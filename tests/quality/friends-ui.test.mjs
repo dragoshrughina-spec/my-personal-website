@@ -393,7 +393,11 @@ test('friends page preserves XSS-safe DOM creation, loading docs, and honest MVP
   assert.equal(SUPPORTED_GAME_ID, 'games/tic-tac-toe-online.js');
   assert.deepEqual(IMPLEMENTED_GAMES.map(g => g.id), ['games/tic-tac-toe-online.js']);
   assert.doesNotMatch(friendsJs, /'tic-tac-toe'|button\.html|Кнопка бессмысленности/);
-  assert.doesNotMatch(friendsHtml, /Кнопка бессмысленности|шашк|морской\s+бой|мафи|пиксель/i);
+  // Battleship has its own authenticated lobby. The original game registry
+  // must still accept only Tic-tac-toe, and no other games are advertised.
+  const seaLink=/<a href="battleship\.html"[^>]*>Морской бой · Приглашения и комнаты<\/a>/;
+  assert.match(friendsHtml, seaLink);
+  assert.doesNotMatch(friendsHtml.replace(seaLink, ''), /Кнопка бессмысленности|шашк|морской\s+бой|мафи|пиксель/i);
 
   // Neutral PROFILE_REQUIRED copy (covers both profile completion and account status review)
   assert.doesNotMatch(friendsJs, /Нужно заполнить профиль|Заполни профиль в аккаунте/);

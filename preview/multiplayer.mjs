@@ -40,6 +40,18 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
   const cache=await assets(Boolean(ablyKey));
   const db=await createDatabase(engine);
   const pixels=previewRelay(db,ablyKey,viewerTtl);
+  // Synthetic sessions receive only a revision hint. The database is the
+  // sole source of room membership, stream ids and participant projections.
+  const battles=new Map();
+  const heartbeat=setInterval(()=>{
+    for(const [res,entry] of battles) {
+      if(Date.now()>=entry.until) res.end();
+      else res.write(': live\n\n');
+    }
+  },20000);
+  const revokeBattle=sid=>{
+    for(const [res,entry] of battles) if(entry.sid===sid) res.end();
+  };
   const codes=new Map(db.players.map(player=>[token(),player]));
   const sessions=new Map();
   const expires=Date.now()+lifetime;
@@ -83,7 +95,17 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       if (req.headers['x-preview-player']!==player.id) return finish(401);
       if(path==='/api/pixel-ticket') return json(await pixels.ticket());
       if(path==='/api/pixel-stream') return pixels.attach(res,sid,()=>sessions.has(sid));
+      if(path==='/api/battleship-stream') {
+        if(battles.size>=20 || typeof data.room!=='string') return finish(403);
+        const {data:room}=await db.rpc(player,'battleship',{p_action:'snapshot',p_room:data.room});
+        if(!room?.stream || !room.peer || !sessions.has(sid) || res.destroyed) return finish(403);
+        battles.set(res,{sid,stream:room.stream,until:Date.now()+300000});
+        res.on('close',()=>battles.delete(res));
+        res.writeHead(200,{'Content-Type':'text/event-stream'});
+        return res.write(': connected\n\n');
+      }
       if (path==='/api/logout') {
+        revokeBattle(sid);
         pixels.revoke(sid);
         sessions.delete(sid);
         res.setHeader('Set-Cookie',cookie+'=; Max-Age=0'+attributes);
@@ -91,6 +113,13 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       }
       if (path==='/api/rpc' && typeof data.name==='string' && object(data.args)) {
         const answer=await db.rpc(player,data.name,data.args);
+        if(data.name==='battleship' && answer.data?.stream && !answer.data.replayed &&
+            ['accept','decline','cancel','ready','shoot','resign'].includes(data.args.p_action)) {
+          const message={name:'changed',data:{revision:answer.data.revision}};
+          for(const [target,entry] of battles) {
+            if(entry.stream===answer.data.stream && !target.write('data: '+JSON.stringify(message)+'\n\n')) target.end();
+          }
+        }
         if(data.name==='pixel_place' && answer.data) void pixels.flush();
         return json(answer);
       }
@@ -117,7 +146,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
     server.listen(port,host);
     await once(server,'listening');
     origin=(lan?'https':'http')+'://'+host+':'+server.address().port;
-  } catch(error) { pixels.close();await db.close(); throw error; }
+  } catch(error) { clearInterval(heartbeat);pixels.close();await db.close(); throw error; }
   const invitations=Object.fromEntries([...codes].map(([code,p])=>[p.username,code]));
   // The in-process harness can drive the owner RPC. Never an HTTP control.
   return {origin,invitations,streamCount:()=>pixels.count,
@@ -128,6 +157,8 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
     },
     async close(){
     pixels.close();
+    clearInterval(heartbeat);
+    for(const res of battles.keys()) res.end();
     codes.clear();
     sessions.clear();
     const stopped=once(server,'close');

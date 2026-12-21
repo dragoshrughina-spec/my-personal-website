@@ -7,9 +7,9 @@ export async function request(path,body={},signal) {
   if (!res.ok) throw Object.assign(Error('Unavailable'),{status:res.status});
   return res.json();
 }
-export function stream(signal) {
-  return fetch('/api/pixel-stream',{method:'POST',cache:'no-store',mode:'same-origin',signal,
-    headers:{'Content-Type':'application/json','X-Preview-Player':profile.id},body:'{}'});
+export function stream(signal,room) {
+  return fetch(room?'/api/battleship-stream':'/api/pixel-stream',{method:'POST',cache:'no-store',mode:'same-origin',signal,
+    headers:{'Content-Type':'application/json','X-Preview-Player':profile.id},body:JSON.stringify(room?{room}:{})});
 }
 profile=await request('me');
 const session={user:{id:profile.id}};

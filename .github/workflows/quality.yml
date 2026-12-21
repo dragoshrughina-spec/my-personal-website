@@ -20,7 +20,7 @@ jobs:
           node-version: '24'
       - run: node scripts/quality/check.mjs
       - run: node scripts/quality/secrets.mjs
-      - run: node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs
+      - run: node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs tests/battleship-edge.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
@@ -46,6 +46,7 @@ jobs:
           set -euo pipefail
           node tests/friends-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
           node tests/pixel-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
+          node tests/battleship-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
       - name: Synthetic PostgreSQL, isolated preview, offline UI and 4.1 browser regressions
         shell: bash
         run: |
@@ -54,7 +55,7 @@ jobs:
           pg="$tools/@electric-sql/pglite/dist/index.js"
           export PLAYWRIGHT_PATH="$tools/playwright/index.js"
           browser="$(command -v google-chrome)"
-          for test in friends-db friends-schema friend-rooms friend-notifications friends-remediation-sql friend-blocks pixel-db pixel-stream-db pixel-staging-chain pixel-restart pixel-recovery; do
+          for test in friends-db friends-schema friend-rooms friend-notifications friends-remediation-sql friend-blocks pixel-db pixel-stream-db pixel-staging-chain pixel-restart pixel-recovery battleship-db; do
             node "tests/$test.mjs" "$pg"
           done
           node preview/build.mjs "$RUNNER_TEMP/friends-preview"
@@ -73,6 +74,7 @@ jobs:
           node tests/pixel-live-preview.mjs "$pg" "$browser"
           node tests/pixel-ably.mjs --fixture "$pg" "$browser"
           node tests/multiplayer-preview.mjs "$pg" "$browser"
+          node tests/battleship-browser.mjs "$pg" "$browser"
           node tests/preview-auth.mjs "$browser"
           node tests/chat-session.mjs "$browser"
           node tests/chat-replies.mjs "$pg" "$browser"

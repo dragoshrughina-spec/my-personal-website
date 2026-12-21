@@ -11,12 +11,12 @@ export function pixelConfig(key?:string,prefix?:string):Config|null {
     ? {key,prefix} : null;
 }
 
-async function sign(config:Config,channels:string[],publish=false,ttl=600) {
+export async function sign(config:Config,channels:string[],publish=false,ttl=600,publisher="pixel-server") {
   const [kid,secret]=config.key.split(":");
   const now=Math.floor(Date.now()/1000);
   const claims={
     iat:now, exp:now+(publish?60:ttl),
-    "x-ably-clientId":publish?"pixel-server":"viewer-"+crypto.randomUUID(),
+    "x-ably-clientId":publish?publisher:"viewer-"+crypto.randomUUID(),
     "x-ably-capability":JSON.stringify(Object.fromEntries(channels.map(c=>[c,[publish?"publish":"subscribe"]])))
   };
   const message=encode(JSON.stringify({alg:"HS256",typ:"JWT",kid}))+"."+encode(JSON.stringify(claims));
