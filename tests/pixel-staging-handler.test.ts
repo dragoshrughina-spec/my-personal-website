@@ -43,6 +43,9 @@ Deno.test("exported Preview v6 + Pixel overlay: isolated HTTP contracts", async 
   const pair=await generateKeyPair("RS256");
   const jwk={...await exportJWK(pair.publicKey),alg:"RS256",kid:"local-test"};
   const ownerCalls:string[]=[];
+  // Optional in-memory transcript from the isolated UI + PostgreSQL fixture.
+  type Interaction={operation:string;args:Record<string,unknown>;result:unknown};
+  let replay:Interaction|undefined;
   const calls:string[]=[];
   const violations:string[]=[];
   try {
@@ -75,10 +78,20 @@ Deno.test("exported Preview v6 + Pixel overlay: isolated HTTP contracts", async 
       if(key!==service || auth!=="Bearer "+service)return reject();
       if(ownerPackage && (rpc==="admin_pixel" || rpc==="admin_pixel_cooldown")){
         const input=await req.json();
-        if(!pinned || input.p_actor!==pinned || input.p_args.eventId!==eventId || input.p_args.confirm!==true) return reject();
-        if(rpc==="admin_pixel"?input.p_action!=="undo":input.p_args.cooldown!==15) return reject();
-        ownerCalls.push(rpc);
-        return Response.json({revision:3});
+        if(!pinned || input.p_actor!==pinned) return reject();
+        const op=rpc==="admin_pixel_cooldown"?"cooldown":input.p_action;
+        if(!["list","history","cooldown","undo"].includes(op))return reject();
+        if(replay){
+          if(op!==replay.operation || rpc!==(op==="cooldown"?"admin_pixel_cooldown":"admin_pixel"))return reject();
+          assert.deepEqual(input.p_args,replay.args);
+          ownerCalls.push(op);
+          return Response.json(replay.result);
+        }
+        if(op!=="list" && input.p_args.eventId!==eventId)return reject();
+        if(["undo","cooldown"].includes(op) && input.p_args.confirm!==true)return reject();
+        if(op==="cooldown" && input.p_args.cooldown!==15)return reject();
+        ownerCalls.push(op);
+        return Response.json(op==="list" || op==="history"?[]:{revision:3});
       }
       if(rpc==="pixel_stream_current")return Response.json(eventId);
       if(rpc==="pixel_claim_delivery")return Response.json({lease:crypto.randomUUID(),items:[]});
@@ -182,10 +195,34 @@ Deno.test("exported Preview v6 + Pixel overlay: isolated HTTP contracts", async 
         {...change,args:{...change.args,cooldown:0}},{...change,operation:"archive"},
         {...change,actor:uid},{...change,args:{...change.args,p_actor:uid}}])
         assert.equal((await run(owner,body)).status,400);
+      const reads=[{operation:"list",args:{}},{operation:"history",args:{eventId}}];
+      for(const body of reads){
+        assert.equal((await run(valid,body)).status,403);
+        assert.equal((await run(owner,body,local)).status,403);
+      }
+      for(const operation of ["pause","resume","finish","create","archive"])
+        assert.equal((await run(owner,{operation,args:{eventId,confirm:true}})).status,400);
       assert.deepEqual(ownerCalls,[]);
+      const beforeRead=calls.length;
+      for(const body of reads) assert.equal((await run(owner,body)).status,200);
+      // Picking an event or viewing history must never drain the queue.
+      assert.deepEqual(calls.slice(beforeRead),["admin_pixel","admin_pixel"]);
       assert.equal((await run(owner)).status,200);
       assert.equal((await run(owner,{operation:"undo",args:{eventId,revisions:[2],confirm:true}})).status,200);
-      assert.deepEqual(ownerCalls,["admin_pixel_cooldown","admin_pixel"]);
+      assert.deepEqual(ownerCalls,["list","history","cooldown","undo"]);
+      if(Deno.args[3]==="--ui-replay"){
+        const trace:Interaction[]=JSON.parse(await new Response(Deno.stdin.readable).text());
+        assert.deepEqual(trace.map(x=>x.operation),["list","cooldown","list","cooldown","list","history","undo","history","cooldown","list"]);
+        const start=ownerCalls.length;
+        for(const item of trace){
+          replay=item;
+          const result=await run(owner,{operation:item.operation,args:item.args});
+          assert.equal(result.status,200);
+          assert.deepEqual(result.body,item.result);
+        }
+        replay=undefined;
+        assert.deepEqual(ownerCalls.slice(start),trace.map(x=>x.operation));
+      }
     });
     await t.step("drain needs server secret and no browser origin; prefix pinned",async()=>{
       const count=calls.length;
