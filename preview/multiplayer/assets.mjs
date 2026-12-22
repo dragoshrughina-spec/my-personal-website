@@ -12,14 +12,14 @@ export const policy = offline.replace("connect-src 'none'","connect-src 'self'")
 export const pagePolicy=(name,live)=>live && name==='pixel.html'
   ? policy.replace("connect-src 'self'","connect-src 'self' https://main.realtime.ably.net") : policy;
 const pages=['friends','chats','pixel','button','games','battleship'];
-const navigation=pages.slice(0,-1).map((page,i)=>'<a href="'+page+'.html">'+['Друзья','Чаты','Pixel Battle','Кнопка','Сыграть'][i]+'</a>').join('');
+const navigation=pages.slice(0,-1).map((page,i)=>'<a href="'+page+'.html" data-en="'+['Friends','Chats','Pixel Battle','Button','Games'][i]+'">'+['Друзья','Чаты','Pixel Battle','Кнопка','Сыграть'][i]+'</a>').join('');
 const login=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>DRAGOSVSEGDA · Multiplayer Preview</title>
 <style>body{font:1rem/1.6 system-ui;background:#f7f3ff;color:#231335}main{max-width:28rem;margin:10vh auto;padding:1rem}input,button{display:block;font:inherit;max-width:100%;box-sizing:border-box;padding:.65rem 1rem;border-radius:1rem;margin:.5rem 0}input{width:100%}button{background:#c9b8ff;color:inherit}</style></head>
 <body><main><h1>Multiplayer Preview</h1><p>Только тестовые данные. Не вводи личный пароль.<br>Test data only. Never enter your password.</p>
 <form method="post" autocomplete="off"><label>Одноразовый код / One-time code
 <input name="code" type="password" autocomplete="off" maxlength="64" required></label>
-<button>Войти / Sign in</button></form><p role="status"></p></main><script src="/login.js" defer></script></body></html>`;
+<button>Войти / Sign in</button></form><p role="status"></p></main><script src="/login.js" type="module"></script></body></html>`;
 
 export async function assets(live=false) {
   // Only the game may open a provider stream.
@@ -29,7 +29,7 @@ export async function assets(live=false) {
     await promisify(execFile)(process.execPath,[fileURLToPath(new URL('../demo-build.mjs',import.meta.url)),path],{windowsHide:true});
     const files=JSON.parse(await readFile(join(path,'.demo-files.json'),'utf8'));
     for (const name of files) {
-      if (!/^(?:(?:js|css)\/)?[\w-]+\.(?:js|css|html|ico|png|json)$/.test(name)) continue;
+      if (!/^(?:(?:js|css|games)\/)?[\w-]+\.(?:js|css|html|ico|png|json)$/.test(name)) continue;
       const url='/'+name;
       if (name.endsWith('.html')) {
         if (!pages.includes(name.slice(0,-5))) continue;
@@ -41,9 +41,10 @@ export async function assets(live=false) {
           .replace(/(<nav class="dsv-nav-links"[^>]*>)[\s\S]*?<\/nav>/,'$1'+navigation+'</nav>')
           .replaceAll('href="account.html"','href="#demo"')
           // Keep the game center cards for games served by this harness.
-          .replace(/<section class="game-card">(?:(?!<\/section>)[\s\S])*?href="(?:chess.html|#game)"[^<]*<\/a><\/section>/g,'')
-          .replace(/<section id="game">[\s\S]*?<\/section><\/main>/,'</main>')
-          .replace(/<script[^>]*src="games\/tic-tac-toe.js"[^>]*><\/script>/g,'');
+          .replace(/<section class="game-card">(?:(?!<\/section>)[\s\S])*?href="chess.html"[^<]*<\/a><\/section>/g,'')
+          .replace('<script type="module" src="games/tic-tac-toe.js"></script>',
+            '$&<script type="module" src="games/tic-tac-toe-online.js"></script>')
+          .replace('<body ', '<body data-room-preview="local" ');
         if (!html.includes('Multiplayer Preview') || !html.includes(security) || html.includes('js/offline.js')) throw Error('Wrong preview page: '+name);
         cache.set(url,name==='pixel.html'?html.replace('Multiplayer Preview ·',live?'Preview · Ably ·':'Preview · Local SSE ·'):html);
       } else if (name==='js/chats.js') {
@@ -58,9 +59,17 @@ export async function assets(live=false) {
   for(const module of ['pixel','pixel-delta','game-revision']) {
     if(!cache.has('/js/'+module+'.js')) throw Error('Missing multiplayer module: '+module);
   }
+  // The public guest adapter stays outside the local asset set. Fail closed
+  // if its boundary changes, even though Preview CSP also forbids remote scripts.
+  const online=(await readFile(new URL('../../games/tic-tac-toe-online.js',import.meta.url),'utf8'))
+    .replace(/^async function connect\(\).*$/m, "async function connect(){throw Error('Preview only');}");
+  if(!online.includes("throw Error('Preview only')") || /https?:|firebaseapp|firebasedatabase/i.test(online))
+    throw Error('Review X/O adapter isolation');
+  cache.set('/games/tic-tac-toe-online.js',online);
   cache.set('/js/battleship-network.js',await readFile(new URL('./battleship-network.js',import.meta.url)));
   cache.set('/js/pixel-network.js',await readFile(new URL('./pixel-network.js',import.meta.url)));
   cache.set('/js/realtime.js',await readFile(new URL('../../js/realtime.js',import.meta.url)));
+  cache.set('/js/game-storage.js',await readFile(new URL('./game-storage.js',import.meta.url)));
   cache.set('/login',login);
   cache.set('/login.js',await readFile(new URL('./login.js',import.meta.url)));
   cache.set('/js/community-session.js',await readFile(new URL('./client.js',import.meta.url)));

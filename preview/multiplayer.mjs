@@ -30,7 +30,9 @@ async function payload(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { return; }
 }
 
-export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewerTtl}={}) {
+export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewerTtl,prepareFixture}={}) {
+  // In-process test setup only. Never exposed through requests or CLI flags.
+  if(prepareFixture && (port!==0 || lan || ablyKey)) throw Error('Fixture requires an ephemeral loopback server');
   if (!engine || !Number.isInteger(port) || port<0 || port>65535 || (port && port<1024)) throw Error('Invalid engine or port');
   if (lan!==undefined && (!isIPv4(lan) || !/^(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\./.test(lan) || !cert || !key)) {
     throw Error('LAN requires a private IPv4 address and a trusted certificate with its private key');
@@ -38,7 +40,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
   const host=lan || '127.0.0.1';
   const server=lan ? https({cert:await readFile(cert),key:await readFile(key),minVersion:'TLSv1.2'}) : http();
   const cache=await assets(Boolean(ablyKey));
-  const db=await createDatabase(engine);
+  const db=await createDatabase(engine,prepareFixture);
   const pixels=previewRelay(db,ablyKey,viewerTtl);
   // Synthetic sessions receive only a revision hint. The database is the
   // sole source of room membership, stream ids and participant projections.
@@ -113,11 +115,21 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       }
       if (path==='/api/rpc' && typeof data.name==='string' && object(data.args)) {
         const answer=await db.rpc(player,data.name,data.args);
-        if(data.name==='battleship' && answer.data?.stream && !answer.data.replayed &&
-            ['accept','decline','cancel','ready','shoot','resign'].includes(data.args.p_action)) {
-          const message={name:'changed',data:{revision:answer.data.revision}};
+        // Admission replies omit stream identifiers. Resolve the participant's
+        // private stream locally so the waiting peer gets the same revision hint.
+        let changed;
+        if(!answer.error && !answer.data?.error && !answer.data?.replayed) {
+          if(data.name==='battleship' && ['accept','decline','cancel','ready','shoot','resign'].includes(data.args.p_action)) {
+            changed=answer.data;
+          } else if(data.name==='game_room' && answer.data?.game==='battleship' &&
+              answer.data.via==='friend' && ['accept','decline','cancel'].includes(data.args.p_action)) {
+            changed=(await db.rpc(player,'battleship',{p_action:'snapshot',p_room:answer.data.roomId})).data;
+          }
+        }
+        if(changed?.stream) {
+          const message={name:'changed',data:{revision:changed.revision}};
           for(const [target,entry] of battles) {
-            if(entry.stream===answer.data.stream && !target.write('data: '+JSON.stringify(message)+'\n\n')) target.end();
+            if(entry.stream===changed.stream && !target.write('data: '+JSON.stringify(message)+'\n\n')) target.end();
           }
         }
         if(data.name==='pixel_place' && answer.data) void pixels.flush();

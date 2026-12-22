@@ -110,4 +110,28 @@ await withLocalPostgres(process.argv[2],process.argv[3],async(observer,a,b)=>{
   assert.deepEqual(tenth,unavailable);
   assert.deepEqual(eleventh,{error:'RATE_LIMITED'});
   console.log('PASS overlapping guesses cannot cross the shared attempt limit');
+
+  // The first session represents a fixture administrator. The second sees
+  // the old committed state and must wait on the reservation before admitting.
+  const expiring=await once(carol,room('create'));
+  const [,late]=await race(carol,async db=>{
+    await db.query('reset role');
+    await db.query("update private_community.room_codes set expires_at=clock_timestamp()-interval '1 second' where id=$1",
+      [expiring.roomId]);
+  },bobby,join(expiring));
+  assert.deepEqual(late,unavailable);
+  assert.equal((await once(carol,get(expiring))).status,'expired');
+  console.log('PASS expiry rechecked after waiting for the room lock');
+
+  const gate=await once(carol,room('create','battleship'));
+  const [,revoked]=await race(carol,async db=>{
+    await db.query('reset role');
+    await db.query('select id from private_community.room_codes where id=$1 for update',[gate.roomId]);
+    await db.query('update auth.users set email_confirmed_at=null where id=$1',[bobby]);
+  },bobby,join(gate));
+  assert.equal(revoked,'PROFILE_REQUIRED');
+  assert.equal((await once(carol,get(gate))).status,'waiting');
+  assert.equal(await value(observer,'select count(*)::int from private_community.battleship_rooms where admission=$1',
+    [gate.roomId]),0);
+  console.log('PASS revoked guest verification during lock wait leaves seat and game untouched');
 });

@@ -7,6 +7,7 @@ import { migrations } from '../../tests/fixtures/friends-migrations.mjs';
 const files = new Set([...migrations,'20261216010000_pixel_battle.sql','20261217010000_pixel_realtime.sql','20261219200000_pixel_delivery_recovery.sql','20261220010000_battleship.sql']);
 const fixture = path => readFile(new URL('../../'+path,import.meta.url),'utf8');
 const allowed = new Map([
+  ['room_invites',[]],
   ['game_room',['p_action','p_game','p_room','p_peer','p_code','p_request']],
   ['battleship',['p_action','p_room','p_peer','p_request','p_revision','p_fleet','p_x','p_y']],
   ['friends_mvp',['operation','handle','target','decision','game_id']],
@@ -23,7 +24,7 @@ const allowed = new Map([
   ['save_button_batch',['batch_id','clicks','expected_player']]
 ]);
 
-export async function createDatabase(engine) {
+export async function createDatabase(engine,prepareFixture) {
   const { PGlite } = await import(pathToFileURL(engine));
   const db = new PGlite();
   const players = ['alice','bobby','carol'].map((username,i) => ({
@@ -43,6 +44,7 @@ export async function createDatabase(engine) {
       await db.query("insert into public.chat_applications(user_id,status) values ($1,'approved')",[p.id]);
       if (p !== players[2]) await db.query('insert into private_community.legend_members(user_id) values($1)',[p.id]);
     }
+    await prepareFixture?.(db);
   } catch (error) { await db.close(); throw error; }
 
   // Only server-owned allowlists supply SQL identifiers. Actor comes exclusively
@@ -50,6 +52,10 @@ export async function createDatabase(engine) {
   async function rpc(player,name,args) {
     if (name==='battleship' && Array.isArray(args.p_fleet)) {
       args={...args,p_fleet:JSON.stringify(args.p_fleet)};
+    }
+    // PostgreSQL text parameters would silently coerce JSON numbers, losing leading zeros.
+    if (name==='game_room' && args.p_code!=null && typeof args.p_code!=='string') {
+      return {error:{code:'INVALID_REQUEST'}};
     }
     const keys = Object.keys(args);
     const schema = allowed.get(name);

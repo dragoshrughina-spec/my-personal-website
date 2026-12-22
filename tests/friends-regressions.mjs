@@ -209,7 +209,7 @@ await isolatedBrowser(browserPath, async page => {
   await page.locator('#friendBlocksStatus').filter({hasText:'No confirmation'}).waitFor();
   assert.equal(await page.locator('#friendBlocksList').textContent(),'');
   await page.click('#friendBlocksClose');
-  await page.locator('#friendsList button').filter({hasText:'Профиль'}).first().click();
+  await page.locator('#friendsList button').filter({hasText:'Profile'}).first().click();
   for (const mode of ['old_backend','wrong_peer','wrong_action']) {
     await page.evaluate(m=>{window.mode=m;},mode);
     await page.click('#profileBlockButton');
@@ -239,17 +239,17 @@ await isolatedBrowser(browserPath, async page => {
   await page.click('#userSearchSubmit');
   await page.locator('#userSearchResults .friends-card').waitFor();
 
-  await page.locator('#outgoingGameInvites button', { hasText: 'Открыть партию' }).click();
-  await page.locator('#friendRoomStatus', { hasText: 'Твой ход.' }).waitFor();
+  await page.locator('#outgoingGameInvites button', { hasText: 'Open match' }).click();
+  await page.locator('#friendRoomStatus', { hasText: 'Your turn.' }).waitFor();
   await page.click('#friendRoomBoard [data-cell="0"]');
   await page.locator('#friendRoomStatus', {
-    hasText: 'Партия недоступна. Проверь приглашение и вход в аккаунт.',
+    hasText: 'Match unavailable. Check the invitation and sign-in.',
   }).waitFor();
   await page.click('#friendRoomClose');
 
   // D-01: Mixed fulfilled + PROFILE_REQUIRED refresh closes open room, wipes stale cards/search, disables controls
-  await page.locator('#outgoingGameInvites button', { hasText: 'Открыть партию' }).click();
-  await page.locator('#friendRoomStatus', { hasText: 'Твой ход.' }).waitFor();
+  await page.locator('#outgoingGameInvites button', { hasText: 'Open match' }).click();
+  await page.locator('#friendRoomStatus', { hasText: 'Your turn.' }).waitFor();
   await page.evaluate(() => {
     window.mode = 'mixed_blocked';
     document.getElementById('friendsRefresh').click();
@@ -277,7 +277,7 @@ await isolatedBrowser(browserPath, async page => {
     window.mode = 'jwt_expired';
     document.getElementById('friendsRefresh').click();
   });
-  await page.locator('#friendsGlobalTitle', { hasText: 'Требуется вход в аккаунт' }).waitFor();
+  await page.locator('#friendsGlobalTitle', { hasText: /Требуется вход в аккаунт|Sign-in required/ }).waitFor();
   assert.equal(await page.locator('#userSearchInput').isDisabled(), true);
   assert.equal(await page.locator('#userSearchSubmit').isDisabled(), true);
   assert.deepEqual(pageErrors, []);

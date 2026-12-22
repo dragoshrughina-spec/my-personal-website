@@ -900,7 +900,7 @@ test('R-03: expired invitation response refreshes invite list, removes pending a
   assert.ok(inviteListCalls > callsBeforeClick, 'listGameInvites must be refreshed after EXPIRED');
   const afterButtons = doc.getElementById('incomingGameInvites').querySelectorAll('button');
   assert.equal(afterButtons.length, 0, 'Pending actions must be removed from expired invitation');
-  assert.match(doc.getElementById('incomingGameInvites').textContent, /Истекло/);
+  assert.match(doc.getElementById('incomingGameInvites').textContent, /Истекло|Expired/);
   assert.equal(doc.getElementById('gameInvitesStatus').dataset.tone, 'error');
   assert.equal(doc.getElementById('gameInvitesStatus').textContent, ERROR_MESSAGES.EXPIRED);
 
@@ -975,9 +975,9 @@ test('PROFILE_REQUIRED shows neutral access/profile/review wording in both error
   await flushAsync();
 
   assert.equal(doc.getElementById('friendsGlobalBanner').dataset.state, 'auth');
-  assert.equal(doc.getElementById('friendsGlobalTitle').textContent, 'Раздел друзей сейчас недоступен');
-  assert.match(doc.getElementById('friendsGlobalText').textContent, /недоступен раздел друзей/);
-  assert.match(doc.getElementById('friendsGlobalText').textContent, /проверка статуса аккаунта/);
+  assert.match(doc.getElementById('friendsGlobalTitle').textContent, /Раздел друзей сейчас недоступен|Friends section is currently unavailable/);
+  assert.match(doc.getElementById('friendsGlobalText').textContent, /недоступен раздел друзей|currently unavailable for this account/);
+  assert.match(doc.getElementById('friendsGlobalText').textContent, /проверка статуса аккаунта|account status review/);
   assert.doesNotMatch(doc.getElementById('friendsGlobalText').textContent, /Заполни профиль/i);
 
   controller.destroy();
@@ -1034,10 +1034,10 @@ for (const event of ['SIGNED_OUT', 'SIGNED_IN']) {
     await settle();
     const [first, second] = previous;
     const buttons = el('friendsList').querySelectorAll('button');
-    await buttons.find(b => b.textContent === 'Профиль').click();
+    await buttons.find(b => /^(Профиль|Profile)$/.test(b.textContent)).click();
     assert.equal(el('friendProfileDialog').open, true);
     // Simulate a second action via the fake DOM to populate both dialogs.
-    await buttons.filter(b => b.textContent === 'Позвать в игру')[1].click();
+    await buttons.filter(b => /^(Позвать в игру|Invite to play)$/.test(b.textContent))[1].click();
     assert.equal(el('gameInviteDialog').open, true);
 
     const fields = ['profileDialogAvatar', 'profileDialogTitle', 'profileDialogHandle',
@@ -1056,7 +1056,15 @@ for (const event of ['SIGNED_OUT', 'SIGNED_IN']) {
         // Empty content or the original non-personal HTML placeholders only.
         stale: fields.filter((id, i) => {
           const value = el(id).textContent.trim();
-          return value !== '' && value !== ['🐾', 'Профиль', '@username', '', '🎮', '@friend'][i];
+          const defaults = [
+            ['🐾'],
+            ['Профиль', 'Profile'],
+            ['@username'],
+            [''],
+            ['🎮'],
+            ['@friend'],
+          ][i];
+          return value !== '' && !defaults.includes(value);
         }),
       };
     }
@@ -1198,12 +1206,12 @@ test('D-01: PROFILE_REQUIRED and AUTH_REQUIRED close open room/dialogs, drop mix
     assert.equal(controller.getState().searchResults.length, 1);
 
     const openRoomBtn = doc.getElementById('outgoingGameInvites').querySelectorAll('button')
-      .find(b => b.textContent === 'Открыть партию');
+      .find(b => /^(Открыть партию|Open match)$/.test(b.textContent));
     await openRoomBtn.click();
     assert.equal(roomOpen, true);
 
     const profileBtn = doc.getElementById('friendsList').querySelectorAll('button')
-      .find(b => b.textContent === 'Профиль');
+      .find(b => /^(Профиль|Profile)$/.test(b.textContent));
     await profileBtn.click();
     assert.equal(doc.getElementById('friendProfileDialog').open, true);
 
@@ -1299,8 +1307,8 @@ test('D-04 & D-06: RATE_LIMITED surfaces localized cooldown error and expired ac
   await flushAsync();
 
   const outgoingText = doc.getElementById('outgoingGameInvites').textContent;
-  assert.match(outgoingText, /Истекло/);
-  assert.doesNotMatch(outgoingText, /Открыть партию/);
+  assert.match(outgoingText, /Истекло|Expired/);
+  assert.doesNotMatch(outgoingText, /Открыть партию|Open match/);
   assert.equal(doc.getElementById('outgoingGameInvites').querySelectorAll('button').length, 0);
 
   controller.destroy();

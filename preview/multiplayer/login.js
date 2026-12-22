@@ -1,3 +1,5 @@
+import {bindGamesTo} from './js/game-storage.js';
+bindGamesTo(null);
 const form=document.querySelector('form');
 form.onsubmit=async event=>{
   event.preventDefault();

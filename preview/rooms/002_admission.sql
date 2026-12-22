@@ -136,6 +136,17 @@ begin
     'status',state,'expiresAt',deadline,'peer',peer);
 end $$;
 
+-- Use the existing filtered inbox as the sole source of visible invitations.
+-- Adding the reserved ID here also works with muted notifications and after F5.
+create function public.room_invites() returns jsonb
+language sql security definer set search_path='' as $$
+  select coalesce(jsonb_agg(i.item || jsonb_build_object('roomId',g.room_id) order by i.pos),'[]'::jsonb)
+  from jsonb_array_elements(public.friends_mvp('invites')) with ordinality as i(item,pos)
+  join private_community.friend_games g on g.id=(i.item->>'id')::uuid
+$$;
+revoke all on function public.room_invites() from public,anon,authenticated,service_role;
+grant execute on function public.room_invites() to authenticated;
+
 create function public.game_room(
   p_action text, p_game text, p_room uuid default null, p_peer uuid default null,
   p_code text default null, p_request uuid default null
@@ -171,8 +182,10 @@ begin
   end if;
 
   if p_action='create' then
-    if (select count(*) from private_community.room_codes
-        where host=me and created_at>clock_timestamp()-interval '10 minutes')>=5
+    -- A guest deletion cascades to the game and reservation, but must
+    -- not refund the host's creation quota. Successful receipts belong to the host.
+    if (select count(*) from private_community.room_receipts
+        where actor=me and args->>0='create' and created_at>clock_timestamp()-interval '10 minutes')>=5
       or exists(select from private_community.room_codes where host=me and game=p_game
         and guest is null and not cancelled and expires_at>clock_timestamp())
     then return limited; end if;
@@ -190,12 +203,15 @@ begin
     if not found then return unavailable; end if;
     rid:=entry.id;
     perform private_community.friend_pair_lock(me,entry.host);
-    if private_community.friend_card(entry.host) is null then return unavailable; end if;
-    -- Re-read after both possible waits. Expiry is checked with wall clock time.
+    -- Both profiles may have changed during the pair or reservation lock wait.
+    -- Re-read them in fresh statements at READ COMMITTED before claiming a seat.
     select * into entry from private_community.room_codes where id=rid for update;
     if not found or entry.guest is not null or entry.cancelled or entry.expires_at<=clock_timestamp()
       then return unavailable; end if;
-    update private_community.room_codes set guest=me where id=rid;
+    if private_community.friend_card(me) is null then raise exception 'PROFILE_REQUIRED'; end if;
+    if private_community.friend_card(entry.host) is null then return unavailable; end if;
+    update private_community.room_codes set guest=me where id=rid and expires_at>clock_timestamp();
+    if not found then return unavailable; end if;
     if p_game='xo' then
       insert into private_community.friend_rooms(admission,room_id,invite_id)
         values(rid,rid,gen_random_uuid());

@@ -25,122 +25,156 @@
 
 
 <header class="site-navigation">
-  <a class="dsv-skip-link" href="#friends">Перейти к содержимому</a>
+  <a class="dsv-skip-link" href="#friends" data-en="Skip to content">Перейти к содержимому</a>
   <div class="dsv-nav-lead">
     <a class="account-entry" href="account.html">Войти</a>
     <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
   </div>
-  <nav class="dsv-nav-links" aria-label="Разделы">
-    <a href="index.html">Привет</a>
-    <a href="links.html">Ссылки</a>
-    <a href="games.html">Сыграть</a>
-    <a href="posts.html">Посты</a>
-    <a href="chats.html">Чаты</a>
-    <a href="friends.html" aria-current="page">Друзья</a>
+  <nav class="dsv-nav-links" aria-label="Разделы" data-en-aria-label="Sections">
+    <a href="index.html" data-en="Home">Привет</a>
+    <a href="links.html" data-en="Links">Ссылки</a>
+    <a href="games.html" data-en="Games">Сыграть</a>
+    <a href="posts.html" data-en="Posts">Посты</a>
+    <a href="chats.html" data-en="Chats">Чаты</a>
+    <a href="friends.html" aria-current="page" data-en="Friends">Друзья</a>
   </nav>
 </header>
 
 <main class="panel on friends-main" id="friends">
   <div class="friends-hero">
     <div class="friends-hero-copy">
-      <span class="friends-eyebrow">Моя компания</span>
-      <h1>Друзья</h1>
-      <p class="friends-lead">Ищи знакомых по точному <code>@username</code>, принимай заявки и договаривайся о партии в крестики-нолики.</p>
+      <span class="friends-eyebrow" data-en="My circle">Моя компания</span>
+      <h1 data-en="Friends">Друзья</h1>
+      <p class="friends-lead" data-en="Find friends by exact @username, respond to requests, and start private Tic-Tac-Toe matches.">Ищи знакомых по точному <code>@username</code>, принимай заявки и договаривайся о партии в крестики-нолики.</p>
     </div>
     <div class="friends-hero-actions">
       <button type="button" class="again friends-btn-primary" id="friendAlerts" aria-haspopup="dialog" hidden>
         <span aria-hidden="true">🔔</span> <span id="friendAlertsText">Уведомления</span> <span id="friendAlertCount"></span>
       </button>
       <button type="button" class="again friends-btn-secondary" id="friendBlocksOpen" aria-haspopup="dialog" hidden>Блокировки</button>
-      <button type="button" class="again friends-btn-secondary" id="friendsRefresh">↻ Обновить</button>
+      <button type="button" class="again friends-btn-secondary" id="friendsRefresh" data-en="↻ Refresh">↻ Обновить</button>
     </div>
   </div>
 
   <p id="friendBlocksResult" role="status" class="friends-status"></p>
-  <dl class="friends-stats" aria-label="Сводка по друзьям">
+  <dl class="friends-stats" aria-label="Сводка по друзьям" data-en-aria-label="Friends summary">
     <div class="friends-stat-chip friends-stat-chip--mint">
-      <dt>Друзья</dt>
+      <dt data-en="Friends">Друзья</dt>
       <dd id="countFriends">0</dd>
     </div>
     <div class="friends-stat-chip friends-stat-chip--lemon">
-      <dt>Входящие</dt>
+      <dt data-en="Incoming">Входящие</dt>
       <dd id="countIncoming">0</dd>
     </div>
     <div class="friends-stat-chip friends-stat-chip--sky">
-      <dt>Исходящие</dt>
+      <dt data-en="Outgoing">Исходящие</dt>
       <dd id="countOutgoing">0</dd>
     </div>
     <div class="friends-stat-chip friends-stat-chip--pink">
-      <dt>Приглашения в игры</dt>
+      <dt data-en="Game invitations">Приглашения в игры</dt>
       <dd id="countInvites">0</dd>
     </div>
   </dl>
 
   <section class="friends-banner" id="friendsGlobalBanner" role="status" aria-live="polite">
     <div class="friends-banner-body">
-      <strong id="friendsGlobalTitle">Секунду…</strong>
-      <p id="friendsGlobalText">Проверяем вход и загружаем список друзей.</p>
+      <strong id="friendsGlobalTitle" data-en="One moment…">Секунду…</strong>
+      <p id="friendsGlobalText" data-en="Checking your sign-in and loading your friends list.">Проверяем вход и загружаем список друзей.</p>
     </div>
     <div class="friends-banner-actions">
-      <button type="button" class="again friends-btn-secondary" id="friendsRetryConnect" hidden>Проверить подключение</button>
-      <a class="again friends-btn-link" id="friendsAccountLink" href="account.html" hidden>Открыть аккаунт</a>
+      <button type="button" class="again friends-btn-secondary" id="friendsRetryConnect" hidden data-en="Check connection">Проверить подключение</button>
+      <a class="again friends-btn-link" id="friendsAccountLink" href="account.html" hidden data-en="Open account">Открыть аккаунт</a>
     </div>
   </section>
 
-  <div class="friends-filter-bar" role="group" aria-label="Фильтр разделов страницы друзей">
-    <button type="button" class="friends-filter-btn" data-friends-filter="all" aria-pressed="true">Все разделы</button>
-    <button type="button" class="friends-filter-btn" data-friends-filter="friends" aria-pressed="false">Друзья</button>
-    <button type="button" class="friends-filter-btn" data-friends-filter="search" aria-pressed="false">Поиск</button>
-    <button type="button" class="friends-filter-btn" data-friends-filter="requests" aria-pressed="false">Заявки</button>
-    <button type="button" class="friends-filter-btn" data-friends-filter="invites" aria-pressed="false">Игры</button>
+  <section class="friends-resume-bar" id="friendsResumeMatch" hidden aria-live="polite"></section>
+
+  <div class="friends-filter-bar" role="group" aria-label="Фильтр разделов страницы друзей" data-en-aria-label="Friends sections filter">
+    <button type="button" class="friends-filter-btn" data-friends-filter="all" aria-pressed="true" data-en="All sections">Все разделы</button>
+    <button type="button" class="friends-filter-btn" data-friends-filter="friends" aria-pressed="false" data-en="Friends">Друзья</button>
+    <button type="button" class="friends-filter-btn" data-friends-filter="search" aria-pressed="false" data-en="Search">Поиск</button>
+    <button type="button" class="friends-filter-btn" data-friends-filter="requests" aria-pressed="false" data-en="Requests">Заявки</button>
+    <button type="button" class="friends-filter-btn" data-friends-filter="invites" aria-pressed="false" data-en="Games">Игры</button>
   </div>
 
   <div class="friends-grid">
     <div class="friends-col-primary">
       <section class="friends-section" id="friendsListSection" data-section="friends" aria-labelledby="friendsListHeading">
         <div class="friends-section-head">
-          <h2 id="friendsListHeading">Мои друзья</h2>
+          <h2 id="friendsListHeading" data-en="My friends">Мои друзья</h2>
           <span class="friends-section-badge" id="friendsSectionBadge">0</span>
         </div>
-        <p class="friends-status" id="friendsListStatus" role="status" aria-live="polite">Загружаем список друзей…</p>
+        <p class="friends-status" id="friendsListStatus" role="status" aria-live="polite" data-en="Loading friends…">Загружаем список друзей…</p>
         <ul class="friends-list" id="friendsList" aria-labelledby="friendsListHeading"></ul>
       </section>
 
       <section class="friends-section" id="gameInvitesSection" data-section="invites" aria-labelledby="gameInvitesHeading">
         <div class="friends-section-head">
-          <h2 id="gameInvitesHeading">Игровые приглашения</h2>
+          <h2 id="gameInvitesHeading" data-en="Game invitations">Игровые приглашения</h2>
           <span class="friends-section-badge" id="invitesSectionBadge">0</span>
         </div>
 
-        <p class="friends-hint" id="battleshipInvites"><a href="battleship.html" data-en="Battleship · Invitations and rooms">Морской бой · Приглашения и комнаты</a></p>
+        <div class="friends-battleship-box" id="battleshipInvites"><a href="battleship.html" data-en="Battleship · Invitations and rooms">Морской бой · Приглашения и комнаты</a></div>
         <form class="friends-invite-form" id="quickGameInviteForm" novalidate>
           <div class="friends-invite-fields">
-            <label for="inviteFriendSelect">Друг
+            <label for="inviteFriendSelect"><span data-en="Friend">Друг</span>
               <select id="inviteFriendSelect" name="friendUserId">
-                <option value="">Сначала добавь друзей</option>
+                <option value="" data-en="Add friends first">Сначала добавь друзей</option>
               </select>
             </label>
-            <label for="inviteGameSelect">Игра
+            <label for="inviteGameSelect"><span data-en="Game">Игра</span>
               <select id="inviteGameSelect" name="gameId"></select>
             </label>
           </div>
           <div class="friends-invite-submit-row">
-            <button type="submit" class="again friends-btn-primary" id="quickGameInviteSubmit">🎮 Пригласить в игру</button>
-            <p class="friends-hint">Эта форма приглашает друга в крестики-нолики.</p>
+            <button type="submit" class="again friends-btn-primary" id="quickGameInviteSubmit" data-en="🎮 Invite to play">🎮 Пригласить в игру</button>
+            <p class="friends-hint" data-en="This form invites a friend to Tic-Tac-Toe.">Эта форма приглашает друга в крестики-нолики.</p>
           </div>
-          <p class="friends-notice-box">Приглашение действует 15 минут. После принятия откройте здесь закрытую партию на двоих. Онлайн-комната Firebase не создаётся автоматически.</p>
+          <p class="friends-notice-box" data-en="Invitations stay active for 15 minutes. After accepting, open the private two-player match right here. No Firebase code room is created automatically.">Приглашение действует 15 минут. После принятия откройте здесь закрытую партию на двоих. Онлайн-комната Firebase не создаётся автоматически.</p>
           <p class="friends-status" id="quickGameInviteStatus" role="status" aria-live="polite"></p>
         </form>
 
-        <p class="friends-status" id="gameInvitesStatus" role="status" aria-live="polite">Загружаем игровые приглашения…</p>
+        <div class="friends-code-room" id="xoCodeRoomBox" hidden>
+          <div class="friends-code-room-head">
+            <h3 data-en="Tic-Tac-Toe by room code">Крестики-нолики по коду комнаты</h3>
+            <p class="friends-hint" data-en="Play with any signed-in player via a 6-digit code or link without adding each other as friends.">Сыграй с любым игроком с аккаунтом по 6-значному коду или ссылке без добавления в друзья.</p>
+          </div>
+          <div class="friends-code-room-actions">
+            <button type="button" class="again friends-btn-primary friends-btn-sm" id="xoCreateCodeBtn" data-en="Create room">Создать комнату</button>
+            <form class="friends-code-join-form" id="xoJoinCodeForm" novalidate>
+              <input id="xoJoinCodeInput" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6-значный код" data-en-placeholder="6-digit code" aria-label="Код комнаты" data-en-aria-label="Room code">
+              <button type="submit" class="again friends-btn-secondary friends-btn-sm" id="xoJoinCodeBtn" data-en="Join by code">Войти по коду</button>
+            </form>
+          </div>
+          <div class="friends-code-confirm" id="xoJoinConfirm" hidden>
+            <p id="xoJoinConfirmText" role="status" aria-live="polite"></p>
+            <div class="friends-code-room-actions">
+              <button type="button" class="again friends-btn-primary friends-btn-sm" id="xoJoinConfirmBtn" data-en="Confirm join">Войти в комнату</button>
+              <button type="button" class="again friends-btn-secondary friends-btn-sm" id="xoJoinCancelBtn" data-en="Close">Закрыть</button>
+            </div>
+          </div>
+          <div class="friends-code-wait" id="xoCodeWait" hidden>
+            <p class="friends-code-wait-title" data-en="Room created. Share this 6-digit code or link:">Комната создана. Передай 6-значный код или ссылку:</p>
+            <div class="friends-code-room-actions">
+              <strong id="xoRoomCode" class="friends-code-digits" aria-label="Код комнаты" data-en-aria-label="Room code"></strong>
+              <button type="button" class="again friends-btn-secondary friends-btn-sm" id="xoCopyCodeBtn" data-en="Copy code">Скопировать код</button>
+              <button type="button" class="again friends-btn-secondary friends-btn-sm" id="xoCopyLinkBtn" data-en="Copy link">Скопировать ссылку</button>
+              <button type="button" class="again friends-btn-danger friends-btn-sm" id="xoCancelCodeBtn" data-en="Close waiting">Отозвать код</button>
+            </div>
+            <p class="friends-hint" id="xoCodeExpires"></p>
+          </div>
+          <p class="friends-status" id="xoCodeStatus" role="status" aria-live="polite"></p>
+        </div>
+
+        <p class="friends-status" id="gameInvitesStatus" role="status" aria-live="polite" data-en="Loading game invitations…">Загружаем игровые приглашения…</p>
 
         <div class="friends-subsection">
-          <h3 id="incomingGameInvitesHeading">Входящие приглашения</h3>
+          <h3 id="incomingGameInvitesHeading" data-en="Incoming invitations">Входящие приглашения</h3>
           <ul class="friends-list" id="incomingGameInvites" aria-labelledby="incomingGameInvitesHeading"></ul>
         </div>
 
         <div class="friends-subsection">
-          <h3 id="outgoingGameInvitesHeading">Отправленные приглашения</h3>
+          <h3 id="outgoingGameInvitesHeading" data-en="Sent invitations">Отправленные приглашения</h3>
           <ul class="friends-list" id="outgoingGameInvites" aria-labelledby="outgoingGameInvitesHeading"></ul>
         </div>
       </section>
@@ -149,36 +183,36 @@
     <div class="friends-col-secondary">
       <section class="friends-section" id="userSearchSection" data-section="search" aria-labelledby="userSearchHeading">
         <div class="friends-section-head">
-          <h2 id="userSearchHeading">Поиск по @username</h2>
+          <h2 id="userSearchHeading" data-en="Search by @username">Поиск по @username</h2>
         </div>
         <form class="friends-search-form" id="userSearchForm" role="search" novalidate>
-          <label for="userSearchInput">Точный логин пользователя (@username)</label>
+          <label for="userSearchInput" data-en="Exact username (@username)">Точный логин пользователя (@username)</label>
           <div class="friends-search-controls">
-            <input id="userSearchInput" name="query" type="search" placeholder="Например: dragosh" autocomplete="off" maxlength="32">
-            <button type="submit" class="again friends-btn-primary" id="userSearchSubmit">Найти</button>
-            <button type="button" class="again friends-btn-secondary" id="userSearchClear" hidden>Сбросить</button>
+            <input id="userSearchInput" name="query" type="search" placeholder="Например: dragosh" data-en-placeholder="Example: dragosh" autocomplete="off" maxlength="32">
+            <button type="submit" class="again friends-btn-primary" id="userSearchSubmit" data-en="Search">Найти</button>
+            <button type="button" class="again friends-btn-secondary" id="userSearchClear" hidden data-en="Reset">Сбросить</button>
           </div>
         </form>
-        <p class="friends-status" id="userSearchStatus" role="status" aria-live="polite">Введи точный @username (3–24 латинских символа, цифры или «_»).</p>
+        <p class="friends-status" id="userSearchStatus" role="status" aria-live="polite" data-en="Enter an exact @username (3–24 Latin letters, digits, or “_”).">Введи точный @username (3–24 латинских символа, цифры или «_»).</p>
         <ul class="friends-list" id="userSearchResults" aria-labelledby="userSearchHeading"></ul>
       </section>
 
       <section class="friends-section" id="incomingRequestsSection" data-section="requests" aria-labelledby="incomingRequestsHeading">
         <div class="friends-section-head">
-          <h2 id="incomingRequestsHeading">Входящие заявки</h2>
+          <h2 id="incomingRequestsHeading" data-en="Incoming requests">Входящие заявки</h2>
           <span class="friends-section-badge" id="incomingSectionBadge">0</span>
         </div>
-        <p class="friends-status" id="incomingRequestsStatus" role="status" aria-live="polite">Загружаем входящие заявки…</p>
+        <p class="friends-status" id="incomingRequestsStatus" role="status" aria-live="polite" data-en="Loading incoming requests…">Загружаем входящие заявки…</p>
         <ul class="friends-list" id="incomingRequestsList" aria-labelledby="incomingRequestsHeading"></ul>
       </section>
 
       <section class="friends-section" id="outgoingRequestsSection" data-section="requests" aria-labelledby="outgoingRequestsHeading">
         <div class="friends-section-head">
-          <h2 id="outgoingRequestsHeading">Исходящие заявки</h2>
+          <h2 id="outgoingRequestsHeading" data-en="Outgoing requests">Исходящие заявки</h2>
           <span class="friends-section-badge" id="outgoingSectionBadge">0</span>
         </div>
-        <p class="friends-hint">Отмена отправленной заявки в текущей версии не поддерживается — она исчезнет после ответа получателя.</p>
-        <p class="friends-status" id="outgoingRequestsStatus" role="status" aria-live="polite">Загружаем исходящие заявки…</p>
+        <p class="friends-hint" data-en="Cancelling a sent request is not supported in this version — it disappears once the recipient responds.">Отмена отправленной заявки в текущей версии не поддерживается — она исчезнет после ответа получателя.</p>
+        <p class="friends-status" id="outgoingRequestsStatus" role="status" aria-live="polite" data-en="Loading outgoing requests…">Загружаем исходящие заявки…</p>
         <ul class="friends-list" id="outgoingRequestsList" aria-labelledby="outgoingRequestsHeading"></ul>
       </section>
     </div>
@@ -225,18 +259,18 @@
     <div class="friends-dialog-head">
       <div class="friends-avatar friends-avatar--lg" id="profileDialogAvatar" aria-hidden="true">🐾</div>
       <div class="friends-identity">
-        <h2 id="profileDialogTitle">Профиль</h2>
+        <h2 id="profileDialogTitle" data-en="Profile">Профиль</h2>
         <p class="friends-handle" id="profileDialogHandle">@username</p>
       </div>
     </div>
     <p class="friends-dialog-meta" id="profileDialogMeta"></p>
     <p id="profileMatches" class="friends-dialog-meta" aria-live="polite" hidden></p>
-    <p class="friends-dm-stub" id="profileDialogDmStub">Когда-нибудь в будущем здесь можно будет переписываться с друзьями…</p>
+    <p class="friends-dm-stub" id="profileDialogDmStub" data-en="Direct messaging with friends may be added here in the future…">Когда-нибудь в будущем здесь можно будет переписываться с друзьями…</p>
     <p class="friends-status" id="profileDialogStatus" role="status" aria-live="polite"></p>
     <div class="friends-dialog-actions">
-      <button type="button" class="again friends-btn-primary" id="profileDialogInviteBtn" hidden>🎮 Позвать в игру</button>
+      <button type="button" class="again friends-btn-primary" id="profileDialogInviteBtn" hidden data-en="🎮 Invite to play">🎮 Позвать в игру</button>
       <button type="button" class="again friends-btn-danger" id="profileBlockButton" aria-describedby="profileDialogStatus" hidden>Заблокировать</button>
-      <button type="button" class="again friends-btn-secondary" id="profileDialogCloseBtn">Закрыть</button>
+      <button type="button" class="again friends-btn-secondary" id="profileDialogCloseBtn" data-en="Close">Закрыть</button>
     </div>
   </div>
 </dialog>
@@ -246,24 +280,24 @@
     <div class="friends-dialog-head">
       <div class="friends-avatar" id="inviteDialogAvatar" aria-hidden="true">🎮</div>
       <div class="friends-identity">
-        <h2 id="inviteDialogTitle">Позвать в игру</h2>
+        <h2 id="inviteDialogTitle" data-en="Invite to play">Позвать в игру</h2>
         <p class="friends-handle" id="inviteDialogRecipient">@friend</p>
       </div>
     </div>
     <fieldset class="friends-game-choices">
-      <legend>Выбери доступную игру</legend>
+      <legend data-en="Choose an available game">Выбери доступную игру</legend>
       <div id="inviteDialogGames"></div>
     </fieldset>
-    <p class="friends-notice-box">Эта форма приглашает друга в крестики-нолики. После принятия у вас будет 30 минут на партию.</p>
+    <p class="friends-notice-box" data-en="This form invites a friend to Tic-Tac-Toe. Once accepted, you have 30 minutes to play.">Эта форма приглашает друга в крестики-нолики. После принятия у вас будет 30 минут на партию.</p>
     <p class="friends-status" id="inviteDialogStatus" role="status" aria-live="polite"></p>
     <div class="friends-dialog-actions">
-      <button type="submit" class="again friends-btn-primary" id="inviteDialogSubmitBtn">Отправить приглашение</button>
-      <button type="button" class="again friends-btn-secondary" id="inviteDialogCancelBtn">Отмена</button>
+      <button type="submit" class="again friends-btn-primary" id="inviteDialogSubmitBtn" data-en="Send invitation">Отправить приглашение</button>
+      <button type="button" class="again friends-btn-secondary" id="inviteDialogCancelBtn" data-en="Cancel">Отмена</button>
     </div>
   </form>
 </dialog>
 
-<footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
+<footer class="dsv-footer"><p class="dsv-footer-copy" data-en="© 2026 — Dragos. Made out of boredom.">© 2026 — Драгош. Сделано от скуки.</p></footer>
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>

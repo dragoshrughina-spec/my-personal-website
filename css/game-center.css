@@ -5,3 +5,8 @@
 .press-game{text-align:center}.press-game ol{list-style:none;padding:0}.press-game li{margin:.5rem}
 #pointButton{width:min(12rem,80%);aspect-ratio:1;border-radius:50%;border:5px solid #302038;background:#ff82b5;box-shadow:0 8px #302038;color:#271a27;font:700 2rem Rubik,sans-serif;cursor:pointer}
 #pointButton:active:enabled{transform:translateY(6px);box-shadow:0 2px #302038}#pointButton:disabled{opacity:.55}
+.room-actions-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.room-actions-bar a.again{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px}
+.room-actions-bar input{min-height:44px;max-width:100%}
+.room-actions-hint{margin:.5rem 0 .85rem;font-size:.92rem;color:var(--dsv-ink-soft,#433d5c)}
+#netPanel [hidden]{display:none}

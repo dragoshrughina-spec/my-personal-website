@@ -16,7 +16,9 @@ async function edge(ticket,args,auth,signal) {
 
 // friendsRpc pins the checked account's JWT and abort signal before awaiting
 // this builder. Snapshots and lobby reads do not need a relay round trip.
+// Public 4.2.3 adapter. Admission mode is fixed before sending any request.
 export const client={
+  roomAdmission:'legacy',
   auth:sdk.auth,
   rpc(name,args) {
     const ticket=name==='battleship_ticket';
