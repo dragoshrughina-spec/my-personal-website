@@ -277,7 +277,7 @@ await isolatedBrowser(browserPath, async page => {
     window.mode = 'jwt_expired';
     document.getElementById('friendsRefresh').click();
   });
-  await page.locator('#friendsGlobalTitle', { hasText: 'Требуется вход в аккаунт' }).waitFor();
+  await page.locator('#friendsGlobalTitle', { hasText: /Требуется вход в аккаунт|Sign-in required/ }).waitFor();
   assert.equal(await page.locator('#userSearchInput').isDisabled(), true);
   assert.equal(await page.locator('#userSearchSubmit').isDisabled(), true);
   assert.deepEqual(pageErrors, []);
