@@ -33,23 +33,55 @@
 .sea-welcome svg { width: 100%; max-height: 220px; }
 #battleshipGame .sea-actions { margin: 1.2rem 0 1.6rem; display: grid; gap: .85rem; }
 #battleshipGame .sea-invite { margin: 0; font-weight: 700; }
-#battleshipGame .sea-code-concept {
+#battleshipGame .sea-code-box,
+#battleshipGame .sea-code-wait,
+#battleshipGame .sea-join-confirm {
   padding: .85rem 1rem;
   background: var(--dsv-surface-tint);
-  border: 2px dashed var(--dsv-ink-muted);
+  border: 2px solid var(--ink);
   border-radius: 14px;
 }
-#battleshipGame .sea-code-concept .sea-line { margin-block: 0 .45rem; }
-#battleshipGame .sea-soon-badge {
+#battleshipGame .sea-code-wait { background: var(--mint); }
+#battleshipGame .sea-join-confirm { background: var(--lemon); }
+#battleshipGame .sea-code-box .sea-line,
+#battleshipGame .sea-code-wait .sea-line,
+#battleshipGame .sea-join-confirm .sea-line { margin-block: 0 .45rem; }
+#battleshipGame .sea-join-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+  flex: 1 1 13rem;
+  min-width: 0;
+}
+#battleshipGame #seaJoinCodeInput {
+  min-height: var(--dsv-touch-min);
+  width: 9.5rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: .5rem .75rem;
+  font: 700 1rem var(--dsv-font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .12em;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+}
+#battleshipGame .sea-code-digits {
   display: inline-flex;
   align-items: center;
-  padding: .25rem .65rem;
-  border-radius: 999px;
+  padding: .35rem .8rem;
   border: 2px solid var(--ink);
+  border-radius: 12px;
   background: var(--paper);
-  font-size: .82rem;
-  font-weight: 700;
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .18em;
 }
+#battleshipGame .sea-code-wait-head,
+#battleshipGame .sea-code-status { margin: 0 0 .5rem; font-weight: 700; }
+#battleshipGame .sea-code-status:empty { margin: 0; }
 #battleshipGame select { flex: 1; min-width: min(12rem, 100%); }
 #rooms { padding: 0; margin: 1rem 0 2rem; }
 #rooms li { padding-top: .75rem; border-top: 2px dashed var(--dsv-ink-muted); }

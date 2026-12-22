@@ -9,7 +9,11 @@
 import { socialText as t } from './social-locale.js';
 import { connectFriendBlocks } from './friend-blocks.js';
 import { clearRecord, showRecord } from './friend-record.js';
-import { friendsRpc, observeFriendsAuth } from './friend-session.js';
+import {
+  friendsRpc, observeFriendsAuth, callGameRoom, localizeRoomError,
+  parseJoinHash, buildJoinUrl, clearJoinHash, isRoomCode, isRoomUuid,
+  saveGameRoomPointer, loadGameRoomPointer, clearGameRoomPointer,
+} from './friend-session.js';
 
 export const REQUIRED_API_METHODS = Object.freeze([
   'searchUsers',
@@ -438,6 +442,22 @@ export function initFriendsPage({
     inviteDialogStatus: byId('inviteDialogStatus'),
     inviteDialogSubmitBtn: byId('inviteDialogSubmitBtn'),
     inviteDialogCancelBtn: byId('inviteDialogCancelBtn'),
+    xoCodeRoomBox: byId('xoCodeRoomBox'),
+    xoCreateCodeBtn: byId('xoCreateCodeBtn'),
+    xoJoinCodeForm: byId('xoJoinCodeForm'),
+    xoJoinCodeInput: byId('xoJoinCodeInput'),
+    xoJoinCodeBtn: byId('xoJoinCodeBtn'),
+    xoJoinConfirm: byId('xoJoinConfirm'),
+    xoJoinConfirmText: byId('xoJoinConfirmText'),
+    xoJoinConfirmBtn: byId('xoJoinConfirmBtn'),
+    xoJoinCancelBtn: byId('xoJoinCancelBtn'),
+    xoCodeWait: byId('xoCodeWait'),
+    xoRoomCode: byId('xoRoomCode'),
+    xoCopyCodeBtn: byId('xoCopyCodeBtn'),
+    xoCopyLinkBtn: byId('xoCopyLinkBtn'),
+    xoCancelCodeBtn: byId('xoCancelCodeBtn'),
+    xoCodeExpires: byId('xoCodeExpires'),
+    xoCodeStatus: byId('xoCodeStatus'),
   };
 
   const state = {
@@ -456,6 +476,11 @@ export function initFriendsPage({
     battleshipRooms: [],
     finishedRoomInviteIds: new Set(),
     restoredRoomAttempted: false,
+    xoCodeBusy: false,
+    waitingXoCode: null,
+    xoWaitTimer: null,
+    pendingXoLinkJoin: null,
+    activeCodeXo: null,
     searchQuery: '',
     searchResults: [],
     hasSearched: false,
@@ -503,6 +528,19 @@ export function initFriendsPage({
     return Boolean(state.api) && canRunAuthenticatedRequests() && !state.accessDeniedCode;
   }
 
+  function hasServerRoomsSupport() {
+    return Boolean(
+      dom.battleshipInvites &&
+      state.sessionClient &&
+      typeof state.sessionClient.rpc === 'function' &&
+      !state.sessionClient.simulatedOpponent
+    );
+  }
+
+  function getRoomStorage() {
+    try { return win?.sessionStorage || null; } catch { return null; }
+  }
+
   function setStatus(el, text, tone = '') {
     if (!el) return;
     el.textContent = text;
@@ -530,6 +568,11 @@ export function initFriendsPage({
     if (dom.inviteFriendSelect) dom.inviteFriendSelect.disabled = !allowed || state.friends.length === 0;
     if (dom.inviteGameSelect) dom.inviteGameSelect.disabled = !allowed;
     if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = !allowed || state.friends.length === 0;
+    const roomsReady = allowed && hasServerRoomsSupport();
+    if (dom.xoCodeRoomBox) dom.xoCodeRoomBox.hidden = !roomsReady;
+    if (dom.xoCreateCodeBtn) dom.xoCreateCodeBtn.disabled = !roomsReady || state.xoCodeBusy || Boolean(state.waitingXoCode);
+    if (dom.xoJoinCodeInput) dom.xoJoinCodeInput.disabled = !roomsReady || state.xoCodeBusy;
+    if (dom.xoJoinCodeBtn) dom.xoJoinCodeBtn.disabled = !roomsReady || state.xoCodeBusy;
   }
 
   function updateCounters() {
@@ -740,12 +783,19 @@ export function initFriendsPage({
     const activeMatches = [...state.incomingInvites, ...state.outgoingInvites].filter(
       inv => inv.status === 'accepted' && inv.gameMeta.supported && !state.finishedRoomInviteIds.has(inv.inviteId.toLowerCase())
     );
-    if (!activeMatches.length) {
+    const activeCode =
+      state.activeCodeXo &&
+      isRoomUuid(state.activeCodeXo.inviteId) &&
+      !state.finishedRoomInviteIds.has(state.activeCodeXo.inviteId.toLowerCase())
+        ? state.activeCodeXo
+        : null;
+    if (!activeMatches.length && !activeCode) {
       dom.resumeBar.hidden = true;
       dom.resumeBar.replaceChildren();
       return;
     }
     const epoch = state.authEpoch;
+    const totalActive = activeMatches.length + (activeCode ? 1 : 0);
     const primary = activeMatches[0];
     const copy = createEl(
       doc,
@@ -753,19 +803,32 @@ export function initFriendsPage({
       { className: 'friends-resume-bar-copy' },
       createEl(doc, 'strong', { text: t('Активная партия в крестики-нолики', 'Active Tic-Tac-Toe match') }),
       createEl(doc, 'span', {
-        text: activeMatches.length > 1
-          ? t(`Активных партий: ${activeMatches.length}. Например, с @${primary.user.username}.`,
-              `${activeMatches.length} active matches, including with @${primary.user.username}.`)
-          : t(`Соперник: @${primary.user.username}. Продолжи партию с текущего хода.`,
-              `Opponent: @${primary.user.username}. Resume from the current turn.`),
+        text: activeCode && !primary
+          ? t('Открыта партия по коду комнаты. Продолжи с текущего хода.', 'Active code-room match. Resume from the current turn.')
+          : totalActive > 1
+            ? t(`Активных партий: ${totalActive}. Продолжи нужную партию с текущего хода.`,
+                `${totalActive} active matches. Resume any match from its current turn.`)
+            : t(`Соперник: @${primary.user.username}. Продолжи партию с текущего хода.`,
+                `Opponent: @${primary.user.username}. Resume from the current turn.`),
       })
     );
     const actions = createEl(doc, 'div', { className: 'friends-resume-bar-actions' });
+    if (activeCode) {
+      const codeBtn = createEl(doc, 'button', {
+        type: 'button',
+        className: 'again friends-btn-primary friends-btn-sm',
+        text: totalActive > 1
+          ? t('Продолжить · по коду', 'Resume · code room')
+          : t('Продолжить партию по коду', 'Resume code match'),
+      });
+      codeBtn.addEventListener('click', () => openCodeXoRoom(activeCode, epoch));
+      actions.append(codeBtn);
+    }
     for (const inv of activeMatches.slice(0, 3)) {
       const btn = createEl(doc, 'button', {
         type: 'button',
         className: 'again friends-btn-primary friends-btn-sm',
-        text: activeMatches.length > 1
+        text: totalActive > 1
           ? t(`Продолжить · @${inv.user.username}`, `Resume · @${inv.user.username}`)
           : t('Продолжить партию', 'Resume match'),
       });
@@ -774,6 +837,352 @@ export function initFriendsPage({
     }
     dom.resumeBar.replaceChildren(copy, actions);
     dom.resumeBar.hidden = false;
+  }
+
+  function cancelXoWaitPoll() {
+    if (state.xoWaitTimer !== null) {
+      clearTimeout(state.xoWaitTimer);
+      state.xoWaitTimer = null;
+    }
+  }
+
+  function renderXoCodeUi() {
+    const roomsReady = canUseSocialControls() && hasServerRoomsSupport();
+    if (dom.xoCodeRoomBox) dom.xoCodeRoomBox.hidden = !roomsReady;
+    const showWait = Boolean(roomsReady && state.waitingXoCode);
+    const showConfirm = Boolean(roomsReady && state.pendingXoLinkJoin);
+    if (dom.xoCodeWait) dom.xoCodeWait.hidden = !showWait;
+    if (dom.xoJoinConfirm) dom.xoJoinConfirm.hidden = !showConfirm;
+    if (dom.xoCreateCodeBtn) dom.xoCreateCodeBtn.disabled = !roomsReady || state.xoCodeBusy || showWait;
+    if (dom.xoJoinCodeInput) dom.xoJoinCodeInput.disabled = !roomsReady || state.xoCodeBusy;
+    if (dom.xoJoinCodeBtn) dom.xoJoinCodeBtn.disabled = !roomsReady || state.xoCodeBusy;
+    if (dom.xoJoinConfirmBtn) dom.xoJoinConfirmBtn.disabled = !showConfirm || state.xoCodeBusy;
+    if (dom.xoCancelCodeBtn) dom.xoCancelCodeBtn.disabled = !showWait || state.xoCodeBusy;
+    if (showWait) {
+      if (dom.xoRoomCode) dom.xoRoomCode.textContent = state.waitingXoCode.code || '';
+      if (dom.xoCodeExpires) {
+        const until = formatExpiryTime(state.waitingXoCode.expiresAt);
+        dom.xoCodeExpires.textContent = until
+          ? t(`Код действует до ${until}.`, `Code valid until ${until}.`)
+          : '';
+      }
+    } else {
+      if (dom.xoRoomCode) dom.xoRoomCode.textContent = '';
+      if (dom.xoCodeExpires) dom.xoCodeExpires.textContent = '';
+    }
+    if (showConfirm && dom.xoJoinConfirmText) {
+      dom.xoJoinConfirmText.textContent = t(
+        'Открыта ссылка в комнату Крестиков-ноликов. Подтверди вход, чтобы начать партию.',
+        'You opened a Tic-Tac-Toe room link. Confirm to join the match.'
+      );
+    } else if (dom.xoJoinConfirmText) {
+      dom.xoJoinConfirmText.textContent = '';
+    }
+  }
+
+  function clearXoWaitingState({ clearPointer = true } = {}) {
+    cancelXoWaitPoll();
+    state.waitingXoCode = null;
+    if (clearPointer) clearGameRoomPointer(getRoomStorage(), 'xo');
+    renderXoCodeUi();
+  }
+
+  function openCodeXoRoom(entry, epoch) {
+    if (state.destroyed || epoch !== state.authEpoch || !canUseSocialControls()) return;
+    if (!entry || !isRoomUuid(entry.inviteId)) return;
+    if (!win?.DragosFriendRoom) {
+      setStatus(dom.xoCodeStatus, t('Модуль партии не загрузился. Обнови страницу.', 'The match module failed to load. Reload the page.'), 'error');
+      return;
+    }
+    const clean = {
+      roomId: isRoomUuid(entry.roomId) ? entry.roomId.toLowerCase() : null,
+      inviteId: entry.inviteId.toLowerCase(),
+      peer: isRoomUuid(entry.peer) ? entry.peer.toLowerCase() : null,
+      via: 'code',
+    };
+    state.activeCodeXo = clean;
+    if (clean.roomId) {
+      saveGameRoomPointer(getRoomStorage(), 'xo', state.currentAuthUserId, clean);
+    }
+    renderResumeBar();
+    win.DragosFriendRoom.open(
+      clean.inviteId,
+      clean.peer,
+      () => {
+        if (state.destroyed || epoch !== state.authEpoch || !canUseSocialControls()) return;
+        void createXoCodeRoom();
+      },
+      state.currentAuthUserId,
+      { roomId: clean.roomId, via: 'code' }
+    );
+  }
+
+  function scheduleXoWaitPoll() {
+    cancelXoWaitPoll();
+    if (state.destroyed || !state.waitingXoCode || !canUseSocialControls() || !hasServerRoomsSupport()) return;
+    if (doc.hidden || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    const expiresMs = Date.parse(state.waitingXoCode.expiresAt || '');
+    if (Number.isFinite(expiresMs) && expiresMs <= Date.now()) {
+      clearXoWaitingState({ clearPointer: true });
+      setStatus(dom.xoCodeStatus, localizeRoomError('EXPIRED', t), 'error');
+      return;
+    }
+    const delay = Number.isFinite(expiresMs) ? Math.min(3000, Math.max(500, expiresMs - Date.now() + 200)) : 3000;
+    state.xoWaitTimer = setTimeout(() => {
+      state.xoWaitTimer = null;
+      void pollWaitingXoCode();
+    }, delay);
+    state.xoWaitTimer?.unref?.();
+  }
+
+  async function pollWaitingXoCode() {
+    if (state.destroyed || !state.waitingXoCode || !canUseSocialControls() || !hasServerRoomsSupport()) return;
+    if (doc.hidden || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+    const targetId = state.waitingXoCode.roomId;
+    const actionEpoch = state.authEpoch;
+    const res = await callGameRoom(
+      state.sessionClient,
+      { action: 'get', game: 'xo', room: targetId },
+      AbortSignal.timeout(12000)
+    );
+    if (state.destroyed || actionEpoch !== state.authEpoch || !state.waitingXoCode || state.waitingXoCode.roomId !== targetId) {
+      return;
+    }
+    if (!res.ok) {
+      if (['NOT_FOUND', 'EXPIRED', 'ROUND_CLOSED', 'AUTH_REQUIRED', 'PROFILE_REQUIRED', 'RPC_UNAVAILABLE'].includes(res.code)) {
+        clearXoWaitingState({ clearPointer: true });
+        setStatus(dom.xoCodeStatus, localizeRoomError(res.code, t), 'error');
+        return;
+      }
+      scheduleXoWaitPoll();
+      return;
+    }
+    const data = res.data;
+    if (data.status === 'waiting') {
+      if (data.code) state.waitingXoCode.code = data.code;
+      if (data.expiresAt) state.waitingXoCode.expiresAt = data.expiresAt;
+      renderXoCodeUi();
+      scheduleXoWaitPoll();
+      return;
+    }
+    if (data.status === 'playing' && isRoomUuid(data.inviteId)) {
+      clearXoWaitingState({ clearPointer: false });
+      setStatus(dom.xoCodeStatus, t('Соперник вошёл в комнату. Открываем партию…', 'Opponent joined. Opening match…'), 'ok');
+      openCodeXoRoom(
+        { roomId: data.roomId, inviteId: data.inviteId, peer: data.peer, via: 'code' },
+        actionEpoch
+      );
+      return;
+    }
+    clearXoWaitingState({ clearPointer: true });
+    setStatus(
+      dom.xoCodeStatus,
+      data.status === 'expired' ? localizeRoomError('EXPIRED', t) : t('Ожидание комнаты завершено.', 'Room waiting ended.')
+    );
+  }
+
+  async function createXoCodeRoom() {
+    if (state.destroyed || state.xoCodeBusy || !canUseSocialControls() || !hasServerRoomsSupport()) return;
+    const actionEpoch = state.authEpoch;
+    const request = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '';
+    state.xoCodeBusy = true;
+    renderXoCodeUi();
+    setStatus(dom.xoCodeStatus, t('Создаём комнату…', 'Creating room…'));
+    try {
+      let res = await callGameRoom(
+        state.sessionClient,
+        { action: 'create', game: 'xo', request },
+        AbortSignal.timeout(15000)
+      );
+      if (!res.ok && res.code === 'UNAVAILABLE' && actionEpoch === state.authEpoch && navigator.onLine !== false) {
+        res = await callGameRoom(
+          state.sessionClient,
+          { action: 'create', game: 'xo', request },
+          AbortSignal.timeout(15000)
+        );
+      }
+      if (state.destroyed || actionEpoch !== state.authEpoch) return;
+      if (!res.ok) {
+        if (res.code === 'AUTH_REQUIRED' || res.code === 'PROFILE_REQUIRED') {
+          isolateOnAuthFailure(new FriendsApiError(res.code), { invalidateLoads: true });
+          return;
+        }
+        setStatus(dom.xoCodeStatus, localizeRoomError(res.code, t), 'error');
+        return;
+      }
+      const data = res.data;
+      if (data.status === 'waiting' && data.code) {
+        state.waitingXoCode = { roomId: data.roomId, code: data.code, expiresAt: data.expiresAt };
+        saveGameRoomPointer(getRoomStorage(), 'xo', state.currentAuthUserId, { roomId: data.roomId, via: 'code' });
+        setStatus(dom.xoCodeStatus, t('Комната открыта. Ждём второго игрока…', 'Room is open. Waiting for the second player…'), 'ok');
+        renderXoCodeUi();
+        scheduleXoWaitPoll();
+      } else if (data.status === 'playing' && isRoomUuid(data.inviteId)) {
+        openCodeXoRoom({ roomId: data.roomId, inviteId: data.inviteId, peer: data.peer, via: 'code' }, actionEpoch);
+      }
+    } finally {
+      if (!state.destroyed && actionEpoch === state.authEpoch) {
+        state.xoCodeBusy = false;
+        renderXoCodeUi();
+      }
+    }
+  }
+
+  async function joinXoCodeRoom({ roomId = null, code = '' } = {}) {
+    if (state.destroyed || state.xoCodeBusy || !canUseSocialControls() || !hasServerRoomsSupport()) return;
+    const normalizedCode = String(code ?? '').trim();
+    if (!isRoomCode(normalizedCode)) {
+      setStatus(dom.xoCodeStatus, localizeRoomError('INVALID_CODE', t), 'error');
+      return;
+    }
+    const actionEpoch = state.authEpoch;
+    const request = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '';
+    state.xoCodeBusy = true;
+    renderXoCodeUi();
+    setStatus(dom.xoCodeStatus, t('Подключаемся к комнате…', 'Joining room…'));
+    try {
+      const params = { action: 'join', game: 'xo', code: normalizedCode, request };
+      if (roomId) params.room = roomId;
+      let res = await callGameRoom(state.sessionClient, params, AbortSignal.timeout(15000));
+      if (!res.ok && res.code === 'UNAVAILABLE' && actionEpoch === state.authEpoch && navigator.onLine !== false) {
+        res = await callGameRoom(state.sessionClient, params, AbortSignal.timeout(15000));
+      }
+      if (state.destroyed || actionEpoch !== state.authEpoch) return;
+      if (!res.ok) {
+        if (res.code === 'AUTH_REQUIRED' || res.code === 'PROFILE_REQUIRED') {
+          isolateOnAuthFailure(new FriendsApiError(res.code), { invalidateLoads: true });
+          return;
+        }
+        setStatus(dom.xoCodeStatus, localizeRoomError(res.code, t), 'error');
+        return;
+      }
+      const data = res.data;
+      state.pendingXoLinkJoin = null;
+      if (dom.xoJoinCodeInput) dom.xoJoinCodeInput.value = '';
+      clearXoWaitingState({ clearPointer: false });
+      setStatus(dom.xoCodeStatus, t('Вход выполнен. Открываем партию…', 'Joined room. Opening match…'), 'ok');
+      openCodeXoRoom({ roomId: data.roomId, inviteId: data.inviteId, peer: data.peer, via: 'code' }, actionEpoch);
+    } finally {
+      if (!state.destroyed && actionEpoch === state.authEpoch) {
+        state.xoCodeBusy = false;
+        renderXoCodeUi();
+      }
+    }
+  }
+
+  async function cancelXoWaitingCode() {
+    if (state.destroyed || state.xoCodeBusy || !state.waitingXoCode || !canUseSocialControls() || !hasServerRoomsSupport()) return;
+    const targetId = state.waitingXoCode.roomId;
+    const actionEpoch = state.authEpoch;
+    const request = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '';
+    state.xoCodeBusy = true;
+    renderXoCodeUi();
+    try {
+      const res = await callGameRoom(
+        state.sessionClient,
+        { action: 'cancel', game: 'xo', room: targetId, request },
+        AbortSignal.timeout(15000)
+      );
+      if (state.destroyed || actionEpoch !== state.authEpoch) return;
+      if (!res.ok && !['ROUND_CLOSED', 'NOT_FOUND', 'EXPIRED'].includes(res.code)) {
+        setStatus(dom.xoCodeStatus, localizeRoomError(res.code, t), 'error');
+        return;
+      }
+      clearXoWaitingState({ clearPointer: true });
+      setStatus(dom.xoCodeStatus, t('Ожидание комнаты закрыто.', 'Room waiting closed.'));
+    } finally {
+      if (!state.destroyed && actionEpoch === state.authEpoch) {
+        state.xoCodeBusy = false;
+        renderXoCodeUi();
+      }
+    }
+  }
+
+  function consumeXoJoinHash() {
+    const hash = win?.location?.hash || '';
+    const parsed = parseJoinHash(hash);
+    if (!parsed) return;
+    clearJoinHash(win);
+    if (!parsed.ok) {
+      state.pendingXoLinkJoin = null;
+      setStatus(dom.xoCodeStatus, localizeRoomError('INVALID_LINK', t), 'error');
+      renderXoCodeUi();
+      return;
+    }
+    if (parsed.game !== 'xo') {
+      state.pendingXoLinkJoin = null;
+      setStatus(
+        dom.xoCodeStatus,
+        t(
+          'Эта ссылка предназначена для другой игры. Открой её на странице соответствующей игры.',
+          'This link is for another game. Open it on that game’s page.'
+        ),
+        'error'
+      );
+      renderXoCodeUi();
+      return;
+    }
+    state.pendingXoLinkJoin = { roomId: parsed.roomId, code: parsed.code };
+    applyFilter('invites');
+    setStatus(dom.xoCodeStatus, '');
+    renderXoCodeUi();
+  }
+
+  async function restoreXoCodeRoomIfAny({ autoOpen = false } = {}) {
+    if (state.destroyed || !canUseSocialControls() || !hasServerRoomsSupport()) return false;
+    const storage = getRoomStorage();
+    const storedRoom = win?.DragosFriendRoom?.getStoredRoom?.(state.currentAuthUserId) || null;
+    const savedPtr = loadGameRoomPointer(storage, 'xo', state.currentAuthUserId);
+    const targetRoomId = (storedRoom?.via === 'code' && storedRoom.roomId) || (savedPtr?.via === 'code' && savedPtr.roomId) || null;
+    if (!targetRoomId) return false;
+    const actionEpoch = state.authEpoch;
+    const res = await callGameRoom(
+      state.sessionClient,
+      { action: 'get', game: 'xo', room: targetRoomId },
+      AbortSignal.timeout(12000)
+    );
+    if (state.destroyed || actionEpoch !== state.authEpoch) return false;
+    if (!res.ok) {
+      if (res.code !== 'UNAVAILABLE') {
+        clearGameRoomPointer(storage, 'xo');
+        if (storedRoom?.via === 'code') win?.DragosFriendRoom?.clearStoredInvite?.();
+      }
+      return false;
+    }
+    const data = res.data;
+    if (data.status === 'waiting' && data.via === 'code' && data.code) {
+      state.waitingXoCode = { roomId: data.roomId, code: data.code, expiresAt: data.expiresAt };
+      renderXoCodeUi();
+      scheduleXoWaitPoll();
+      return true;
+    }
+    if (data.status === 'playing' && isRoomUuid(data.inviteId)) {
+      state.activeCodeXo = { roomId: data.roomId, inviteId: data.inviteId, peer: data.peer, via: 'code' };
+      renderResumeBar();
+      if (autoOpen && storedRoom?.via === 'code' && !win?.DragosFriendRoom?.isOpen?.()) {
+        openCodeXoRoom(state.activeCodeXo, actionEpoch);
+      }
+      return true;
+    }
+    clearGameRoomPointer(storage, 'xo');
+    if (storedRoom?.via === 'code') win?.DragosFriendRoom?.clearStoredInvite?.();
+    return false;
+  }
+
+  async function createFriendXoInvite(friendUserId, gameId) {
+    if (gameId === SUPPORTED_GAME_ID && hasServerRoomsSupport()) {
+      const request = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '';
+      const res = await callGameRoom(
+        state.sessionClient,
+        { action: 'invite', game: 'xo', peer: friendUserId, request },
+        AbortSignal.timeout(15000)
+      );
+      if (res.ok) return res.data;
+      if (!res.rpcMissing) {
+        throw new FriendsApiError(res.code, localizeRoomError(res.code, t));
+      }
+    }
+    return callFriendsApi(state.api, 'createGameInvite', friendUserId, gameId);
   }
 
   function renderBattleshipInvites() {
@@ -858,6 +1267,10 @@ export function initFriendsPage({
 
   function resetTransientUiState() {
     blocks?.reset();
+    cancelXoWaitPoll();
+    state.waitingXoCode = null;
+    state.xoCodeBusy = false;
+    state.activeCodeXo = null;
     state.searchQuery = '';
     state.searchResults = [];
     state.hasSearched = false;
@@ -872,10 +1285,13 @@ export function initFriendsPage({
     if (dom.searchClear) dom.searchClear.hidden = true;
     dom.searchResults?.replaceChildren();
     setStatus(dom.quickInviteStatus, '');
+    setStatus(dom.xoCodeStatus, '');
+    renderXoCodeUi();
   }
 
   function isolateOnAuthFailure(authFailure, { invalidateLoads = false } = {}) {
     cancelBackgroundSync();
+    cancelXoWaitPoll();
     const code = authFailure?.code === 'PROFILE_REQUIRED' ? 'PROFILE_REQUIRED' : 'AUTH_REQUIRED';
     state.accessDeniedCode = code;
     if (invalidateLoads) state.loadToken += 1;
@@ -883,12 +1299,14 @@ export function initFriendsPage({
     state.invitesToken += 1;
     win?.DragosFriendRoom?.close();
     win?.DragosFriendInbox?.reset();
+    clearGameRoomPointer(getRoomStorage(), 'xo');
     state.friends = [];
     state.incomingRequests = [];
     state.outgoingRequests = [];
     state.incomingInvites = [];
     state.outgoingInvites = [];
     state.battleshipRooms = [];
+    state.pendingXoLinkJoin = null;
     state.finishedRoomInviteIds.clear();
     state.restoredRoomAttempted = false;
     resetTransientUiState();
@@ -943,10 +1361,15 @@ export function initFriendsPage({
   function clearSocialState({ reason = 'signed_out' } = {}) {
     cancelScheduledAuthRefresh();
     cancelBackgroundSync();
+    cancelXoWaitPoll();
     state.authEpoch += 1;
     state.accessDeniedCode = null;
     win?.DragosFriendRoom?.close();
     win?.DragosFriendInbox?.reset();
+    if (reason === 'signed_out' || reason === 'account_switch') {
+      clearGameRoomPointer(getRoomStorage(), 'xo');
+      state.pendingXoLinkJoin = null;
+    }
     state.loadToken += 1;
     state.searchToken += 1;
     state.invitesToken += 1;
@@ -1585,14 +2008,18 @@ export function initFriendsPage({
   function maybeRestoreActiveRoom() {
     if (state.restoredRoomAttempted || !canUseSocialControls()) return;
     const roomApi = win?.DragosFriendRoom;
-    if (!roomApi || typeof roomApi.getStoredInviteId !== 'function') return;
-    if (typeof roomApi.isOpen === 'function' && roomApi.isOpen()) {
-      state.restoredRoomAttempted = true;
-      return;
-    }
-    const storedId = roomApi.getStoredInviteId(state.currentAuthUserId);
     state.restoredRoomAttempted = true;
-    if (!storedId) return;
+    const storedRoom = roomApi?.getStoredRoom?.(state.currentAuthUserId) || null;
+    const storedId = storedRoom?.inviteId || roomApi?.getStoredInviteId?.(state.currentAuthUserId) || null;
+    if (hasServerRoomsSupport()) {
+      const savedPtr = loadGameRoomPointer(getRoomStorage(), 'xo', state.currentAuthUserId);
+      if (storedRoom?.via === 'code' || savedPtr?.via === 'code') {
+        void restoreXoCodeRoomIfAny({ autoOpen: storedRoom?.via === 'code' });
+        if (storedRoom?.via === 'code') return;
+      }
+    }
+    if (!roomApi || !storedId) return;
+    if (typeof roomApi.isOpen === 'function' && roomApi.isOpen()) return;
     const allInvites = [...state.incomingInvites, ...state.outgoingInvites];
     const match = allInvites.find(
       inv => inv.status === 'accepted' && inv.gameMeta.supported && inv.inviteId.toLowerCase() === storedId
@@ -1769,6 +2196,7 @@ export function initFriendsPage({
 
     state.battleshipRooms = Array.isArray(seaRooms) ? seaRooms : [];
     renderBattleshipInvites();
+    renderXoCodeUi();
 
     if (failures.length === 0 && !state.hasSearched && !silent) {
       setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT());
@@ -2029,7 +2457,7 @@ export function initFriendsPage({
     if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = true;
     setStatus(dom.quickInviteStatus, t('Отправляем приглашение…', 'Sending invitation…'));
     try {
-      await callFriendsApi(state.api, 'createGameInvite', friendUserId, gameId);
+      await createFriendXoInvite(friendUserId, gameId);
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
         dom.quickInviteStatus,
@@ -2077,7 +2505,7 @@ export function initFriendsPage({
     setStatus(dom.inviteDialogStatus, t('Отправляем приглашение…', 'Sending invitation…'));
 
     try {
-      await callFriendsApi(state.api, 'createGameInvite', targetUser.userId, gameId);
+      await createFriendXoInvite(targetUser.userId, gameId);
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
         dom.gameInvitesStatus,
@@ -2099,6 +2527,43 @@ export function initFriendsPage({
       if (err.code === 'INVITE_PENDING') void refreshGameInvites();
       setStatus(dom.inviteDialogStatus, formatUserError(err, ERROR_MESSAGES.REQUEST_FAILED), 'error');
     }
+  });
+
+  dom.xoCreateCodeBtn?.addEventListener('click', () => {
+    void createXoCodeRoom();
+  });
+  dom.xoJoinCodeForm?.addEventListener('submit', event => {
+    event.preventDefault();
+    void joinXoCodeRoom({ code: dom.xoJoinCodeInput?.value || '' });
+  });
+  dom.xoJoinConfirmBtn?.addEventListener('click', () => {
+    if (!state.pendingXoLinkJoin) return;
+    void joinXoCodeRoom({
+      roomId: state.pendingXoLinkJoin.roomId,
+      code: state.pendingXoLinkJoin.code,
+    });
+  });
+  dom.xoJoinCancelBtn?.addEventListener('click', () => {
+    state.pendingXoLinkJoin = null;
+    renderXoCodeUi();
+    setStatus(dom.xoCodeStatus, t('Вход по ссылке закрыт.', 'Link join dismissed.'));
+  });
+  dom.xoCopyCodeBtn?.addEventListener('click', async () => {
+    const code = state.waitingXoCode?.code;
+    if (!code) return;
+    try { await win?.navigator?.clipboard?.writeText?.(code); } catch { /* fallback */ }
+    setStatus(dom.xoCodeStatus, t(`Код скопирован: ${code}`, `Code copied: ${code}`), 'ok');
+  });
+  dom.xoCopyLinkBtn?.addEventListener('click', async () => {
+    const waiting = state.waitingXoCode;
+    if (!waiting?.roomId || !waiting?.code) return;
+    const link = buildJoinUrl('xo', waiting.roomId, waiting.code, win?.location);
+    if (!link) return;
+    try { await win?.navigator?.clipboard?.writeText?.(link); } catch { /* fallback */ }
+    setStatus(dom.xoCodeStatus, t('Ссылка скопирована. Передай её сопернику.', 'Invite link copied. Share it with your opponent.'), 'ok');
+  });
+  dom.xoCancelCodeBtn?.addEventListener('click', () => {
+    void cancelXoWaitingCode();
   });
 
   for (const dialog of [dom.profileDialog, dom.inviteDialog].filter(Boolean)) {
@@ -2127,22 +2592,65 @@ export function initFriendsPage({
   };
   const onVisibilityChange = () => {
     if (state.destroyed) return;
-    if (doc.hidden) cancelBackgroundSync();
-    else void syncBackground();
+    if (doc.hidden) {
+      cancelBackgroundSync();
+      cancelXoWaitPoll();
+    } else {
+      void syncBackground();
+      if (state.waitingXoCode) scheduleXoWaitPoll();
+    }
   };
   const onWindowFocusOrOnline = () => {
     if (state.destroyed) return;
     void syncBackground();
+    if (state.waitingXoCode) scheduleXoWaitPoll();
+  };
+  const onHashChange = () => {
+    if (state.destroyed) return;
+    consumeXoJoinHash();
   };
   const onInboxOpened = () => {
     if (state.destroyed) return;
     void syncBackground({ skipInbox: true, force: true });
   };
+  const onXoNoticeOpen = async event => {
+    if (state.destroyed || !canUseSocialControls()) return;
+    const detail = event?.detail || {};
+    const actionEpoch = state.authEpoch;
+    await refreshAll({ preserveStatuses: true, skipInbox: true });
+    if (state.destroyed || actionEpoch !== state.authEpoch) return;
+    const targetInviteId = isRoomUuid(detail.inviteId) ? detail.inviteId.toLowerCase() : null;
+    if (detail.status === 'playing' && targetInviteId) {
+      const allInvites = [...state.incomingInvites, ...state.outgoingInvites];
+      const inv = allInvites.find(item => item.inviteId.toLowerCase() === targetInviteId);
+      if (inv) {
+        win?.DragosFriendRoom?.open(inv.inviteId, inv.user.userId, () => {
+          if (state.destroyed || actionEpoch !== state.authEpoch || !canUseSocialControls()) return;
+          const peer = state.friends.find(friend => friend.userId === inv.user.userId);
+          if (peer) openGameInviteModal(peer, dom.quickInviteSubmit);
+        }, state.currentAuthUserId, { roomId: detail.roomId, via: detail.via || 'friend' });
+        return;
+      }
+    }
+    if (targetInviteId) {
+      const card = doc.querySelector?.(`[data-invite-id="${targetInviteId}"]`);
+      if (card) {
+        card.tabIndex = -1;
+        card.focus?.();
+        card.scrollIntoView?.({ block: 'center' });
+      }
+    }
+  };
   const onRoomState = event => {
     if (state.destroyed) return;
     const detail = event?.detail;
     if (detail?.inviteId && detail?.result) {
-      state.finishedRoomInviteIds.add(String(detail.inviteId).trim().toLowerCase());
+      const finId = String(detail.inviteId).trim().toLowerCase();
+      state.finishedRoomInviteIds.add(finId);
+      if (state.activeCodeXo?.inviteId === finId) {
+        state.activeCodeXo = null;
+        clearGameRoomPointer(getRoomStorage(), 'xo');
+      }
       renderResumeBar();
     }
     if (!detail?.open) scheduleBackgroundSync();
@@ -2156,7 +2664,9 @@ export function initFriendsPage({
       win.addEventListener('dragos-friends-api-ready', onApiReady);
       win.addEventListener('focus', onWindowFocusOrOnline);
       win.addEventListener('online', onWindowFocusOrOnline);
+      win.addEventListener('hashchange', onHashChange);
       win.addEventListener('dragos-friends-inbox-opened', onInboxOpened);
+      win.addEventListener('dragos-friends-open-xo-notice', onXoNoticeOpen);
       win.addEventListener('dragos-friend-room-state', onRoomState);
     }
   }
@@ -2172,6 +2682,7 @@ export function initFriendsPage({
     win?.DragosFriendInbox?.reset();
     cancelScheduledAuthRefresh();
     cancelBackgroundSync();
+    cancelXoWaitPoll();
     if (typeof state.authSubscription?.unsubscribe === 'function') {
       state.authSubscription.unsubscribe();
     }
@@ -2182,7 +2693,9 @@ export function initFriendsPage({
         win.removeEventListener('dragos-friends-api-ready', onApiReady);
         win.removeEventListener('focus', onWindowFocusOrOnline);
         win.removeEventListener('online', onWindowFocusOrOnline);
+        win.removeEventListener('hashchange', onHashChange);
         win.removeEventListener('dragos-friends-inbox-opened', onInboxOpened);
+        win.removeEventListener('dragos-friends-open-xo-notice', onXoNoticeOpen);
         win.removeEventListener('dragos-friend-room-state', onRoomState);
       }
     }
@@ -2193,6 +2706,7 @@ export function initFriendsPage({
 
   renderGameSelectors();
   applyFilter('all');
+  consumeXoJoinHash();
   renderInitializingState();
   attachAuthListener();
 

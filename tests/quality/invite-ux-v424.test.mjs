@@ -278,23 +278,43 @@ test('v4.2.4 Friends live sync pulls incoming X/O invite without reload, respect
   }
 });
 
-test('v4.2.4 UI concept keeps legacy Firebase X/O code rooms intact and does not fake Battleship code rooms', () => {
+test('v4.2.4 UI connects Battleship and X/O to game_room RPC while preserving legacy Firebase public mode', () => {
   const gamesHtml = readFileSync('games.html', 'utf8');
+  const tttOnlineJs = readFileSync('games/tic-tac-toe-online.js', 'utf8');
   const battleshipHtml = readFileSync('battleship.html', 'utf8');
   const battleshipJs = readFileSync('js/battleship.js', 'utf8');
   const friendsHtml = readFileSync('friends.html', 'utf8');
+  const friendsJs = readFileSync('js/friends-ui.js', 'utf8');
 
-  // Legacy X/O Firebase room controls preserved alongside unified 3-action structure.
+  // Legacy X/O Firebase room controls preserved alongside unified 3-action structure & link confirm.
   assert.match(gamesHtml, /id="inviteFriendLink"[^>]*href="friends\.html"/);
   assert.match(gamesHtml, /id="createRoom"[^>]*data-en="Create room"/);
   assert.match(gamesHtml, /id="roomInput"[^>]*data-en-placeholder="Room code"/);
   assert.match(gamesHtml, /id="joinRoom"[^>]*data-en="Join by code"/);
+  assert.match(gamesHtml, /id="netJoinConfirm"/);
   assert.match(gamesHtml, /src="games\/tic-tac-toe-online\.js"/);
+  assert.match(tttOnlineJs, /signInAnonymously/);
+  assert.match(tttOnlineJs, /callGameRoom/);
+  assert.match(tttOnlineJs, /if\s*\(useServerRooms\(\)\)\s*return enterPreview/);
 
-  // Battleship upcoming code actions are honestly disabled with no fake code handler.
-  assert.match(battleshipHtml, /id="seaCreateCodeSoon"[^>]*disabled/);
-  assert.match(battleshipHtml, /id="seaJoinCodeSoon"[^>]*disabled/);
-  assert.doesNotMatch(battleshipJs, /seaCreateCodeSoon|seaJoinCodeSoon/);
+  // Battleship connects real create/join/link-confirm/waiting controls to game_room.
+  assert.match(battleshipHtml, /id="seaCreateCode"/);
+  assert.match(battleshipHtml, /id="seaJoinCodeInput"/);
+  assert.match(battleshipHtml, /id="seaJoinCodeBtn"/);
+  assert.match(battleshipHtml, /id="seaJoinConfirm"/);
+  assert.match(battleshipHtml, /id="seaCodeWait"/);
+  assert.match(battleshipJs, /callGameRoom/);
+  assert.match(battleshipJs, /parseJoinHash/);
+  assert.match(battleshipJs, /clearJoinHash/);
+
+  // Friends X/O connects real create/join/link-confirm/waiting controls to game_room.
+  assert.match(friendsHtml, /id="xoCodeRoomBox"[^>]*hidden/);
+  assert.match(friendsHtml, /id="xoCreateCodeBtn"/);
+  assert.match(friendsHtml, /id="xoJoinCodeInput"/);
+  assert.match(friendsHtml, /id="xoJoinConfirm"/);
+  assert.match(friendsHtml, /id="xoCodeWait"/);
+  assert.match(friendsJs, /callGameRoom/);
+  assert.match(friendsJs, /consumeXoJoinHash/);
 
   // Navigation and key headings carry data-en attributes on all three pages, and account-indicator.js localizes itself.
   const accountIndicatorJs = readFileSync('js/account-indicator.js', 'utf8');
@@ -305,3 +325,130 @@ test('v4.2.4 UI concept keeps legacy Firebase X/O code rooms intact and does not
     assert.match(html, /class="dsv-footer-copy"[^>]*data-en="/);
   }
 });
+
+test('v4.2.4 game_room contract helpers parse/clean #join hash, preserve leading-zero strings, and surface transport + data.error', async () => {
+  const {
+    observeFriendsAuth,
+    isRoomUuid,
+    isRoomCode,
+    parseJoinHash,
+    buildJoinUrl,
+    clearJoinHash,
+    callGameRoom,
+    localizeRoomError,
+    saveGameRoomPointer,
+    loadGameRoomPointer,
+    clearGameRoomPointer,
+  } = await import('../../js/friend-session.js');
+
+  assert.equal(isRoomUuid(ROOM_1), true);
+  assert.equal(isRoomUuid('not-a-uuid'), false);
+  assert.equal(isRoomCode('004219'), true);
+  assert.equal(isRoomCode('12345'), false);
+  assert.equal(isRoomCode(4219), false);
+
+  // Valid #join hash parsing (leading zeros preserved) and URL generation.
+  const parsedXo = parseJoinHash(`#join=xo.${ROOM_1}.004219`);
+  assert.deepEqual(parsedXo, { ok: true, game: 'xo', roomId: ROOM_1, code: '004219' });
+  const parsedSea = parseJoinHash(`#join=battleship.${ROOM_2}.090100`);
+  assert.deepEqual(parsedSea, { ok: true, game: 'battleship', roomId: ROOM_2, code: '090100' });
+  assert.equal(
+    buildJoinUrl('battleship', ROOM_2, '090100', { origin: 'http://127.0.0.1:8796', pathname: '/battleship.html' }),
+    `http://127.0.0.1:8796/battleship.html#join=battleship.${ROOM_2}.090100`
+  );
+
+  // Malformed #join hashes (missing UUID, bad digits, unknown game) are rejected cleanly.
+  assert.equal(parseJoinHash('#join=xo.not-a-uuid.004219').ok, false);
+  assert.equal(parseJoinHash('#join=xo..004219').ok, false);
+  assert.equal(parseJoinHash(`#join=chess.${ROOM_1}.004219`).ok, false);
+  assert.equal(parseJoinHash(`#join=xo.${ROOM_1}.12345`).ok, false);
+  assert.equal(parseJoinHash('#game'), null);
+
+  // clearJoinHash strips #join fragment via history.replaceState.
+  let replacedUrl = null;
+  const fakeWin = {
+    location: { pathname: '/battleship.html', search: '?a=1', hash: `#join=battleship.${ROOM_2}.090100` },
+    history: { replaceState: (_s, _t, next) => { replacedUrl = next; } },
+  };
+  assert.equal(clearJoinHash(fakeWin), true);
+  assert.equal(replacedUrl, '/battleship.html?a=1');
+
+  // callGameRoom passes exact arguments, omits p_request on get, preserves string p_code, and handles data.error + transport errors.
+  const rpcCalls = [];
+  let nextRpcReply = { data: { game: 'xo', via: 'code', roomId: ROOM_1, seat: 1, status: 'waiting', code: '004219' }, error: null };
+  const fakeClient = {
+    auth: {
+      onAuthStateChange(fn) {
+        fn('INITIAL_SESSION', { user: { id: UUID_A } });
+        return { data: { subscription: { unsubscribe() {} } } };
+      },
+      getSession: async () => ({ data: { session: { user: { id: UUID_A } } } }),
+    },
+    rpc(name, args) {
+      rpcCalls.push({ name, args });
+      return Promise.resolve(nextRpcReply);
+    },
+  };
+  const sub = observeFriendsAuth(fakeClient, () => {});
+  try {
+    const created = await callGameRoom(fakeClient, { action: 'create', game: 'xo', request: INVITE_1 });
+    assert.equal(created.ok, true);
+    assert.equal(created.data.code, '004219');
+    assert.deepEqual(rpcCalls.at(-1), {
+      name: 'game_room',
+      args: { p_action: 'create', p_game: 'xo', p_request: INVITE_1 },
+    });
+
+    // get omits p_request.
+    nextRpcReply = { data: { game: 'xo', via: 'code', roomId: ROOM_1, seat: 1, status: 'waiting', code: '004219' }, error: null };
+    const fetched = await callGameRoom(fakeClient, { action: 'get', game: 'xo', room: ROOM_1 });
+    assert.equal(fetched.ok, true);
+    assert.deepEqual(rpcCalls.at(-1).args, { p_action: 'get', p_game: 'xo', p_room: ROOM_1 });
+
+    // data.error: CODE_UNAVAILABLE and RATE_LIMITED are handled as normal non-ok results.
+    nextRpcReply = { data: { error: 'CODE_UNAVAILABLE' }, error: null };
+    const badCode = await callGameRoom(fakeClient, { action: 'join', game: 'xo', code: '000001', request: ROOM_2 });
+    assert.equal(badCode.ok, false);
+    assert.equal(badCode.code, 'CODE_UNAVAILABLE');
+    assert.equal(typeof rpcCalls.at(-1).args.p_code, 'string');
+    assert.equal(rpcCalls.at(-1).args.p_code, '000001');
+
+    nextRpcReply = { data: { error: 'RATE_LIMITED' }, error: null };
+    const limited = await callGameRoom(fakeClient, { action: 'create', game: 'battleship', request: ROOM_2 });
+    assert.equal(limited.ok, false);
+    assert.equal(limited.code, 'RATE_LIMITED');
+
+    // Transport P0001 error and missing-RPC PGRST202 detection.
+    nextRpcReply = { data: null, error: { code: 'P0001', message: 'NOT_FOUND' } };
+    const notFound = await callGameRoom(fakeClient, { action: 'get', game: 'battleship', room: ROOM_2 });
+    assert.equal(notFound.ok, false);
+    assert.equal(notFound.code, 'NOT_FOUND');
+    assert.equal(notFound.rpcMissing, false);
+
+    nextRpcReply = { data: null, error: { code: 'PGRST202', message: 'missing' } };
+    const missing = await callGameRoom(fakeClient, { action: 'get', game: 'battleship', room: ROOM_2 });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.rpcMissing, true);
+
+    assert.match(localizeRoomError('CODE_UNAVAILABLE', (_ru, en) => en), /Code unavailable/i);
+    assert.match(localizeRoomError('RATE_LIMITED', ru => ru), /Слишком много|комната ожидания/i);
+  } finally {
+    sub.unsubscribe();
+  }
+
+  // Scoped room pointer isolates per userId + game and never stores the 6-digit code.
+  const store = memoryStorage();
+  assert.equal(saveGameRoomPointer(store, 'xo', UUID_A, { roomId: ROOM_1, inviteId: INVITE_1, via: 'code' }), true);
+  assert.deepEqual(loadGameRoomPointer(store, 'xo', UUID_A), {
+    game: 'xo',
+    userId: UUID_A,
+    roomId: ROOM_1,
+    inviteId: INVITE_1,
+    via: 'code',
+  });
+  assert.equal(loadGameRoomPointer(store, 'battleship', UUID_A), null);
+  assert.equal(loadGameRoomPointer(store, 'xo', UUID_B), null);
+  clearGameRoomPointer(store, 'xo');
+  assert.equal(loadGameRoomPointer(store, 'xo', UUID_A), null);
+});
+

@@ -1,5 +1,5 @@
 import { socialText as t } from './social-locale.js';
-import { friendsRpc } from './friend-session.js';
+import { friendsRpc, callGameRoom } from './friend-session.js';
 import { client } from './community-session.js';
 
 // No server-provided URL, HTML or selector is ever used.
@@ -27,6 +27,7 @@ let generation = 0;
 let sequence = 0;
 let pending = null;
 let cachedSeaRooms = [];
+let enrichedContractSeen = false;
 
 const prefs = byId('friendPreferences');
 const options = byId('friendPreferenceOptions');
@@ -84,19 +85,37 @@ function findBattleshipRoomForNotice(item, rooms) {
   return null;
 }
 
-export function resolveNotificationAction(item, { battleshipRooms = [], xoInvites = [], battleshipEnabled = false } = {}) {
+export function resolveNotificationAction(
+  item,
+  { battleshipRooms = [], xoInvites = [], battleshipEnabled = false, enrichedContract = false } = {}
+) {
   const explicitGame = String(item?.game || item?.gameId || '').trim().toLowerCase();
   const explicitRoom = item?.roomId ?? item?.room_id ?? item?.sourceId ?? item?.source_id;
+  const explicitInvite = item?.inviteId ?? item?.invite_id;
   if (explicitGame === 'battleship') {
     if (!battleshipEnabled) return { type: 'section' };
-    if (isUuid(explicitRoom)) return { type: 'battleship', roomId: explicitRoom.trim().toLowerCase() };
+    if (isUuid(explicitRoom)) return { type: 'battleship', roomId: explicitRoom.trim().toLowerCase(), exact: true };
     return { type: 'battleship-invalid' };
   }
-  if (!battleshipEnabled || !GAME_KINDS.has(item?.kind)) return { type: 'section' };
+  if (explicitGame === 'xo') {
+    if (isUuid(explicitRoom)) {
+      return {
+        type: 'xo',
+        roomId: explicitRoom.trim().toLowerCase(),
+        inviteId: isUuid(explicitInvite) ? explicitInvite.trim().toLowerCase() : null,
+      };
+    }
+    return { type: 'stale-game' };
+  }
+  if (!GAME_KINDS.has(item?.kind)) return { type: 'section' };
+  if (enrichedContract && !explicitGame && explicitRoom === undefined) {
+    return { type: 'stale-game' };
+  }
+  if (!battleshipEnabled) return { type: 'section' };
   if (explicitRoom !== undefined && explicitRoom !== null) {
     if (isUuid(explicitRoom)) {
       const exact = battleshipRooms.find(r => isUuid(r?.id) && r.id.trim().toLowerCase() === explicitRoom.trim().toLowerCase());
-      if (exact) return { type: 'battleship', roomId: exact.id.trim().toLowerCase() };
+      if (exact) return { type: 'battleship', roomId: exact.id.trim().toLowerCase(), exact: true };
     } else if (String(explicitRoom).trim() !== '' && !hasMatchingXoInvite(item, xoInvites)) {
       return { type: 'battleship-invalid' };
     }
@@ -104,7 +123,7 @@ export function resolveNotificationAction(item, { battleshipRooms = [], xoInvite
   const matched = findBattleshipRoomForNotice(item, battleshipRooms);
   if (!matched || hasMatchingXoInvite(item, xoInvites)) return { type: 'section' };
   if (!isUuid(matched.id)) return { type: 'battleship-invalid' };
-  return { type: 'battleship', roomId: matched.id.trim().toLowerCase() };
+  return { type: 'battleship', roomId: matched.id.trim().toLowerCase(), exact: false };
 }
 
 function clearSettings() {
@@ -157,6 +176,7 @@ function reset() {
   pending?.abort();
   pending = null;
   cachedSeaRooms = [];
+  enrichedContractSeen = false;
   if (dialog.open) dialog.close();
   button.hidden = true;
   button.removeAttribute('aria-label');
@@ -172,15 +192,30 @@ function entry(item) {
     battleshipRooms: cachedSeaRooms,
     xoInvites,
     battleshipEnabled: hasBattleshipSupport(),
+    enrichedContract: enrichedContractSeen,
   });
   const isSea = resolution.type === 'battleship' || resolution.type === 'battleship-invalid';
-  const title = isSea ? baseTitle + ' · ' + t('Морской бой', 'Battleship') : baseTitle;
+  const isXo = resolution.type === 'xo';
+  const isStale = resolution.type === 'stale-game';
+  const title = isSea
+    ? baseTitle + ' · ' + t('Морской бой', 'Battleship')
+    : isXo
+      ? baseTitle + ' · ' + t('Крестики-нолики', 'Tic-Tac-Toe')
+      : isStale
+        ? baseTitle + ' · ' + t('Устарело', 'Outdated')
+        : baseTitle;
   const li = document.createElement('li');
   li.classList.toggle('unread', !item.read);
   const action = document.createElement('button');
   action.type = 'button';
   if (resolution.type === 'battleship') action.dataset.battleshipRoom = resolution.roomId;
   else if (resolution.type === 'battleship-invalid') action.dataset.battleshipInvalid = 'true';
+  else if (resolution.type === 'xo') {
+    action.dataset.xoRoom = resolution.roomId;
+    if (resolution.inviteId) action.dataset.xoInvite = resolution.inviteId;
+  } else if (isStale) {
+    action.dataset.staleGame = 'true';
+  }
   const label = document.createElement('strong');
   label.textContent = (item.read ? '' : t('Новое · ','New · ')) + title;
   const time = document.createElement('time');
@@ -196,6 +231,17 @@ function entry(item) {
     if (updatedInbox && !await request('read', item.id)) return;
     if (owner !== generation || !dialog.open) return;
     if (resolution.type === 'battleship' && isUuid(resolution.roomId)) {
+      if (resolution.exact && hasBattleshipSupport()) {
+        const check = await callGameRoom(client, { action: 'get', game: 'battleship', room: resolution.roomId }, AbortSignal.timeout(10000));
+        if (owner !== generation || !dialog.open) return;
+        if (!check.ok && ['NOT_FOUND', 'EXPIRED', 'ROUND_CLOSED'].includes(check.code)) {
+          status.textContent = t(
+            'Это уведомление устарело — комната уже закрыта или недоступна.',
+            'This alert is outdated — the room is closed or unavailable.'
+          );
+          return;
+        }
+      }
       dialog.close();
       window.location.assign('battleship.html?room=' + encodeURIComponent(resolution.roomId));
       return;
@@ -205,6 +251,47 @@ function entry(item) {
         'У этого приглашения нет корректного ID комнаты. Открой общий список комнат Морского боя.',
         'This invitation has no valid room ID. Open the general Battleship room list.'
       );
+      return;
+    }
+    if (resolution.type === 'stale-game') {
+      status.textContent = t(
+        'Это событие устарело — исходная партия уже завершена или заменена.',
+        'This alert is outdated — the original match was closed or replaced.'
+      );
+      return;
+    }
+    if (resolution.type === 'xo' && isUuid(resolution.roomId)) {
+      let verified = null;
+      if (hasBattleshipSupport()) {
+        const check = await callGameRoom(client, { action: 'get', game: 'xo', room: resolution.roomId }, AbortSignal.timeout(10000));
+        if (owner !== generation || !dialog.open) return;
+        if (!check.ok && ['NOT_FOUND', 'EXPIRED', 'ROUND_CLOSED'].includes(check.code)) {
+          status.textContent = t(
+            'Это событие устарело — исходная партия уже завершена или заменена.',
+            'This alert is outdated — the original match was closed or replaced.'
+          );
+          return;
+        }
+        if (check.ok) verified = check.data;
+      }
+      dialog.close();
+      document.querySelector('[data-friends-filter="invites"]')?.click();
+      const destination = byId('gameInvitesSection');
+      if (destination) {
+        destination.tabIndex = -1;
+        destination.focus();
+        destination.scrollIntoView({ block: 'start' });
+      }
+      window.dispatchEvent(new CustomEvent('dragos-friends-open-xo-notice', {
+        detail: {
+          roomId: resolution.roomId,
+          inviteId: verified?.inviteId || resolution.inviteId || null,
+          status: verified?.status || null,
+          seat: verified?.seat || null,
+          peer: verified?.peer || null,
+          via: verified?.via || 'friend',
+        },
+      }));
       return;
     }
     dialog.close();
@@ -242,8 +329,15 @@ async function request(action = 'list', id, { userOpened = false } = {}) {
     if (error) throw error;
     if (!Array.isArray(data?.items) || !Number.isInteger(data.unread)) throw Error();
     const visibleItems = data.items.filter(item => targets.has(item.kind));
+    if (visibleItems.some(item => typeof item?.game === 'string' && item.game.trim() !== '')) {
+      enrichedContractSeen = true;
+    }
     if (action === 'list') {
-      if (hasBattleshipSupport() && visibleItems.some(item => GAME_KINDS.has(item.kind))) {
+      const needsLegacyCorrelation =
+        hasBattleshipSupport() &&
+        !enrichedContractSeen &&
+        visibleItems.some(item => GAME_KINDS.has(item.kind));
+      if (needsLegacyCorrelation) {
         try {
           const sea = await friendsRpc(client, 'battleship', { p_action: 'list' }, abort.signal);
           if (ticket !== sequence) return false;

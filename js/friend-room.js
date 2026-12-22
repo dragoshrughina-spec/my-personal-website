@@ -14,18 +14,21 @@ function clearStoredInvite() {
   try { roomStorage()?.removeItem(ACTIVE_ROOM_KEY); } catch { /* ignore unavailable storage */ }
 }
 
-function saveStoredInvite(userId, inviteId) {
+function saveStoredRoom(userId, inviteId, roomId = null, via = 'friend') {
   if (!UUID_RE.test(String(userId || '').trim()) || !UUID_RE.test(String(inviteId || '').trim())) return;
+  const cleanRoomId = UUID_RE.test(String(roomId || '').trim()) ? String(roomId).trim().toLowerCase() : null;
   try {
     roomStorage()?.setItem(ACTIVE_ROOM_KEY, JSON.stringify({
       v: 1,
       userId: String(userId).trim().toLowerCase(),
       inviteId: String(inviteId).trim().toLowerCase(),
+      roomId: cleanRoomId,
+      via: via === 'code' ? 'code' : 'friend',
     }));
   } catch { /* ignore unavailable storage */ }
 }
 
-function getStoredInviteId(expectedUserId) {
+function getStoredRoom(expectedUserId) {
   const uid = String(expectedUserId || '').trim().toLowerCase();
   if (!UUID_RE.test(uid)) return null;
   try {
@@ -36,11 +39,19 @@ function getStoredInviteId(expectedUserId) {
       clearStoredInvite();
       return null;
     }
-    return parsed.inviteId.toLowerCase();
+    return {
+      inviteId: parsed.inviteId.toLowerCase(),
+      roomId: UUID_RE.test(String(parsed.roomId || '')) ? parsed.roomId.toLowerCase() : null,
+      via: parsed.via === 'code' ? 'code' : 'friend',
+    };
   } catch {
     clearStoredInvite();
     return null;
   }
+}
+
+function getStoredInviteId(expectedUserId) {
+  return getStoredRoom(expectedUserId)?.inviteId || null;
 }
 
 const dialog = document.createElement('dialog');
@@ -104,11 +115,13 @@ function canMove(room, cell) {
 function render(room, message) {
   const state = room.state;
   const demo = client.simulatedOpponent ? t('Демо · соперник — бот. ', 'Demo · simulated opponent. ') : '';
-  mark.textContent = state ? demo + t('Ты играешь за ', 'You play as ') + state.mark : demo;
+  const viaTag = room.via === 'code' ? t('Комната по коду · ', 'Code room · ') : '';
+  mark.textContent = state ? demo + viaTag + t('Ты играешь за ', 'You play as ') + state.mark : demo + viaTag;
   if (message) status.textContent = message;
   else if (state.result === 'draw') status.textContent = t('Ничья!', 'Draw!');
   else if (state.result) status.textContent = state.result === state.mark ? t('Ты победил!', 'You won!') : t('Победил соперник.', 'Opponent won.');
   else status.textContent = state.turn === state.mark ? t('Твой ход.', 'Your turn.') : t('Сейчас ход соперника.', 'Opponent’s turn.');
+  replay.textContent = room.via === 'code' ? t('Новая комната по коду', 'New code room') : t('Реванш', 'Rematch');
   replay.hidden = !state?.result || !room.rematch || room.busy;
   board.hidden = !state;
   board.setAttribute('aria-busy', String(room.busy));
@@ -154,16 +167,26 @@ async function request(room, cell) {
     if (!data || !Array.isArray(data.board) || data.board.length !== 9 ||
         !data.board.every(value => ['', 'X', 'O'].includes(value)) ||
         !['X', 'O'].includes(data.mark) || !Number.isInteger(data.revision)) throw Error();
+    if (room.expectedRoomId && String(data.roomId || '').toLowerCase() !== room.expectedRoomId) {
+      throw Object.assign(Error('NOT_FOUND'), { message: 'NOT_FOUND' });
+    }
+    room.roomId = UUID_RE.test(String(data.roomId || '')) ? String(data.roomId).toLowerCase() : room.expectedRoomId;
     room.state = data;
     room.failed = false;
     room.busy = false;
     if (data.result) clearStoredInvite();
-    else if (room.userId) saveStoredInvite(room.userId, room.inviteId);
+    else if (room.userId) saveStoredRoom(room.userId, room.inviteId, room.roomId, room.via);
     render(room);
     window.dispatchEvent(new CustomEvent('dragos-friend-room-state', {
-      detail: { inviteId: room.inviteId, result: data.result || null, open: dialog.open },
+      detail: {
+        inviteId: room.inviteId,
+        roomId: room.roomId || null,
+        via: room.via,
+        result: data.result || null,
+        open: dialog.open,
+      },
     }));
-    if (data.result && room.peerId && !room.recordShown) {
+    if (data.result && room.via !== 'code' && room.peerId && !room.recordShown) {
       room.recordShown = true;
       void showRecord(record, () => window.DragosFriendsAPI.getMatchRecord(room.peerId));
     }
@@ -204,18 +227,45 @@ function teardown({ preserveStored = false } = {}) {
     room.abort?.abort();
   }
   if (dialog.open) dialog.close();
-  render({ state: null, busy: false }, t('Партия закрыта.', 'Match closed.'));
+  render({ state: null, busy: false, via: 'friend' }, t('Партия закрыта.', 'Match closed.'));
+  if (room && !preserveStored) {
+    window.dispatchEvent(new CustomEvent('dragos-friend-room-state', {
+      detail: {
+        inviteId: room.inviteId,
+        roomId: room.roomId || null,
+        via: room.via,
+        result: room.state?.result || null,
+        open: false,
+      },
+    }));
+  }
 }
 
 function close() {
   teardown({ preserveStored: false });
 }
 
-function open(inviteId, peerId, rematch, userId) {
+function open(inviteId, peerId, rematch, userId, options = {}) {
   if (active) close();
-  const room = { inviteId, peerId, rematch, userId: userId || null, state: null, failed: false, busy: false, sequence: 0 };
+  const expectedRoomId = UUID_RE.test(String(options?.roomId || '').trim())
+    ? String(options.roomId).trim().toLowerCase()
+    : null;
+  const via = options?.via === 'code' ? 'code' : 'friend';
+  const room = {
+    inviteId,
+    peerId,
+    rematch,
+    userId: userId || null,
+    expectedRoomId,
+    roomId: expectedRoomId,
+    via,
+    state: null,
+    failed: false,
+    busy: false,
+    sequence: 0,
+  };
   active = room;
-  if (room.userId) saveStoredInvite(room.userId, room.inviteId);
+  if (room.userId) saveStoredRoom(room.userId, room.inviteId, room.roomId, room.via);
   render(room, t('Открываем партию…', 'Opening match…'));
   dialog.showModal();
   void request(room);
@@ -238,5 +288,6 @@ window.DragosFriendRoom = Object.freeze({
   close,
   isOpen: () => Boolean(active && dialog.open),
   getStoredInviteId,
+  getStoredRoom,
   clearStoredInvite,
 });

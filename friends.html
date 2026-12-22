@@ -134,6 +134,38 @@
           <p class="friends-status" id="quickGameInviteStatus" role="status" aria-live="polite"></p>
         </form>
 
+        <div class="friends-code-room" id="xoCodeRoomBox" hidden>
+          <div class="friends-code-room-head">
+            <h3 data-en="Tic-Tac-Toe by room code">Крестики-нолики по коду комнаты</h3>
+            <p class="friends-hint" data-en="Play with any signed-in player via a 6-digit code or link without adding each other as friends.">Сыграй с любым игроком с аккаунтом по 6-значному коду или ссылке без добавления в друзья.</p>
+          </div>
+          <div class="friends-code-room-actions">
+            <button type="button" class="again friends-btn-primary friends-btn-sm" id="xoCreateCodeBtn" data-en="Create room">Создать комнату</button>
+            <form class="friends-code-join-form" id="xoJoinCodeForm" novalidate>
+              <input id="xoJoinCodeInput" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6-значный код" data-en-placeholder="6-digit code" aria-label="Код комнаты" data-en-aria-label="Room code">
+              <button type="submit" class="again friends-btn-secondary friends-btn-sm" id="xoJoinCodeBtn" data-en="Join by code">Войти по коду</button>
+            </form>
+          </div>
+          <div class="friends-code-confirm" id="xoJoinConfirm" hidden>
+            <p id="xoJoinConfirmText" role="status" aria-live="polite"></p>
+            <div class="friends-code-room-actions">
+              <button type="button" class="again friends-btn-primary friends-btn-sm" id="xoJoinConfirmBtn" data-en="Confirm join">Войти в комнату</button>
+              <button type="button" class="again friends-btn-secondary friends-btn-sm" id="xoJoinCancelBtn" data-en="Close">Закрыть</button>
+            </div>
+          </div>
+          <div class="friends-code-wait" id="xoCodeWait" hidden>
+            <p class="friends-code-wait-title" data-en="Room created. Share this 6-digit code or link:">Комната создана. Передай 6-значный код или ссылку:</p>
+            <div class="friends-code-room-actions">
+              <strong id="xoRoomCode" class="friends-code-digits" aria-label="Код комнаты" data-en-aria-label="Room code"></strong>
+              <button type="button" class="again friends-btn-secondary friends-btn-sm" id="xoCopyCodeBtn" data-en="Copy code">Скопировать код</button>
+              <button type="button" class="again friends-btn-secondary friends-btn-sm" id="xoCopyLinkBtn" data-en="Copy link">Скопировать ссылку</button>
+              <button type="button" class="again friends-btn-danger friends-btn-sm" id="xoCancelCodeBtn" data-en="Close waiting">Отозвать код</button>
+            </div>
+            <p class="friends-hint" id="xoCodeExpires"></p>
+          </div>
+          <p class="friends-status" id="xoCodeStatus" role="status" aria-live="polite"></p>
+        </div>
+
         <p class="friends-status" id="gameInvitesStatus" role="status" aria-live="polite" data-en="Loading game invitations…">Загружаем игровые приглашения…</p>
 
         <div class="friends-subsection">
