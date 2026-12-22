@@ -150,7 +150,9 @@ try {
 
   const bs=await call('create','battleship');
   await login(carol);
-  const seat2=await call('join',bs.game,{code:bs.code,id:bs.roomId});
+  const throughLink=()=>call('join',bs.game,{code:bs.code,id:bs.roomId,request:linkKey});
+  const linkKey=randomUUID();
+  const seat2=await throughLink();
   assert.equal(seat2.status,'placing');
   const own=await battle('auto',seat2);
   await battle('ready',seat2,own);
@@ -172,6 +174,7 @@ try {
   assert.equal((await one("select public.battleship('stats')")).losses,1);
   await block('block',alice);
   await assert.rejects(get(bs),hidden);
+  await assert.rejects(throughLink(),hidden);
   await assert.rejects(battle('snapshot',seat2),hidden);
   await login(alice);
   await assert.rejects(get(bs),hidden);
@@ -199,12 +202,24 @@ try {
   assert.deepEqual(await call('join','battleship',{code:'000000'}),limited);
   await db.exec('reset role');
   assert.equal(await one('select count(*)::int from private_community.room_attempts where actor=$1',[bobby]),10);
+  await db.query("update private_community.room_attempts set attempted_at=now()-interval '11 minutes' where actor=$1",[bobby]);
+  await login(bobby);
+  assert.deepEqual(await call('join','xo',{code:'bad'}),unavailable);
+  await db.exec('reset role');
   // Deterministic allocator test, fixture only. Force all retries to collide.
   await db.exec(`create or replace function private_community.room_digits() returns text
     language sql set search_path='' as $$ select code from private_community.room_codes order by created_at limit 1 $$`);
   await login(david);
   await assert.rejects(call('create'),/CODE_BUSY/);
-  console.log('PASS cancel, expiry, committed throttle across games, creation quota and forced collision');
+  await db.exec('reset role');
+  await db.query("update private_community.room_codes set expires_at=now()-interval '25 hours' where id=$1",[xo.roomId]);
+  await login(david);
+  const reused=await call('create');
+  assert.ok(reused.code===xo.code && reused.roomId!==xo.roomId);
+  await login(bobby);
+  assert.deepEqual(await call('join','xo',{id:xo.roomId,code:xo.code}),unavailable);
+  assert.equal((await join(reused)).roomId,reused.roomId);
+  console.log('PASS cancel, expiry, throttle/reset, creation quota, collision, reuse and stale URL rejection');
 } finally { await db.close(); }
 
 const preview=await createDatabase(process.argv[2]);
