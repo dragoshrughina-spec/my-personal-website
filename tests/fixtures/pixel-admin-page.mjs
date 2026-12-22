@@ -46,3 +46,28 @@ export async function serveAdminFixture(page,origin='http://127.0.0.1'){
       body:replacements[name] ?? await read(name)});
   });
 }
+
+// Only this Playwright page can reach the in-process owner adapter. No HTTP
+// admin endpoint is installed on the players' Preview server.
+export async function openPixelOwner(owner,server,{trace=[],faults=[]}={}){
+  const {origin}=server;
+  await serveAdminFixture(owner,origin);
+  await owner.route(origin+'/api/fixture-posts**',async route=>{
+    const req=route.request();
+    if(new URL(req.url()).searchParams.get('mode')!=='pixel-admin')return route.fulfill({json:{}});
+    // Playwright binding, never an administrative endpoint in the HTTP server.
+    if(req.method()!=='POST' || req.headers().authorization!=='Bearer test-only')
+      return route.fulfill({status:403});
+    const {operation,args}=req.postDataJSON();
+    if(!['list','history','cooldown','undo'].includes(operation))return route.fulfill({status:400});
+    try {
+      const result=await server.pixelControl(operation,args);
+      trace.push({operation,args,result});
+      await route.fulfill({json:result});
+    } catch {
+      faults.push('control:'+operation);
+      await route.fulfill({status:500});
+    }
+  });
+  await owner.goto(origin+'/admin.html?owner#pixel');
+}

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {startPreview} from '../preview/multiplayer.mjs';
-import {serveAdminFixture} from './fixtures/pixel-admin-page.mjs';
+import {openPixelOwner} from './fixtures/pixel-admin-page.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const trace=[],faults=[];
 const log=message=>console.error(message);
@@ -42,25 +42,7 @@ try {
     const {data:stats}=await client.rpc('pixel_stats',{p_event:data.eventId,p_limit:3});
     return {revision:data.revision,cells:data.cells.sort((a,b)=>a[0]-b[0]),total:stats.total,cooldown:data.cooldown};
   });
-  await serveAdminFixture(owner,origin);
-  await owner.route(origin+'/api/fixture-posts**',async route=>{
-    const req=route.request();
-    if(new URL(req.url()).searchParams.get('mode')!=='pixel-admin')return route.fulfill({json:{}});
-    // Playwright binding, never an administrative endpoint in the HTTP server.
-    if(req.method()!=='POST' || req.headers().authorization!=='Bearer test-only')
-      return route.fulfill({status:403});
-    const {operation,args}=req.postDataJSON();
-    if(!['list','history','cooldown','undo'].includes(operation))return route.fulfill({status:400});
-    try {
-      const result=await server.pixelControl(operation,args);
-      trace.push({operation,args,result});
-      await route.fulfill({json:result});
-    } catch {
-      faults.push('control:'+operation);
-      await route.fulfill({status:500});
-    }
-  });
-  await owner.goto(origin+'/admin.html?owner#pixel');
+  await openPixelOwner(owner,server,{trace,faults});
   const panel=owner.locator('#pixelAdmin');
   const button=name=>panel.getByRole('button',{name,exact:true});
   const act=async name=>{
