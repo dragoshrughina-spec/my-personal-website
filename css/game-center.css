@@ -9,3 +9,4 @@
 .room-actions-bar a.again{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px}
 .room-actions-bar input{min-height:44px;max-width:100%}
 .room-actions-hint{margin:.5rem 0 .85rem;font-size:.92rem;color:var(--dsv-ink-soft,#433d5c)}
+#netPanel [hidden]{display:none}

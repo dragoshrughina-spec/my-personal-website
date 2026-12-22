@@ -1,7 +1,7 @@
 import { socialText as t } from '../js/social-locale.js';
 import {
   observeFriendsAuth, friendsRpc, callGameRoom, localizeRoomError,
-  parseJoinHash, buildJoinUrl, clearJoinHash, isRoomCode, isRoomUuid,
+  parseJoinHash, buildJoinUrl, copyRoomText, clearJoinHash, isRoomCode, isRoomUuid,
   isPreviewRoomsEnv, saveGameRoomPointer, loadGameRoomPointer, clearGameRoomPointer,
 } from '../js/friend-session.js';
 
@@ -245,6 +245,15 @@ function consumeJoinHash(){
     $('netInfo').textContent=t('Эта ссылка для Морского боя. Открой её на странице Морского боя.','This link is for Battleship. Open it on the Battleship page.');
     return;
   }
+  // A second invitation can change only the fragment of this very page.
+  // Retire the finished board, but never discard a live game implicitly.
+  if(previewRoom?.status==='finished') void leavePreview({cancelServer:false});
+  if(busy||previewRoom){
+    pendingLink=null;
+    renderJoinConfirm();
+    $('netInfo').textContent=t('Сначала выйди из текущей комнаты и открой ссылку снова.','Leave the current room first, then open the link again.');
+    return;
+  }
   pendingLink={roomId:parsed.roomId,code:parsed.code};
   $('netInfo').textContent='';
   renderJoinConfirm();
@@ -310,7 +319,7 @@ $('createRoom').onclick=()=>void enter(true);
 $('joinRoom').onclick=()=>void enter(false);
 $('leaveRoom').onclick=()=>{if(!busy)leave()};
 $('netAgain').onclick=()=>{if(useServerRooms()){void leavePreview({cancelServer:false}).then(()=>enterPreview({create:true}));}else void act(null);};
-if($('copyRoomLink')){$('copyRoomLink').onclick=async()=>{if(!previewRoom?.roomId||!previewRoom.code)return;const link=buildJoinUrl('xo',previewRoom.roomId,previewRoom.code);try{await navigator.clipboard?.writeText?.(link);}catch{} $('netInfo').textContent=t('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.');};}
+if($('copyRoomLink')){$('copyRoomLink').onclick=async()=>{if(!previewRoom?.roomId||!previewRoom.code)return;const link=buildJoinUrl('xo',previewRoom.roomId,previewRoom.code);if(!await copyRoomText(link,t))return; $('netInfo').textContent=t('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.');};}
 if($('netJoinConfirmBtn')){$('netJoinConfirmBtn').onclick=()=>{if(!pendingLink)return;void enterPreview({create:false,roomId:pendingLink.roomId,code:pendingLink.code});};}
 if($('netJoinCancelBtn')){$('netJoinCancelBtn').onclick=()=>{pendingLink=null;renderJoinConfirm();$('netInfo').textContent=t('Вход по ссылке отменён.','Link join cancelled.');};}
 window.addEventListener('hashchange',consumeJoinHash);

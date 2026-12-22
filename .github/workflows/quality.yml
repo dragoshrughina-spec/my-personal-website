@@ -53,14 +53,26 @@ jobs:
           tools="$RUNNER_TEMP/qa/node_modules"
           export PLAYWRIGHT_PATH="$tools/playwright/index.js"
           node tests/rooms-browser.mjs "$tools/@electric-sql/pglite/dist/index.js" "$(command -v google-chrome)"
-      - name: Rooms | invite UX when the frontend has landed
-        if: hashFiles('tests/invite-ux-v424.mjs') != ''
+      - name: Rooms | real invite UX on local PGlite
         shell: bash
         run: |
           set -euo pipefail
           tools="$RUNNER_TEMP/qa/node_modules"
           export PLAYWRIGHT_PATH="$tools/playwright/index.js"
           node tests/invite-ux-v424.mjs "$tools/@electric-sql/pglite/dist/index.js" "$(command -v google-chrome)"
+      - name: Rooms | leading zeros, complete games, recovery and session isolation
+        run: PLAYWRIGHT_PATH="$RUNNER_TEMP/qa/node_modules/playwright/index.js" node tests/rooms-e2e-v424.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js" "$(command -v google-chrome)"
+      - name: Rooms | SQL invitations, injected failures and offline guest SDK double
+        run: PLAYWRIGHT_PATH="$RUNNER_TEMP/qa/node_modules/playwright/index.js" node tests/rooms-routing-v424.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js" "$(command -v google-chrome)"
+      - name: Local QA launcher and Pixel owner fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/qa/node_modules"
+          export PLAYWRIGHT_PATH="$tools/playwright/index.js"
+          browser="$(command -v google-chrome)"
+          node preview/qa-v424.mjs "$tools/@electric-sql/pglite/dist/index.js" "$browser" --smoke
+          node tests/pixel-owner-flow.mjs "$tools/@electric-sql/pglite/dist/index.js" "$browser"
       - name: Friends concurrency on a disposable loopback PostgreSQL cluster
         shell: bash
         run: |

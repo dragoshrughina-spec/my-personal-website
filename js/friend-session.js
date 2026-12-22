@@ -134,6 +134,18 @@ export function buildJoinUrl(game, roomId, code, loc) {
   return `${origin}${pathname}#join=${game}.${roomId.trim().toLowerCase()}.${code}`;
 }
 
+// Browser clipboard access can be disabled even on loopback. Offer a manual
+// copy instead of claiming success or putting the capability in a log.
+export async function copyRoomText(value, t, win = globalThis.window) {
+  try {
+    await win.navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    win.prompt(t('Скопируй вручную', 'Copy manually'), value);
+    return false;
+  }
+}
+
 export function clearJoinHash(win) {
   const target = win || (typeof window !== 'undefined' ? window : null);
   const hash = target?.location?.hash || '';

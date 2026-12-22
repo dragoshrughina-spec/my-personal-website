@@ -11,7 +11,7 @@ import { connectFriendBlocks } from './friend-blocks.js';
 import { clearRecord, showRecord } from './friend-record.js';
 import {
   friendsRpc, observeFriendsAuth, callGameRoom, localizeRoomError,
-  parseJoinHash, buildJoinUrl, clearJoinHash, isRoomCode, isRoomUuid,
+  parseJoinHash, buildJoinUrl, copyRoomText, clearJoinHash, isRoomCode, isRoomUuid,
   saveGameRoomPointer, loadGameRoomPointer, clearGameRoomPointer,
 } from './friend-session.js';
 
@@ -2582,7 +2582,7 @@ export function initFriendsPage({
   dom.xoCopyCodeBtn?.addEventListener('click', async () => {
     const code = state.waitingXoCode?.code;
     if (!code) return;
-    try { await win?.navigator?.clipboard?.writeText?.(code); } catch { /* fallback */ }
+    if (!await copyRoomText(code, t, win)) return;
     setStatus(dom.xoCodeStatus, t(`Код скопирован: ${code}`, `Code copied: ${code}`), 'ok');
   });
   dom.xoCopyLinkBtn?.addEventListener('click', async () => {
@@ -2590,7 +2590,7 @@ export function initFriendsPage({
     if (!waiting?.roomId || !waiting?.code) return;
     const link = buildJoinUrl('xo', waiting.roomId, waiting.code, win?.location);
     if (!link) return;
-    try { await win?.navigator?.clipboard?.writeText?.(link); } catch { /* fallback */ }
+    if (!await copyRoomText(link, t, win)) return;
     setStatus(dom.xoCodeStatus, t('Ссылка скопирована. Передай её сопернику.', 'Invite link copied. Share it with your opponent.'), 'ok');
   });
   dom.xoCancelCodeBtn?.addEventListener('click', () => {

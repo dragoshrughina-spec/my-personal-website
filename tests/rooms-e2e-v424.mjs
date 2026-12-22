@@ -79,6 +79,7 @@ try{
     await p.goto(origin+'/games.html');
     await p.waitForSelector('#netBoard .cell',{state:'attached'});
     await p.click('#netMode');
+    assert.ok(await p.locator('#netJoinConfirm').isHidden());
     await fits(p);
   }
   await a.click('#createRoom');
@@ -112,11 +113,29 @@ try{
   assert.equal(new URL(a.url()).hash,'');
   assert.equal((await get(b,'xo',next)).status,'waiting');
   await a.click('#netJoinCancelBtn');
+  await a.waitForSelector('#netJoinConfirm',{state:'hidden'});
   await b.click('#leaveRoom');
   await b.waitForSelector('#createRoom:enabled');
   await b.waitForFunction(()=>!sessionStorage.getItem('dragos.gameRoom.v1.xo'));
   assert.equal((await get(b,'xo',next)).status,'cancelled');
-  console.log('PASS X/O Games leading zero, F5, offline recovery, five moves, rematch, link dismissal and cancel');
+  await b.click('#createRoom');
+  await b.waitForSelector('#copyRoomLink');
+  const linked=(await saved(b,'xo')).roomId;
+  // Exercise the actual generated URL, with clipboard access denied.
+  await b.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:null}));
+  let link;
+  b.once('dialog',async dialog=>{link=dialog.defaultValue();await dialog.dismiss();});
+  await b.click('#copyRoomLink');
+  assert.ok(link?.startsWith(origin+'/games.html#join=xo.'+linked+'.0'));
+  await a.goto(link);
+  await a.waitForSelector('#netJoinConfirmBtn');
+  assert.equal(new URL(a.url()).hash,'');
+  assert.equal((await get(b,'xo',linked)).status,'waiting');
+  await a.click('#netJoinConfirmBtn');
+  await a.waitForSelector('#leaveRoom');
+  assert.equal((await saved(a,'xo')).roomId,linked);
+  assert.equal((await get(b,'xo',linked)).status,'playing');
+  console.log('PASS X/O Games leading zero, F5, offline recovery, five moves, new room, link confirmation and cancel');
 
   await Promise.all([goSea(a),goSea(b)]);
   await clickSea(a,'#seaCreateCode');

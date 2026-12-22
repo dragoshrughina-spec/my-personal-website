@@ -1,12 +1,12 @@
 // node tests/invite-ux-v424.mjs ABSOLUTE_PGLITE_PATH CHROMIUM_EXECUTABLE
 // Full v4.2.4 browser regression suite on isolated Multiplayer Preview + PGlite.
 // Covers:
-// 1) Two simultaneous Battleship friend invites -> exact room routing (?room=<uuid>), explicit Accept, invalid room guard.
+// 1) Concurrent friend and code Battleship rooms, exact inbox route and explicit Accept prompt.
 // 2) Battleship & X/O code rooms via real game_room RPC (create, 6-digit code, #join=<game>.<roomId>.<code> explicit confirm + hash cleanup,
 //    concurrent join race, CODE_UNAVAILABLE, RATE_LIMITED, no auto-friending, outsider NOT_FOUND).
 // 3) F5 recovery: waiting code room, Battleship 10x10 20-deck draft (with fleet privacy), and active X/O match (preserving turn without new room).
 // 4) Incoming X/O invite appears live in already-open Friends without F5.
-// 5) Full code-room matches for both X/O and Battleship, RU/EN parity, and 320/390/1280px layout.
+// 5) X/O win, Battleship surrender, RU/EN and 320/390/1280px. The 20-hit game is in rooms-e2e-v424.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { startPreview } from '../preview/multiplayer.mjs';
@@ -16,11 +16,9 @@ const preview = await startPreview({ engine: process.argv[2], port: 0 });
 const { origin, invitations } = preview;
 let browser;
 const problems = [];
-const active = [];
 
 const idle = p => p.locator('#battleshipGame:not([aria-busy=true])').waitFor();
 const roomId = p => new URL(p.url()).searchParams.get('room');
-const square = (board, i) => '#' + board + ' [data-cell="' + i + '"]';
 
 async function fit(page, rootSelector = '#battleshipGame') {
   assert.ok(await page.evaluate(sel => document.documentElement.scrollWidth <= innerWidth &&
@@ -45,7 +43,6 @@ async function login(user, width, locale) {
     return route.abort();
   });
   const page = await context.newPage();
-  active.push(page);
   page.on('pageerror', error => problems.push(user + ': ' + error.message));
   page.on('response', r => {
     if (r.status() >= 400) problems.push(user + ': ' + r.status() + ' ' + new URL(r.url()).pathname);
@@ -102,7 +99,7 @@ try {
   // Host F5 while waiting recovers waiting room + same 6-digit code.
   await a.reload();
   await a.locator('#xoCodeWait:not([hidden])').waitFor();
-  assert.equal((await a.textContent('#xoRoomCode')).trim(), xoCode);
+  assert.ok((await a.textContent('#xoRoomCode')).trim() === xoCode);
   const xoRoomId = await a.evaluate(() => JSON.parse(sessionStorage.getItem('dragos.gameRoom.v1.xo')).roomId);
   assert.ok(xoRoomId);
 

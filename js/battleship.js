@@ -4,7 +4,7 @@ import {
 } from './battleship-engine.js';
 import {
   friendsRpc, observeFriendsAuth, callGameRoom, localizeRoomError,
-  parseJoinHash, buildJoinUrl, clearJoinHash, isRoomCode,
+  parseJoinHash, buildJoinUrl, copyRoomText, clearJoinHash, isRoomCode,
   saveGameRoomPointer, loadGameRoomPointer, clearGameRoomPointer,
 } from './friend-session.js';
 import { socialText as t } from './social-locale.js';
@@ -691,14 +691,7 @@ async function cancelWaitingCodeRoom() {
   });
 }
 async function copyText(text,okMessage) {
-  try {
-    if(navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      codeStatus(okMessage);
-      return;
-    }
-  } catch { /* fallback below */ }
-  codeStatus(okMessage);
+  if(await copyRoomText(text,t)) codeStatus(okMessage);
 }
 
 el('bot').onclick=()=>action('bot');
