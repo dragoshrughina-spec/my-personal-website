@@ -232,6 +232,7 @@ async function request(action = 'list', id, { userOpened = false } = {}) {
   const deadline = setTimeout(() => abort.abort(), 12000);
   all.disabled = true;
   list.inert = true;
+  for (const itemBtn of list.querySelectorAll('button')) itemBtn.disabled = true;
   status.textContent = action === 'list' ? t('Загружаем уведомления…','Loading notifications…') : t('Сохраняем…','Saving…');
   try {
     const args = { p_action: action };
@@ -241,17 +242,19 @@ async function request(action = 'list', id, { userOpened = false } = {}) {
     if (error) throw error;
     if (!Array.isArray(data?.items) || !Number.isInteger(data.unread)) throw Error();
     const visibleItems = data.items.filter(item => targets.has(item.kind));
-    if (hasBattleshipSupport() && visibleItems.some(item => GAME_KINDS.has(item.kind))) {
-      try {
-        const sea = await friendsRpc(client, 'battleship', { p_action: 'list' }, abort.signal);
-        if (ticket !== sequence) return false;
-        cachedSeaRooms = !sea.error && Array.isArray(sea.data) ? sea.data : [];
-      } catch {
-        if (ticket !== sequence) return false;
+    if (action === 'list') {
+      if (hasBattleshipSupport() && visibleItems.some(item => GAME_KINDS.has(item.kind))) {
+        try {
+          const sea = await friendsRpc(client, 'battleship', { p_action: 'list' }, abort.signal);
+          if (ticket !== sequence) return false;
+          cachedSeaRooms = !sea.error && Array.isArray(sea.data) ? sea.data : [];
+        } catch {
+          if (ticket !== sequence) return false;
+          cachedSeaRooms = [];
+        }
+      } else {
         cachedSeaRooms = [];
       }
-    } else {
-      cachedSeaRooms = [];
     }
     list.replaceChildren(...visibleItems.map(entry));
     count.textContent = data.unread ? String(data.unread) : '';
