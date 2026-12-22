@@ -29,7 +29,7 @@
     <a class="account-entry" href="account.html">Войти</a>
     <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
   </div>
-  <nav class="dsv-nav-links" aria-label="Разделы">
+  <nav class="dsv-nav-links" aria-label="Разделы" data-en-aria-label="Sections">
     <a href="index.html" data-en="Home">Привет</a>
     <a href="links.html" data-en="Links">Ссылки</a>
     <a href="games.html" aria-current="page" data-en="Games">Сыграть</a>
@@ -68,14 +68,44 @@
           <path d="M57 182h51m34 1h18m54-1h55" stroke-width="4"/>
         </svg>
       </div>
-      <div class="sea-line sea-invite">
-        <label for="peer" data-en="Play a friend">С другом</label>
-        <select id="peer"></select>
-        <button id="invite" data-en="Invite">Пригласить</button>
-        <a href="friends.html" data-en="Find friends">Найти друзей</a>
+      <div class="sea-actions" aria-label="Варианты игры с другом" data-en-aria-label="Play with friends options">
+        <div class="sea-line sea-invite">
+          <label for="peer" data-en="Invite a friend">Пригласить друга</label>
+          <select id="peer"></select>
+          <button id="invite" data-en="Invite a friend">Пригласить друга</button>
+          <a href="friends.html" data-en="Find friends">Найти друзей</a>
+        </div>
+        <div class="sea-code-box" id="seaCodeControls">
+          <div class="sea-line">
+            <button type="button" id="seaCreateCode" class="primary" data-en="Create room">Создать комнату</button>
+            <form class="sea-join-form" id="seaJoinCodeForm" novalidate>
+              <input id="seaJoinCodeInput" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6-значный код" data-en-placeholder="6-digit code" aria-label="Код комнаты" data-en-aria-label="Room code">
+              <button type="submit" id="seaJoinCodeBtn" data-en="Join by code">Войти по коду</button>
+            </form>
+          </div>
+          <small data-en="A room code lets any signed-in player join without adding each other as friends. The code stays active for 10 minutes.">Код позволяет войти любому игроку с аккаунтом без добавления в друзья. Код действует 10 минут.</small>
+          <p id="seaCodeStatus" class="sea-code-status" role="status" aria-live="polite"></p>
+        </div>
+        <div class="sea-join-confirm" id="seaJoinConfirm" hidden>
+          <p id="seaJoinConfirmText" role="status" aria-live="polite"></p>
+          <div class="sea-line">
+            <button type="button" id="seaJoinConfirmBtn" class="primary" data-en="Confirm join">Войти в комнату</button>
+            <button type="button" id="seaJoinCancelBtn" data-en="Cancel">Отмена</button>
+          </div>
+        </div>
+        <div class="sea-code-wait" id="seaCodeWait" hidden>
+          <p class="sea-code-wait-head" data-en="Room created. Share the 6-digit code or link with your opponent:">Комната создана. Передай 6-значный код или ссылку сопернику:</p>
+          <div class="sea-line">
+            <strong id="seaRoomCode" class="sea-code-digits" aria-label="Код комнаты" data-en-aria-label="Room code"></strong>
+            <button type="button" id="seaCopyCode" data-en="Copy code">Скопировать код</button>
+            <button type="button" id="seaCopyLink" data-en="Copy link">Скопировать ссылку</button>
+            <button type="button" id="seaCancelCode" data-en="Cancel waiting">Отменить ожидание</button>
+          </div>
+          <small id="seaCodeExpires"></small>
+        </div>
       </div>
       <h2 data-en="Rooms and invitations">Комнаты и приглашения</h2>
-      <p id="roomHint" data-en="Refresh to see new invitations.">Чтобы увидеть новые приглашения, нажми «Обновить».</p>
+      <p id="roomHint" data-en="Press Sync to see new invitations.">Чтобы увидеть новые приглашения, нажми «Обновить».</p>
       <ul id="rooms"></ul>
       <h2 data-en="Your record">Твой счёт</h2>
       <p id="stats"></p>
@@ -112,7 +142,7 @@
           <button id="auto" data-en="Auto-place">Авторасстановка</button>
           <button id="ready" class="primary" data-en="Ready">Готов</button>
         </div>
-        <small data-en="Your fleet locks and is saved when you press Ready.">Нажми «Готов», чтобы сохранить и закрепить флот.</small>
+        <small data-en="Your draft is kept across a page reload. Press Ready to save and lock your fleet on the server.">Черновик сохранится при обновлении страницы. Нажми «Готов», чтобы сохранить и закрепить флот на сервере.</small>
       </section>
     </div>
     <p id="legend" data-en="• Miss   × Hit   ✹ Sunk   ·   Use arrow keys to move and Enter to select.">• Мимо   × Попадание   ✹ Потоплен   ·   Перемещайся стрелками, выбирай клавишей Enter.</p>
@@ -122,6 +152,7 @@
       <button id="cancel" data-en="Cancel game">Отменить игру</button>
       <button id="resign" data-en="Resign">Сдаться</button>
       <button id="rematch" class="primary" data-en="Rematch">Реванш</button>
+      <button id="newCodeRoom" class="primary" hidden data-en="New code room">Новая комната по коду</button>
       <small id="deadline"></small>
     </div>
   </section>

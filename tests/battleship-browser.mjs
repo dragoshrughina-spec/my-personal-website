@@ -38,7 +38,7 @@ async function login(user,width,locale) {
   await page.goto(origin);
   await page.fill('input[name=code]',invitations[user]);
   await page.click('form button');
-  await page.locator('#friendsGlobalBanner').filter({hasText:'Раздел друзей готов'}).waitFor();
+  await page.locator('#friendsGlobalBanner').filter({hasText:/Раздел друзей готов|Friends ready/}).waitFor();
   return page;
 }
 async function enter(page) {
@@ -70,7 +70,7 @@ try {
   await a.locator('#userSearchResults button').filter({hasText:'Добавить'}).first().click();
   await selected(a,'#outgoingRequestsList','@bobby');
   await b.reload();
-  await b.locator('#incomingRequestsList button').filter({hasText:'Принять'}).first().click();
+  await b.locator('#incomingRequestsList button').filter({hasText:/Принять|Accept/}).first().click();
   await selected(b,'#friendsList','@alice');
   for(const page of active) await enter(page);
   await screenshot(a,'lobby');
@@ -85,10 +85,8 @@ try {
   await b.click('nav a[href="friends.html"]');
   await b.click('#friendAlerts');
   await b.locator('#friendInboxList button').filter({hasText:'Game invitation'}).first().click();
-  await b.click('#battleshipInvites a');
-  await b.waitForSelector('#lobby');
-  await click(b,'#refresh');
-  await click(b,'#rooms button');
+  await b.waitForSelector('#accept');
+  assert.equal(roomId(b),id);
   await click(b,'#accept');
   await a.waitForSelector('#placement');
   await selected(a,'#connection','На связи');

@@ -16,8 +16,15 @@ const labels = {
 const glyph = mark => mark === 'X' ? '✕' : '◯';
 const points = n => String(n).replace('.', t(',', '.'));
 
-panel.lang = t('ru', 'en');
-for (const node of document.querySelectorAll('#soloPanel [data-en], #games .game-center [data-en]')) node.textContent = t(node.textContent, node.dataset.en);
+const lang = t('ru', 'en');
+panel.lang = lang;
+document.documentElement.lang = lang;
+if (lang === 'en') {
+  document.title = 'Games · DRAGOSVSEGDA';
+  for (const node of document.querySelectorAll('[data-en]')) node.textContent = node.dataset.en;
+  for (const node of document.querySelectorAll('[data-en-placeholder]')) node.setAttribute('placeholder', node.dataset.enPlaceholder);
+  for (const node of document.querySelectorAll('[data-en-aria-label]')) node.setAttribute('aria-label', node.dataset.enAriaLabel);
+}
 board.setAttribute('aria-label', t('Игровое поле', 'Board'));
 const cells = Array.from({ length: 9 }, (_, i) => {
   const cell = document.createElement('button');
