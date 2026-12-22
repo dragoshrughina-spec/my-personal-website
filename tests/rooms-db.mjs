@@ -134,6 +134,8 @@ try {
   const joined=await join(xo,key);
   assert.equal(joined.roomId,xo.roomId);
   assert.deepEqual(await join(xo,key),{...joined,replayed:true});
+  await assert.rejects(call('join','xo',{code:xo.code,id:xo.roomId,request:key}),/REQUEST_CONFLICT/);
+  await assert.rejects(call('join','xo',{code:'invalid',request:key}),/REQUEST_CONFLICT/);
   assert.deepEqual(await join(xo),unavailable);
   assert.equal((await read(joined.inviteId)).mark,'O');
   assert.deepEqual(await one("select public.friends_mvp('friends')"),[]);
@@ -207,10 +209,12 @@ try {
   assert.deepEqual(await call('join','xo',{code:'bad'}),unavailable);
   await db.exec('reset role');
   // Deterministic allocator test, fixture only. Force all retries to collide.
-  await db.exec(`create or replace function private_community.room_digits() returns text
+  await db.exec(`begin; create or replace function private_community.room_digits() returns text
     language sql set search_path='' as $$ select code from private_community.room_codes order by created_at limit 1 $$`);
   await login(david);
+  await db.exec('savepoint collision');
   await assert.rejects(call('create'),/CODE_BUSY/);
+  await db.exec('rollback to savepoint collision');
   await db.exec('reset role');
   await db.query("update private_community.room_codes set expires_at=now()-interval '25 hours' where id=$1",[xo.roomId]);
   await login(david);
@@ -220,6 +224,15 @@ try {
   assert.deepEqual(await call('join','xo',{id:xo.roomId,code:xo.code}),unavailable);
   assert.equal((await join(reused)).roomId,reused.roomId);
   console.log('PASS cancel, expiry, throttle/reset, creation quota, collision, reuse and stale URL rejection');
+
+  // Removing a guest cascades to their reservations. The surviving host
+  // already created five tickets and must not get two free slots back.
+  await db.exec('rollback; reset role');
+  await db.query('delete from public.community_profiles where user_id=$1',[carol]);
+  await login(alice);
+  await assert.rejects(get(xo),hidden);
+  assert.equal((await call('create')).error,'RATE_LIMITED');
+  console.log('PASS host quota survives deletion of the guest profile');
 } finally { await db.close(); }
 
 const preview=await createDatabase(process.argv[2]);
@@ -228,6 +241,7 @@ try {
   const rpc=(p,args)=>preview.rpc(p,'game_room',args);
   const args={p_action:'create',p_game:'xo',p_request:randomUUID()};
   assert.equal((await rpc(a,{...args,actor:b.id})).error.code,'INVALID_REQUEST');
+  assert.equal((await rpc(b,{...args,p_action:'join',p_code:123456})).error.code,'INVALID_REQUEST');
   const {data}=await rpc(a,args);
   const result=await rpc(b,{...args,p_request:randomUUID(),p_action:'join',p_code:data.code});
   assert.equal(result.data.roomId,data.roomId);

@@ -51,6 +51,10 @@ export async function createDatabase(engine) {
     if (name==='battleship' && Array.isArray(args.p_fleet)) {
       args={...args,p_fleet:JSON.stringify(args.p_fleet)};
     }
+    // PostgreSQL text parameters would silently coerce JSON numbers, losing leading zeros.
+    if (name==='game_room' && args.p_code!=null && typeof args.p_code!=='string') {
+      return {error:{code:'INVALID_REQUEST'}};
+    }
     const keys = Object.keys(args);
     const schema = allowed.get(name);
     if (!schema || !keys.every(k => schema.includes(k)) ||
