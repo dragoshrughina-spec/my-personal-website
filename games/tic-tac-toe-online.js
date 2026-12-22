@@ -220,13 +220,23 @@ async function movePreview(i){
 async function leavePreview({cancelServer=true,keepInfo=false}={}){
   stopPreviewPoll();
   const prev=previewRoom;
+  if(cancelServer&&prev?.status==='waiting'&&prev.roomId&&previewClient){
+    busy=true;
+    renderPreview();
+    try{
+      const res=await callGameRoom(previewClient,{action:'cancel',game:'xo',room:prev.roomId,request:crypto.randomUUID()},AbortSignal.timeout(12000));
+      if(previewRoom!==prev || prev.status!=='waiting') return;
+      if(!res.ok && !['NOT_FOUND','EXPIRED'].includes(res.code)){
+        $('netInfo').textContent=localizeRoomError(res.code,t);
+        await pollPreviewRoom();
+        return;
+      }
+    }finally{busy=false;renderPreview();}
+  }
   previewRoom=null;
   clearGameRoomPointer(storage,'xo');
   if(!keepInfo) $('netInfo').textContent='';
   renderPreview();
-  if(cancelServer&&prev?.status==='waiting'&&prev.roomId&&previewClient){
-    await callGameRoom(previewClient,{action:'cancel',game:'xo',room:prev.roomId,request:crypto.randomUUID()},AbortSignal.timeout(12000));
-  }
 }
 
 function consumeJoinHash(){

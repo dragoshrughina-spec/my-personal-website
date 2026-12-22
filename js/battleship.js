@@ -306,13 +306,8 @@ function clearWaitingCodeRoom({ clearPointer=true }={}) {
 function scheduleWaitPoll() {
   stopWaitPoll();
   if(!waitingCodeRoom || !actor || room || document.hidden || !navigator.onLine) return;
-  const expiresMs=Date.parse(waitingCodeRoom.expiresAt || '');
-  if(Number.isFinite(expiresMs) && expiresMs<=Date.now()) {
-    clearWaitingCodeRoom({ clearPointer:true });
-    codeStatus(localizeRoomError('EXPIRED',t));
-    return;
-  }
-  const delay=Number.isFinite(expiresMs)?Math.min(3000,Math.max(500,expiresMs-Date.now()+200)):3000;
+  // Only the server knows whether a join committed before the deadline.
+  const delay=3000;
   waitPollTimer=setTimeout(()=>void pollWaitingCodeRoom(),delay);
 }
 async function pollWaitingCodeRoom() {
@@ -320,7 +315,7 @@ async function pollWaitingCodeRoom() {
   const targetId=waitingCodeRoom.roomId;
   const version=epoch;
   const res=await callGameRoom(client,{ action:'get', game:'battleship', room:targetId },AbortSignal.timeout(12000));
-  if(version!==epoch || !waitingCodeRoom || waitingCodeRoom.roomId!==targetId || room) return;
+  if(version!==epoch || busy || !waitingCodeRoom || waitingCodeRoom.roomId!==targetId || room) return;
   if(!res.ok) {
     if(['NOT_FOUND','EXPIRED','ROUND_CLOSED','AUTH_REQUIRED','PROFILE_REQUIRED','RPC_UNAVAILABLE'].includes(res.code)) {
       clearWaitingCodeRoom({ clearPointer:true });
@@ -678,17 +673,22 @@ async function cancelWaitingCodeRoom() {
   if(busy || !actor || !waitingCodeRoom) return;
   const targetId=waitingCodeRoom.roomId;
   const request=crypto.randomUUID();
-  return run(async()=>{
+  let recheck=false;
+  await run(async()=>{
     const res=await callGameRoom(client,{ action:'cancel', game:'battleship', room:targetId, request },AbortSignal.timeout(15000));
     if(!res.ok && !['ROUND_CLOSED','NOT_FOUND','EXPIRED'].includes(res.code)) {
       codeStatus(localizeRoomError(res.code,t));
       throw Error(res.code);
     }
     return res;
-  },()=>{
+  },res=>{
+    if(waitingCodeRoom?.roomId!==targetId) return;
+    if(!res.ok && res.code==='ROUND_CLOSED') {recheck=true;return;}
     clearWaitingCodeRoom({ clearPointer:true });
     codeStatus(t('Ожидание комнаты отменено.','Room waiting cancelled.'));
   });
+  // openRoom uses run(), so reconcile only once the cancel releases busy.
+  if(recheck && waitingCodeRoom?.roomId===targetId) await pollWaitingCodeRoom();
 }
 async function copyText(text,okMessage) {
   if(await copyRoomText(text,t)) codeStatus(okMessage);

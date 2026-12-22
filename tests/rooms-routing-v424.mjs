@@ -1,6 +1,7 @@
 // Chromium: real local admission, isolated fault injection and offline Firebase SDK double.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {startPreview} from '../preview/multiplayer.mjs';
 
@@ -123,6 +124,49 @@ async function admissions(){
   await click(a,'#cancel');
   await phase(a,'Game cancelled');
   console.log('PASS explicit legacy adapter: direct Battleship create and cancel on local SQL');
+  await a.unroute(origin+'/api/rpc');
+  await lateCancel(a,b,'friends','xo','#xoCreateCodeBtn','#xoCancelCodeBtn','#friendRoom[open]');
+  await lateCancel(b,a,'games','xo','#createRoom','#leaveRoom','#netBoard button:enabled');
+  await lateCancel(a,b,'battleship','battleship','#seaCreateCode','#seaCancelCode','#placement');
+  console.log('PASS real join beats cancel: Friends, Games and Battleship recover the exact active room');
+  await click(a,'#auto');
+  await a.waitForSelector('#ready:enabled');
+  await a.context().clearCookies();
+  await a.evaluate(async()=>{try{await (await import('/js/community-session.js')).request('me');}catch{}});
+  await a.waitForURL(origin+'/login');
+  assert.equal(await a.evaluate(()=>sessionStorage.getItem('dragos.battleship.draft.v1')),null);
+  console.log('PASS expired Preview session: 401 clears fleet at login');
+}
+
+// Hold just the outgoing cancel until SQL admits the other player. Both
+// responses are from the real Preview. No client status is fabricated.
+async function lateCancel(host,guest,page,game,create,cancel,active){
+  await host.goto(origin+'/'+page+'.html');
+  if(page==='games') await host.click('#netMode');
+  await host.click(create);
+  await host.waitForSelector(cancel+':enabled');
+  const pointer=()=>host.evaluate(g=>JSON.parse(sessionStorage.getItem('dragos.gameRoom.v1.'+g)),game);
+  const {roomId}=await pointer();
+  const {code}=await rpc(host,'game_room',{p_action:'get',p_game:game,p_room:roomId});
+  const isCancel=req=>req.url()===origin+'/api/rpc' && req.postDataJSON().args?.p_action==='cancel';
+  let joined;
+  const delay=async route=>{
+    if(isCancel(route.request())){
+      joined=await rpc(guest,'game_room',{p_action:'join',p_room:roomId,p_code:code,p_game:game,p_request:randomUUID()});
+    }
+    return route.continue();
+  };
+  await host.route(origin+'/api/rpc',delay);
+  const response=host.waitForResponse(r=>isCancel(r.request()));
+  await host.click(cancel);
+  assert.equal((await (await response).json()).error.message,'ROUND_CLOSED');
+  await host.unroute(origin+'/api/rpc',delay);
+  assert.equal(joined.roomId,roomId);
+  await host.waitForSelector(active);
+  const saved=await pointer();
+  assert.equal(saved.roomId,roomId);
+  if(game==='xo') assert.equal(saved.inviteId,joined.inviteId);
+  else assert.equal(id(host),roomId);
 }
 
 // Stand-in for the three Firebase browser modules. Shared origin storage models

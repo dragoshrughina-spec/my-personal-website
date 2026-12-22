@@ -19,7 +19,7 @@ const login=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <body><main><h1>Multiplayer Preview</h1><p>Только тестовые данные. Не вводи личный пароль.<br>Test data only. Never enter your password.</p>
 <form method="post" autocomplete="off"><label>Одноразовый код / One-time code
 <input name="code" type="password" autocomplete="off" maxlength="64" required></label>
-<button>Войти / Sign in</button></form><p role="status"></p></main><script src="/login.js" defer></script></body></html>`;
+<button>Войти / Sign in</button></form><p role="status"></p></main><script src="/login.js" type="module"></script></body></html>`;
 
 export async function assets(live=false) {
   // Only the game may open a provider stream.
@@ -69,6 +69,7 @@ export async function assets(live=false) {
   cache.set('/js/battleship-network.js',await readFile(new URL('./battleship-network.js',import.meta.url)));
   cache.set('/js/pixel-network.js',await readFile(new URL('./pixel-network.js',import.meta.url)));
   cache.set('/js/realtime.js',await readFile(new URL('../../js/realtime.js',import.meta.url)));
+  cache.set('/js/game-storage.js',await readFile(new URL('./game-storage.js',import.meta.url)));
   cache.set('/login',login);
   cache.set('/login.js',await readFile(new URL('./login.js',import.meta.url)));
   cache.set('/js/community-session.js',await readFile(new URL('./client.js',import.meta.url)));

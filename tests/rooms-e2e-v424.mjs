@@ -186,7 +186,11 @@ try{
   const previous=room(b);
   await b.locator('[data-demo-banner] button').filter({hasText:'Sign out'}).click();
   await b.waitForURL(origin+'/login');
+  const checkClean=async()=>assert.deepEqual(await b.evaluate(()=>Object.keys(sessionStorage)
+    .filter(k=>/^dragos\.(battleship|gameRoom|friendRoom)\./.test(k))),[]);
+  await checkClean();
   await login('carol',null,null,b);
+  await checkClean();
   await goSea(b);
   assert.equal(room(b),null);
   assert.equal(await b.evaluate(()=>sessionStorage.getItem('dragos.battleship.draft.v1')),null);

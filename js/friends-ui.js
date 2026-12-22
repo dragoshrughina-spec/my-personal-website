@@ -922,13 +922,9 @@ export function initFriendsPage({
     cancelXoWaitPoll();
     if (state.destroyed || !state.waitingXoCode || !canUseSocialControls() || !hasServerRoomsSupport()) return;
     if (doc.hidden || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
-    const expiresMs = Date.parse(state.waitingXoCode.expiresAt || '');
-    if (Number.isFinite(expiresMs) && expiresMs <= Date.now()) {
-      clearXoWaitingState({ clearPointer: true });
-      setStatus(dom.xoCodeStatus, localizeRoomError('EXPIRED', t), 'error');
-      return;
-    }
-    const delay = Number.isFinite(expiresMs) ? Math.min(3000, Math.max(500, expiresMs - Date.now() + 200)) : 3000;
+    // A join before the deadline can commit after the local clock passes it.
+    // Only get() can distinguish that match from an expired waiting room.
+    const delay = 3000;
     state.xoWaitTimer = setTimeout(() => {
       state.xoWaitTimer = null;
       void pollWaitingXoCode();
@@ -1085,7 +1081,12 @@ export function initFriendsPage({
         AbortSignal.timeout(15000)
       );
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
-      if (!res.ok && !['ROUND_CLOSED', 'NOT_FOUND', 'EXPIRED'].includes(res.code)) {
+      if (state.waitingXoCode?.roomId !== targetId) return;
+      if (!res.ok && res.code === 'ROUND_CLOSED') {
+        await pollWaitingXoCode();
+        return;
+      }
+      if (!res.ok && !['NOT_FOUND', 'EXPIRED'].includes(res.code)) {
         setStatus(dom.xoCodeStatus, localizeRoomError(res.code, t), 'error');
         return;
       }
