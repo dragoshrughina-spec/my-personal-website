@@ -7,6 +7,7 @@ import { migrations } from '../../tests/fixtures/friends-migrations.mjs';
 const files = new Set([...migrations,'20261216010000_pixel_battle.sql','20261217010000_pixel_realtime.sql','20261219200000_pixel_delivery_recovery.sql','20261220010000_battleship.sql']);
 const fixture = path => readFile(new URL('../../'+path,import.meta.url),'utf8');
 const allowed = new Map([
+  ['room_invites',[]],
   ['game_room',['p_action','p_game','p_room','p_peer','p_code','p_request']],
   ['battleship',['p_action','p_room','p_peer','p_request','p_revision','p_fleet','p_x','p_y']],
   ['friends_mvp',['operation','handle','target','decision','game_id']],

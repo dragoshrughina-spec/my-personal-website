@@ -271,6 +271,7 @@ export function normalizeGameInvites(raw) {
     const status = String(item.status ?? 'pending').trim().toLowerCase() || 'pending';
     return {
       inviteId,
+      ...(isRoomUuid(item.roomId) ? { roomId:item.roomId.toLowerCase() } : {}),
       direction: direction === 'outgoing' ? 'outgoing' : 'incoming',
       gameId,
       gameMeta,
@@ -1833,7 +1834,18 @@ export function initFriendsPage({
       if (state.destroyed || epoch !== state.authEpoch || !canUseSocialControls()) return;
       const peer = state.friends.find(friend => friend.userId === inv.user.userId);
       if (peer) openGameInviteModal(peer, dom.quickInviteSubmit);
-    }, state.currentAuthUserId);
+    }, state.currentAuthUserId, { roomId:inv.roomId, via:'friend' });
+  }
+
+  async function answerXo(inv, action) {
+    if (!hasServerRoomsSupport()) return callFriendsApi(state.api, 'respondToGameInvite', inv.inviteId, action);
+    if (!isRoomUuid(inv.roomId)) throw new FriendsApiError('NOT_FOUND', localizeRoomError('NOT_FOUND', t));
+    const result = await callGameRoom(state.sessionClient,
+      { action, game:'xo', room:inv.roomId, request:crypto.randomUUID() }, AbortSignal.timeout(15000));
+    if (!result.ok) throw new FriendsApiError(result.code, localizeRoomError(result.code, t));
+    if (result.data.inviteId !== inv.inviteId || result.data.roomId !== inv.roomId) {
+      throw new FriendsApiError('NOT_FOUND', localizeRoomError('NOT_FOUND', t));
+    }
   }
 
   function addRoomAction(inv, actions) {
@@ -1896,7 +1908,7 @@ export function initFriendsPage({
             acceptBtn.disabled = true;
             declineBtn.disabled = true;
             try {
-              await callFriendsApi(state.api, 'respondToGameInvite', inv.inviteId, decision);
+              await answerXo(inv, decision);
               if (state.destroyed || actionEpoch !== state.authEpoch) return;
               setStatus(
                 dom.gameInvitesStatus,
@@ -1954,6 +1966,27 @@ export function initFriendsPage({
         let roomNote = null;
         if (inv.status === 'accepted' && inv.gameMeta.supported) {
           roomNote = addRoomAction(inv, actions);
+        } else if (inv.status === 'pending' && hasServerRoomsSupport() && inv.roomId) {
+          const cancel = createEl(doc, 'button', {
+            type:'button', className:'again friends-btn-danger friends-btn-sm',
+            text:t('Отозвать приглашение', 'Cancel invitation'),
+          });
+          const epoch = state.authEpoch;
+          cancel.addEventListener('click', async () => {
+            if (!canUseSocialControls() || epoch !== state.authEpoch) return;
+            cancel.disabled = true;
+            try {
+              await answerXo(inv, 'cancel');
+              if (state.destroyed || epoch !== state.authEpoch) return;
+              setStatus(dom.gameInvitesStatus, t('Приглашение отозвано.', 'Invitation cancelled.'), 'ok');
+              await refreshGameInvites({preserveStatus:true});
+            } catch (error) {
+              if (state.destroyed || epoch !== state.authEpoch) return;
+              cancel.disabled = false;
+              setStatus(dom.gameInvitesStatus, formatUserError(error, ERROR_MESSAGES.REQUEST_FAILED), 'error');
+            }
+          });
+          actions.append(cancel);
         }
         return createEl(
           doc,

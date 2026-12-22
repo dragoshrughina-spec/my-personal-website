@@ -136,6 +136,17 @@ begin
     'status',state,'expiresAt',deadline,'peer',peer);
 end $$;
 
+-- Use the existing filtered inbox as the sole source of visible invitations.
+-- Adding the reserved ID here also works with muted notifications and after F5.
+create function public.room_invites() returns jsonb
+language sql security definer set search_path='' as $$
+  select coalesce(jsonb_agg(i.item || jsonb_build_object('roomId',g.room_id) order by i.pos),'[]'::jsonb)
+  from jsonb_array_elements(public.friends_mvp('invites')) with ordinality as i(item,pos)
+  join private_community.friend_games g on g.id=(i.item->>'id')::uuid
+$$;
+revoke all on function public.room_invites() from public,anon,authenticated,service_role;
+grant execute on function public.room_invites() to authenticated;
+
 create function public.game_room(
   p_action text, p_game text, p_room uuid default null, p_peer uuid default null,
   p_code text default null, p_request uuid default null

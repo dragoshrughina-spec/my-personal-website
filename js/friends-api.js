@@ -47,7 +47,7 @@ export const DragosFriendsAPI = Object.freeze({
   sendFriendRequest: handle => call('send', { handle }),
   respondToFriendRequest: (target, decision) => call('respond', { target, decision }),
   removeFriend: target => call('remove', { target }),
-  listGameInvites: () => call('invites'),
+  listGameInvites: () => client?.roomAdmission==='game_room' ? call(null,{},'room_invites') : call('invites'),
   createGameInvite: (target, game_id) => call('invite', { target, game_id }),
   respondToGameInvite: (target, decision) => call('answer', { target, decision })
 });
