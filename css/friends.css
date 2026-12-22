@@ -924,3 +924,49 @@
 }
 #friendInboxList time { font-size: .83rem; color: var(--fr-ink-soft); }
 #friendInboxList strong { text-decoration: underline; }
+
+.friends-resume-bar:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  background: var(--mint);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.friends-resume-bar-copy {
+  min-width: 0;
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.friends-resume-bar-copy strong { display: block; font-size: 15px; }
+.friends-resume-bar-copy span { font-size: 14px; color: var(--ink); }
+.friends-resume-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.friends-battleship-box {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 12px;
+  background: var(--fr-surface-tint);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.friends-battleship-box > a {
+  font-weight: 700;
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+.friends-battleship-list {
+  margin: 0;
+}
+.friends-battleship-list a.again {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

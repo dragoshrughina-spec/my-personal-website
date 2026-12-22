@@ -12,7 +12,7 @@ export const policy = offline.replace("connect-src 'none'","connect-src 'self'")
 export const pagePolicy=(name,live)=>live && name==='pixel.html'
   ? policy.replace("connect-src 'self'","connect-src 'self' https://main.realtime.ably.net") : policy;
 const pages=['friends','chats','pixel','button','games','battleship'];
-const navigation=pages.slice(0,-1).map((page,i)=>'<a href="'+page+'.html">'+['Друзья','Чаты','Pixel Battle','Кнопка','Сыграть'][i]+'</a>').join('');
+const navigation=pages.slice(0,-1).map((page,i)=>'<a href="'+page+'.html" data-en="'+['Friends','Chats','Pixel Battle','Button','Games'][i]+'">'+['Друзья','Чаты','Pixel Battle','Кнопка','Сыграть'][i]+'</a>').join('');
 const login=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>DRAGOSVSEGDA · Multiplayer Preview</title>
 <style>body{font:1rem/1.6 system-ui;background:#f7f3ff;color:#231335}main{max-width:28rem;margin:10vh auto;padding:1rem}input,button{display:block;font:inherit;max-width:100%;box-sizing:border-box;padding:.65rem 1rem;border-radius:1rem;margin:.5rem 0}input{width:100%}button{background:#c9b8ff;color:inherit}</style></head>

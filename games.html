@@ -24,30 +24,30 @@
 <div class="wrap">
 
 <header class="site-navigation">
-  <a class="dsv-skip-link" href="#games">Перейти к содержимому</a>
+  <a class="dsv-skip-link" href="#games" data-en="Skip to content">Перейти к содержимому</a>
   <div class="dsv-nav-lead">
-    <a class="account-entry" href="account.html">Войти</a>
+    <a class="account-entry" href="account.html" data-en="Sign in">Войти</a>
     <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
   </div>
-  <nav class="dsv-nav-links" aria-label="Разделы">
-    <a href="index.html">Привет</a>
-    <a href="links.html">Ссылки</a>
-    <a href="games.html" aria-current="page">Сыграть</a>
-    <a href="posts.html">Посты</a>
-    <a href="chats.html">Чаты</a>
-    <a href="friends.html">Друзья</a>
+  <nav class="dsv-nav-links" aria-label="Разделы" data-en-aria-label="Sections">
+    <a href="index.html" data-en="Home">Привет</a>
+    <a href="links.html" data-en="Links">Ссылки</a>
+    <a href="games.html" aria-current="page" data-en="Games">Сыграть</a>
+    <a href="posts.html" data-en="Posts">Посты</a>
+    <a href="chats.html" data-en="Chats">Чаты</a>
+    <a href="friends.html" data-en="Friends">Друзья</a>
   </nav>
 </header>
 
-<main id="games" class="panel on"><h1>Сыграть</h1><div class="game-center">
-<section class="game-card"><h2>Крестики-нолики</h2><p>Три в ряд против бота или друга.</p><a href="#game">Играть ↓</a></section>
-<section class="game-card"><h2>Кнопка бессмысленности</h2><p>Каждое нажатие считается.</p><a href="button.html">Жать!</a></section>
+<main id="games" class="panel on"><h1 data-en="Games">Сыграть</h1><div class="game-center">
+<section class="game-card"><h2 data-en="Tic-Tac-Toe">Крестики-нолики</h2><p data-en="Three in a row against the bot or a friend.">Три в ряд против бота или друга.</p><a href="#game" data-en="Play ↓">Играть ↓</a></section>
+<section class="game-card"><h2 data-en="The Pointless Button">Кнопка бессмысленности</h2><p data-en="Every press counts.">Каждое нажатие считается.</p><a href="button.html" data-en="Press!">Жать!</a></section>
 <section class="game-card"><h2 data-en="Pixel Battle">Пиксель Батл</h2><p data-en="One shared canvas. One pixel per move.">Общее поле, один пиксель за ход.</p><a href="pixel.html" data-en="Play">Играть</a></section>
 <section class="game-card"><h2 data-en="Chess">Шахматы</h2><p data-en="Ratings and games on Chess.com and Lichess.">Рейтинги и партии на Chess.com и Lichess.</p><a href="chess.html" data-en="Profiles and games">Профили и игры</a></section>
 <section class="game-card"><h2 data-en="Battleship">Морской бой</h2><p data-en="Hide your fleet and challenge a friend or the bot.">Расставь флот и вызови друга или бота.</p><a href="battleship.html" data-en="Play">Играть</a></section></div><section id="game">
-  <h2>Крестики-нолики</h2>
-  <div class="online-controls"><button class="again" id="soloMode">Против бота</button><button class="again" id="netMode">С другом</button></div>
-<div id="netPanel" hidden><div class="online-controls"><button class="again" id="createRoom">Создать комнату</button><input id="roomInput" maxlength="6" placeholder="Код комнаты" aria-label="Код комнаты"><button class="again" id="joinRoom">Войти</button><button class="again" id="leaveRoom" hidden>Выйти</button></div><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden>Новая партия</button></div>
+  <h2 data-en="Tic-Tac-Toe">Крестики-нолики</h2>
+  <div class="online-controls"><button class="again" id="soloMode" data-en="Vs Bot">Против бота</button><button class="again" id="netMode" data-en="With a friend">С другом</button></div>
+<div id="netPanel" hidden><div class="online-controls room-actions-bar"><a class="again" id="inviteFriendLink" href="friends.html" data-en="Invite a friend">Пригласить друга</a><button class="again" id="createRoom" data-en="Create room">Создать комнату</button><input id="roomInput" maxlength="6" placeholder="Код комнаты" data-en-placeholder="Room code" aria-label="Код комнаты" data-en-aria-label="Room code"><button class="again" id="joinRoom" data-en="Join by code">Войти по коду</button><button class="again" id="leaveRoom" hidden data-en="Leave">Выйти</button></div><p class="room-actions-hint" data-en="Invite a friend for a private match in Friends, or use a 6-digit code room here.">Пригласи друга в приватную партию в «Друзьях» или используй здесь комнату по 6-значному коду.</p><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden data-en="New round">Новая партия</button></div>
 <div id="soloPanel">
   <div class="bot-settings">
     <label><span data-en="Difficulty">Сложность</span>
@@ -95,7 +95,7 @@
 </div>
 </section></main>
 
-<footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
+<footer class="dsv-footer"><p class="dsv-footer-copy" data-en="© 2026 — Dragos. Made out of boredom.">© 2026 — Драгош. Сделано от скуки.</p></footer>
 </div>
 <script type="module" src="games/tic-tac-toe.js"></script>
 <script type="module" src="games/tic-tac-toe-online.js"></script>

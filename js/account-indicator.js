@@ -1,3 +1,5 @@
+import { socialText as t } from './social-locale.js';
+
 const entry = document.querySelector('.account-entry');
 let request = 0;
 let userId;
@@ -6,11 +8,11 @@ function show(state, label) {
   entry.dataset.accountState = state;
   entry.textContent = label;
   entry.setAttribute('aria-busy', String(state === 'loading'));
-  if (state === 'signed-in') entry.setAttribute('aria-label', 'Вход выполнен. Аккаунт ' + label);
+  if (state === 'signed-in') entry.setAttribute('aria-label', t('Вход выполнен. Аккаунт ', 'Signed in. Account ') + label);
   else entry.removeAttribute('aria-label');
 }
 
-show('loading', 'Проверяем вход…');
+show('loading', t('Проверяем вход…', 'Checking sign-in…'));
 
 try {
   const { client } = await import('./community-session.js');
@@ -24,12 +26,12 @@ try {
       if (data?.display_name?.trim() && data?.username) {
         const badge = await client.rpc('profile_is_site_owner', { profile_id: id });
         if (revision !== request) return;
-        show('signed-in', (badge.data === true ? '👑 Владелец сайта ' : '') + (data.avatar || '🐾') + ' @' + data.username);
+        show('signed-in', (badge.data === true ? t('👑 Владелец сайта ', '👑 Site owner ') : '') + (data.avatar || '🐾') + ' @' + data.username);
       } else {
-        show('incomplete', 'Завершить регистрацию');
+        show('incomplete', t('Завершить регистрацию', 'Finish sign-up'));
       }
     } catch {
-      if (revision === request) show('unavailable', 'Аккаунт');
+      if (revision === request) show('unavailable', t('Аккаунт', 'Account'));
     }
   }
 
@@ -39,10 +41,10 @@ try {
     userId = id;
     const revision = ++request;
     if (!id) {
-      show('guest', 'Войти');
+      show('guest', t('Войти', 'Sign in'));
       return;
     }
-    show('loading', 'Проверяем профиль…');
+    show('loading', t('Проверяем профиль…', 'Checking profile…'));
     // Supabase locks its auth client while notifying listeners.
     setTimeout(() => {
       if (revision === request) void refreshProfile(id, revision);
@@ -53,5 +55,5 @@ try {
     if (userId) void refreshProfile(userId, ++request);
   });
 } catch {
-  show('unavailable', 'Аккаунт');
+  show('unavailable', t('Аккаунт', 'Account'));
 }
