@@ -41,7 +41,7 @@ async function login(user, width, locale) {
   context.setDefaultTimeout(12000);
   await context.route('**/*', route => {
     if (new URL(route.request().url()).origin === origin) return route.continue();
-    problems.push('Unexpected external request: ' + route.request().url());
+    problems.push('Unexpected external request');
     return route.abort();
   });
   const page = await context.newPage();
@@ -81,12 +81,14 @@ try {
   await a.fill('#userSearchInput', '@bobby');
   await a.click('#userSearchSubmit');
   await a.locator('#userSearchResults button').filter({ hasText: 'Добавить' }).first().click();
+  await a.locator('#outgoingRequestsList').filter({hasText:'@bobby'}).waitFor();
   await c.fill('#userSearchInput', '@bobby');
   await c.click('#userSearchSubmit');
   await c.locator('#userSearchResults button').filter({ hasText: 'Добавить' }).first().click();
+  await c.locator('#outgoingRequestsList').filter({hasText:'@bobby'}).waitFor();
   await b.reload();
   await b.locator('#incomingRequestsList button').filter({ hasText: 'Accept' }).first().click();
-  await b.waitForTimeout(250);
+  await b.locator('#incomingRequestsList button').filter({hasText:'Accept'}).nth(1).waitFor({state:'detached'});
   await b.locator('#incomingRequestsList button').filter({ hasText: 'Accept' }).first().click();
   await b.locator('#friendsList').filter({ hasText: '@alice' }).waitFor();
   await b.locator('#friendsList').filter({ hasText: '@carol' }).waitFor();
@@ -166,7 +168,8 @@ try {
   // 2) Live incoming X/O friend invite arrives in already-open Friends without F5.
   await b.goto(origin + '/friends.html');
   await b.locator('#friendsGlobalBanner').filter({ hasText: 'Friends ready' }).waitFor();
-  await a.selectOption('#inviteFriendSelect', { label: /@bobby/ });
+  const invitee=await a.locator('#inviteFriendSelect option').filter({hasText:'@bobby'}).getAttribute('value');
+  await a.selectOption('#inviteFriendSelect', invitee);
   await a.click('#quickGameInviteSubmit');
   await b.locator('#incomingGameInvites').filter({ hasText: '@alice' }).waitFor({ timeout: 16000 });
   await b.locator('#incomingGameInvites button').filter({ hasText: 'Decline' }).first().click();
