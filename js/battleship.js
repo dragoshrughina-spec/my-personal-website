@@ -269,7 +269,7 @@ function stopWaitPoll() {
   waitPollTimer=null;
 }
 function renderPendingLinkJoin() {
-  const activeConfirm=Boolean(pendingLinkJoin && actor && !room);
+  const activeConfirm=Boolean(client?.roomAdmission==='game_room' && pendingLinkJoin && actor && !room);
   show('seaJoinConfirm',activeConfirm);
   if(activeConfirm) {
     say('seaJoinConfirmText',t(
@@ -516,10 +516,16 @@ async function run(task,accept,{keepNotice=false}={}) {
 const openRoom=(id,opts)=>run(async()=>{
   const snap=await rpc('snapshot',{p_room:id});
   if(!snap || String(snap.id || '').toLowerCase()!==String(id).trim().toLowerCase()) throw Error('NOT_FOUND');
+  // A deep link or reload after completion can have no session pointer.
+  if(client.roomAdmission==='game_room' && snap.peer && !roomVia.has(snap.id)) {
+    const meta=await callGameRoom(client,{action:'get',game:'battleship',room:snap.id},AbortSignal.timeout(12000));
+    if(!meta.ok) throw Error(meta.code);
+    roomVia.set(snap.id,meta.data.via);
+  }
   return snap;
 },apply,opts);
 async function restoreSavedRoomIfAny() {
-  if(room || waitingCodeRoom || pendingLinkJoin) return false;
+  if(client.roomAdmission!=='game_room' || room || waitingCodeRoom || pendingLinkJoin) return false;
   const saved=loadGameRoomPointer(draftStorage,'battleship',actor);
   if(!saved) return false;
   const version=epoch;
@@ -583,22 +589,21 @@ function action(kind,extra={}) {
     apply(data);
   });
 }
-async function roomAdmissionAction(kind,params,legacyFallback) {
+async function roomAdmissionAction(kind,params,legacyAction) {
   if(busy || !actor) return;
   const request=crypto.randomUUID();
   const version=epoch;
   return run(async()=>{
+    if(client.roomAdmission==='legacy') return {snapshot:await legacyAction(request)};
+    if(client.roomAdmission!=='game_room') throw Error('RPC_UNAVAILABLE');
     let res=await callGameRoom(client,{ ...params, action:kind, game:'battleship', request },AbortSignal.timeout(15000));
     if(!res.ok && res.code==='UNAVAILABLE' && version===epoch && navigator.onLine) {
       res=await callGameRoom(client,{ ...params, action:kind, game:'battleship', request },AbortSignal.timeout(15000));
     }
-    if(!res.ok && res.rpcMissing && typeof legacyFallback==='function') {
-      return { legacy:true, snapshot:await legacyFallback(request) };
-    }
     if(!res.ok) throw Error(res.code);
     const snap=await rpc('snapshot',{p_room:res.data.roomId});
     if(!snap || String(snap.id || '').toLowerCase()!==res.data.roomId.toLowerCase()) throw Error('NOT_FOUND');
-    return { legacy:false, meta:res.data, snapshot:snap };
+    return { meta:res.data, snapshot:snap };
   },result=>{
     if(['accept','decline','cancel'].includes(kind)) clearRoomDraft(draftStorage);
     if(result.meta?.roomId && result.meta.via) roomVia.set(result.meta.roomId.toLowerCase(),result.meta.via);
@@ -606,7 +611,7 @@ async function roomAdmissionAction(kind,params,legacyFallback) {
   });
 }
 async function createCodeRoom() {
-  if(busy || !actor || waitingCodeRoom) return;
+  if(client?.roomAdmission!=='game_room' || busy || !actor || waitingCodeRoom) return;
   const request=crypto.randomUUID();
   const version=epoch;
   codeStatus('');
@@ -632,6 +637,7 @@ async function createCodeRoom() {
   });
 }
 async function joinCodeRoom({ roomId, code }) {
+  if(client?.roomAdmission!=='game_room') return;
   if(busy || !actor) return;
   const normalizedCode=String(code ?? '').trim();
   if(!isRoomCode(normalizedCode)) {
@@ -829,6 +835,7 @@ consumeJoinHash();
 
 try {
   ({client,openStream}=await import('./battleship-network.js'));
+  show('seaCodeControls',client?.roomAdmission==='game_room');
   if(!client) {
     el('refresh').disabled=true;
     notice(t('Для игры нужен сервер. Используй Multiplayer Preview.','This game needs a server. Use Multiplayer Preview.'));
@@ -862,4 +869,3 @@ try {
 } catch {
   notice(t('Не удалось подключиться. Обнови страницу.','Could not connect. Reload this page.'));
 }
-

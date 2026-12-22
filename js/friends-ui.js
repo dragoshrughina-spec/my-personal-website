@@ -531,7 +531,7 @@ export function initFriendsPage({
   function hasServerRoomsSupport() {
     return Boolean(
       dom.battleshipInvites &&
-      state.sessionClient &&
+      state.sessionClient?.roomAdmission === 'game_room' &&
       typeof state.sessionClient.rpc === 'function' &&
       !state.sessionClient.simulatedOpponent
     );
@@ -1178,9 +1178,7 @@ export function initFriendsPage({
         AbortSignal.timeout(15000)
       );
       if (res.ok) return res.data;
-      if (!res.rpcMissing) {
-        throw new FriendsApiError(res.code, localizeRoomError(res.code, t));
-      }
+      throw new FriendsApiError(res.code, localizeRoomError(res.code, t));
     }
     return callFriendsApi(state.api, 'createGameInvite', friendUserId, gameId);
   }

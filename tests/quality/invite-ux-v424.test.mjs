@@ -451,4 +451,3 @@ test('v4.2.4 game_room contract helpers parse/clean #join hash, preserve leading
   clearGameRoomPointer(store, 'xo');
   assert.equal(loadGameRoomPointer(store, 'xo', UUID_A), null);
 });
-

@@ -17,7 +17,7 @@ const symbol=(r,u)=>!r?null:r.x===u?(r.round%2===0?'X':'O'):r.o===u?(r.round%2==
 const buttons=Array.from({length:9},(_,i)=>{const b=document.createElement('button');b.className='cell';b.setAttribute('aria-label',t('Клетка ','Cell ')+(i+1));b.disabled=true;b.onclick=()=>handleCellClick(i);$('netBoard').append(b);return b});
 
 function useServerRooms(){
-  return Boolean(previewRoom || pendingLink || isPreviewRoomsEnv());
+  return isPreviewRoomsEnv();
 }
 function stopPreviewPoll(){clearTimeout(previewPoll);previewPoll=null;}
 function showNetPanel(){$('soloPanel').hidden=true;$('netPanel').hidden=false;}
@@ -116,7 +116,9 @@ async function syncPreviewBoard(){
     if(previewRoom!==target) return;
     const code=err?.code==='P0001'?err.message:(err?.code||err?.message||'UNAVAILABLE');
     $('netInfo').textContent=localizeRoomError(code,t);
-    if(['NOT_FOUND','EXPIRED','AUTH_REQUIRED','PROFILE_REQUIRED'].includes(code)) clearGameRoomPointer(storage,'xo');
+    if(['NOT_FOUND','EXPIRED','AUTH_REQUIRED','PROFILE_REQUIRED'].includes(code)){
+      await leavePreview({cancelServer:false,keepInfo:true});
+    }else schedulePreviewPoll();
   }
 }
 
@@ -231,6 +233,7 @@ function consumeJoinHash(){
   const parsed=parseJoinHash(location.hash);
   if(!parsed) return;
   clearJoinHash();
+  if(!isPreviewRoomsEnv()) return;
   showNetPanel();
   if(!parsed.ok){
     pendingLink=null;renderJoinConfirm();
@@ -248,7 +251,7 @@ function consumeJoinHash(){
 }
 
 async function restorePreviewIfAny(){
-  if(!isPreviewRoomsEnv()) return;
+  if(!isPreviewRoomsEnv() || pendingLink) return;
   try{
     const client=await ensurePreviewClient();
     if(!client||!previewActor) return;
@@ -313,5 +316,9 @@ if($('netJoinCancelBtn')){$('netJoinCancelBtn').onclick=()=>{pendingLink=null;re
 window.addEventListener('hashchange',consumeJoinHash);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreviewPoll();else if(previewRoom)schedulePreviewPoll();});
 window.addEventListener('pagehide',stopPreviewPoll);
+window.addEventListener('online',()=>{
+  if(previewRoom?.status==='waiting') void pollPreviewRoom();
+  else if(previewRoom?.status==='playing') void syncPreviewBoard();
+});
 consumeJoinHash();
 void restorePreviewIfAny();

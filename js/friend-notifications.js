@@ -329,7 +329,7 @@ async function request(action = 'list', id, { userOpened = false } = {}) {
     if (error) throw error;
     if (!Array.isArray(data?.items) || !Number.isInteger(data.unread)) throw Error();
     const visibleItems = data.items.filter(item => targets.has(item.kind));
-    if (visibleItems.some(item => typeof item?.game === 'string' && item.game.trim() !== '')) {
+    if (client?.roomAdmission === 'game_room' || visibleItems.some(item => typeof item?.game === 'string' && item.game.trim() !== '')) {
       enrichedContractSeen = true;
     }
     if (action === 'list') {

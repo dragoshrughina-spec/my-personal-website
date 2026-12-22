@@ -25,6 +25,7 @@ banner.append(' · @'+profile.username+' ',logout);
 window.addEventListener('pageshow',event=>{ if(event.persisted) location.reload(); });
 
 export const client={
+  roomAdmission:'game_room',
   auth:{
     async getSession(){ return {data:{session}}; },
     onAuthStateChange(fn){

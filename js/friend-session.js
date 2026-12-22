@@ -146,16 +146,8 @@ export function clearJoinHash(win) {
   }
 }
 
-export function isPreviewRoomsEnv(doc, storage) {
-  try {
-    const d = doc || (typeof document !== 'undefined' ? document : null);
-    if (d?.querySelector?.('[data-demo-banner]')) return true;
-  } catch { /* ignore */ }
-  try {
-    const s = storage || (typeof window !== 'undefined' ? window.localStorage : null);
-    if (s?.getItem?.('dragosvsegda-preview-config')) return true;
-  } catch { /* ignore */ }
-  return false;
+export function isPreviewRoomsEnv(doc = globalThis.document) {
+  return doc?.body?.dataset.roomPreview === 'local';
 }
 
 function normalizeRoomErrorCode(raw) {
@@ -357,4 +349,3 @@ export function clearGameRoomPointer(storage, game) {
   if (!storage || !ROOM_GAMES.has(game)) return;
   try { storage.removeItem(ROOM_STORAGE_PREFIX + game); } catch { /* ignore */ }
 }
-

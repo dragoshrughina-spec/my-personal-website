@@ -23,7 +23,7 @@ const allowed = new Map([
   ['save_button_batch',['batch_id','clicks','expected_player']]
 ]);
 
-export async function createDatabase(engine) {
+export async function createDatabase(engine,prepareFixture) {
   const { PGlite } = await import(pathToFileURL(engine));
   const db = new PGlite();
   const players = ['alice','bobby','carol'].map((username,i) => ({
@@ -43,6 +43,7 @@ export async function createDatabase(engine) {
       await db.query("insert into public.chat_applications(user_id,status) values ($1,'approved')",[p.id]);
       if (p !== players[2]) await db.query('insert into private_community.legend_members(user_id) values($1)',[p.id]);
     }
+    await prepareFixture?.(db);
   } catch (error) { await db.close(); throw error; }
 
   // Only server-owned allowlists supply SQL identifiers. Actor comes exclusively
