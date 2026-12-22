@@ -29,7 +29,7 @@ jobs:
 
   friends:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
@@ -40,6 +40,27 @@ jobs:
       - name: Local database and browser drivers in runner temp
         run: |
           npm install --prefix "$RUNNER_TEMP/qa" --no-save --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1 playwright@1.58.2 pg@8.16.3
+      # Push on codex/v424-integration already matches codex/*integration*.
+      # Keep the room checks visible even if a later legacy browser test fails.
+      - name: Rooms | disposable PostgreSQL concurrency
+        run: node tests/rooms-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
+      - name: Rooms | PGlite and Preview RPC contract
+        run: node tests/rooms-db.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js"
+      - name: Rooms | Chromium HTTP sessions on loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/qa/node_modules"
+          export PLAYWRIGHT_PATH="$tools/playwright/index.js"
+          node tests/rooms-browser.mjs "$tools/@electric-sql/pglite/dist/index.js" "$(command -v google-chrome)"
+      - name: Rooms | invite UX when the frontend has landed
+        if: hashFiles('tests/invite-ux-v424.mjs') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/qa/node_modules"
+          export PLAYWRIGHT_PATH="$tools/playwright/index.js"
+          node tests/invite-ux-v424.mjs "$tools/@electric-sql/pglite/dist/index.js" "$(command -v google-chrome)"
       - name: Friends concurrency on a disposable loopback PostgreSQL cluster
         shell: bash
         run: |
