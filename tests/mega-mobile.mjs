@@ -39,12 +39,12 @@ try {
     await viewport(390,844);
     await page.goto(base+'friends.html');
     await page.waitForSelector('#friendsList button');
-    await page.locator('#friendsList button').filter({hasText:'Профиль'}).first().tap();
+    await page.locator('#friendsList button').filter({hasText:/Профиль|Profile/}).first().tap();
     await visible('#friendProfileDialog',0,26);
     await page.tap('#profileDialogInviteBtn');
     await visible('#gameInviteDialog',0,26);
     await page.tap('#inviteDialogCancelBtn');
-    await page.locator('#incomingGameInvites button').filter({hasText:'Принять'}).tap();
+    await page.locator('#incomingGameInvites button').filter({hasText:/Принять|Accept/}).tap();
     await page.waitForSelector('#friendRoomBoard [data-value=X]');
     await viewport(844,390,40);
     await visible('#friendRoom',40,26);
