@@ -73,6 +73,7 @@ node tests/button-integration.mjs $pg $edge
 node tests/pixel-db.mjs $pg
 node tests/pixel-browser.mjs $edge
 node tests/pixel-admin.mjs $edge
+node tests/pixel-owner-flow.mjs $pg $edge
 node tests/multiplayer-preview.mjs $pg $edge
 node tests/chess-browser.mjs $edge
 node tests/preview-auth.mjs $edge
@@ -122,3 +123,37 @@ node tests/pixel-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_m
 - Кнопка использует IndexedDB для пакетов и BroadcastChannel для уведомления соседних вкладок. Перед переходом со старого тестового клиента закройте прежние вкладки. Тест проверяет перенос очереди, одновременные вкладки, ответ после записи, пропадание сети, рейтинг и границы сервера. Старый localStorage не используется для совместной записи очереди.
 - [Pixel Battle](PIXEL_API_CONTRACT.md) проверяется на PGlite и независимых PostgreSQL-соединениях. Для мобильного теста нужен Chromium с эмуляцией безопасных зон CDP. Проверяются касания, поворот, вырезы и изменение доступной высоты. Это не проверка клавиатуры ОС, физического iPhone или Android.
 - Шахматные платформы заменены перехватом запросов. Проверяются формат данных, кнопка явного запроса, кэш, отсутствие пользовательских заголовков, 403/404/429, отсроченная сессия и выход. Для интеграции использованы [Chess.com PubAPI](https://www.chess.com/news/view/published-data-api), [Lichess API](https://lichess.org/api) и [рекомендации Lichess](https://lichess.org/page/api-tips). Имена не подтверждают владельца. Вызов другу оформляется на самой платформе. Для последующего доступа от имени игрока нужен отдельный адаптер официального OAuth с PKCE S256, state, явным согласием и отзывом. Токены площадок не должны попадать в очередь кнопки, настройки шахмат, URL или журналы.
+
+## 4.2.2.4 · повторный вход и контроль интервала
+
+Локально запустить из корня `node tests/pixel-turns-postgres.mjs "<postgres-bin>" "<node_modules/pg>"`. Нужны существующие тестовые зависимости PostgreSQL. Облачные настройки не используются. Занимает чуть больше 60 секунд. Два игрока в отдельных соединениях, исходная клетка от двух участников фикстуры. Предыдущий тест блокировки сейчас дополнен блокировкой между запросами одной сессии. Проверяются сохранность поля и точное число конвертов. Функция `verifyTurns` принимает только проверенные адаптеры чтения и хода. Она не выдаёт сессий.
+
+Вариант обработчика исключительно для отдельной приёмки владельца собирается из сверенного экспорта Preview v6. Штатная команда без последнего флага по-прежнему собирает v12. Вариант разрешает владельцу чтение list и history для панели и две команды изменения cooldown и undo, отвергает локальный игровой Origin 8799, неоднозначный режим и отсутствие разрешённого Origin. Подписанный UID определяет сервер.
+
+```sh
+node preview/pixel-staging-edge.mjs "$base" "$out" --owner-controls
+deno check --cached-only --lock=deno.lock --frozen "$out/index.ts"
+deno test --cached-only --lock=deno.lock --frozen --deny-net \
+  --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ABLY_PIXEL_KEY,ABLY_PIXEL_PREFIX,ABLY_PIXEL_DRAIN_SECRET \
+  --allow-read="$base,$out" tests/pixel-staging-handler.test.ts -- "$baseURL" "$outURL" --owner-controls
+```
+
+base — путь к index.ts v6, out — новый каталог. baseURL и outURL — абсолютные file: URL соответствующих index.ts. В тесте используются временные RSA-ключи, подмена ответов JWKS и RPC, сеть запрещена. Исходники экспортированного Preview и локальный ввод ключа не переносить в Git. Для проверки реальных действий нужны вход владельца тестового Firebase и отдельный контролируемый запуск. Использовать только новые синтетические ходы, сохранить исходный интервал. Не повторять одноразовую настройку профилей.
+
+### Изолированная проверка через панель и две игровые страницы
+
+`node tests/pixel-owner-flow.mjs "$pg" "$edge"` запускает три контекста Playwright и одноразовый PGlite на loopback. Используются локальные страницы, SQL, очередь и поток SSE. Роли синтетические, обработчик Playwright направляет команды владельца во внутренний `pixelControl`. Новый HTTP-маршрут на сервере не создаётся. Проверяются разные клетки, смена интервала в обе стороны, перекраска, выбор одного хода в истории, его отмена, цвет на обоих полях, счёт, восстановление 60 секунд и перезагрузка узкой вкладки.
+
+Для дополнительной сверки десяти операций панели с собранным выше обработчиком выполните в PowerShell с установленными путями. Переменная `$pg` указывает на PGlite dist/index.js, `$edge` на исполняемый файл браузера. Используйте только локальный вывод этого сценария. В stdout с `--trace` идут исключительно параметры и результаты синтетических операций. Не подставляйте данные облачных сессий.
+
+```powershell
+$trace = node tests/pixel-owner-flow.mjs $pg $edge --trace
+if ($LASTEXITCODE -ne 0) { throw 'pixel-owner-flow' }
+$trace | deno test --cached-only --lock=deno.lock --frozen --deny-net `
+  --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ABLY_PIXEL_KEY,ABLY_PIXEL_PREFIX,ABLY_PIXEL_DRAIN_SECRET `
+  "--allow-read=$base,$out" tests/pixel-staging-handler.test.ts -- `
+  ([uri]$base).AbsoluteUri ([uri]"$out/index.ts").AbsoluteUri --owner-controls --ui-replay
+if ($LASTEXITCODE -ne 0) { throw 'pixel-staging-handler' }
+```
+
+Повтор в Deno проверяет соответствие операций и аргументов вызовам RPC и точность передачи ответов. Результаты берутся из локального SQL-прогона. Связь браузера с облачной функцией здесь не проверяется.

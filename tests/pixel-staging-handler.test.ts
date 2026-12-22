@@ -1,7 +1,7 @@
 // Run explicitly with --deny-net, the real exported v6 and the generated file (file: URLs).
 // Deno.serve is captured, not bound. Only upstream dependencies are simulated.
 import assert from "node:assert/strict";
-import { SignJWT, jwtVerify } from "npm:jose@6";
+import { SignJWT, jwtVerify, generateKeyPair, exportJWK } from "npm:jose@6";
 
 const local = "http://127.0.0.1:8799";
 const existing = ["http://localhost:8765","https://dragosvsegda-account-preview.dragoshrughina.workers.dev"];
@@ -36,6 +36,16 @@ Deno.test("exported Preview v6 + Pixel overlay: isolated HTTP contracts", async 
   const userJWT=(ttl:number)=>new SignJWT({role:"authenticated"}).setSubject(uid)
     .setProtectedHeader({alg:"HS256"}).setExpirationTime(Math.floor(Date.now()/1000)+ttl).sign(authKey);
   const valid=await userJWT(120), expired=await userJWT(-10);
+  const ownerPackage=Deno.args[2]==="--owner-controls";
+  const source=ownerPackage?await Deno.readTextFile(new URL(newFile)):"";
+  const pinned=source.match(/const owner = preview \? "([^"]+)"/)?.[1];
+  const project=source.match(/const firebaseProject = preview \? "([^"]+)"/)?.[1];
+  const pair=await generateKeyPair("RS256");
+  const jwk={...await exportJWK(pair.publicKey),alg:"RS256",kid:"local-test"};
+  const ownerCalls:string[]=[];
+  // Optional in-memory transcript from the isolated UI + PostgreSQL fixture.
+  type Interaction={operation:string;args:Record<string,unknown>;result:unknown};
+  let replay:Interaction|undefined;
   const calls:string[]=[];
   const violations:string[]=[];
   try {
@@ -47,6 +57,9 @@ Deno.test("exported Preview v6 + Pixel overlay: isolated HTTP contracts", async 
       const rpc=url.pathname.split("/").at(-1)!;
       const auth=req.headers.get("authorization");
       const key=req.headers.get("apikey");
+      if(ownerPackage && req.method==="GET" &&
+        url.href==="https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com")
+        return Response.json({keys:[jwk]});
       calls.push(rpc);
       const reject=()=>{violations.push("unexpected upstream call or credential");return new Response(null,{status:403});};
       if(url.origin!==preview || url.pathname!=="/rest/v1/rpc/"+rpc || req.method!=="POST")return reject();
@@ -63,6 +76,23 @@ Deno.test("exported Preview v6 + Pixel overlay: isolated HTTP contracts", async 
         return Response.json({revision:1,replayed:false});
       }
       if(key!==service || auth!=="Bearer "+service)return reject();
+      if(ownerPackage && (rpc==="admin_pixel" || rpc==="admin_pixel_cooldown")){
+        const input=await req.json();
+        if(!pinned || input.p_actor!==pinned) return reject();
+        const op=rpc==="admin_pixel_cooldown"?"cooldown":input.p_action;
+        if(!["list","history","cooldown","undo"].includes(op))return reject();
+        if(replay){
+          if(op!==replay.operation || rpc!==(op==="cooldown"?"admin_pixel_cooldown":"admin_pixel"))return reject();
+          assert.deepEqual(input.p_args,replay.args);
+          ownerCalls.push(op);
+          return Response.json(replay.result);
+        }
+        if(op!=="list" && input.p_args.eventId!==eventId)return reject();
+        if(["undo","cooldown"].includes(op) && input.p_args.confirm!==true)return reject();
+        if(op==="cooldown" && input.p_args.cooldown!==15)return reject();
+        ownerCalls.push(op);
+        return Response.json(op==="list" || op==="history"?[]:{revision:3});
+      }
       if(rpc==="pixel_stream_current")return Response.json(eventId);
       if(rpc==="pixel_claim_delivery")return Response.json({lease:crypto.randomUUID(),items:[]});
       return reject();
@@ -145,6 +175,54 @@ Deno.test("exported Preview v6 + Pixel overlay: isolated HTTP contracts", async 
       assert.equal(r.status,200);assert.equal(r.cors,local);
       assert.equal(r.body.data.revision,1);
       assert.deepEqual(calls.slice(-2),["pixel_place","pixel_claim_delivery"]);
+    });
+    if(ownerPackage)await t.step("owner-only staging controls, real RS256 with isolated test keys and mocked RPC",async()=>{
+      assert(pinned && project);
+      const sign=(sub:string,aud=project,ttl=60)=>new SignJWT({auth_time:Math.floor(Date.now()/1000)})
+        .setProtectedHeader({alg:"RS256",kid:"local-test"}).setSubject(sub)
+        .setAudience(aud).setIssuer("https://securetoken.google.com/"+aud)
+        .setIssuedAt().setExpirationTime(Math.floor(Date.now()/1000)+ttl).sign(pair.privateKey);
+      const owner=await sign(pinned);
+      const change={operation:"cooldown",args:{eventId,confirm:true,cooldown:15}};
+      const run=(token?:string,body:unknown=change,origin=existing[0])=>
+        request(handler,"pixel-admin",origin,"POST",token,body);
+      for(const token of [undefined,valid,await sign(uid),await sign(pinned,"wrong-project"),await sign(pinned,project,-1)])
+        assert.equal((await run(token)).status,403);
+      assert.equal((await run(owner,change,local)).status,403);
+      assert.equal((await request(handler,"pixel-admin",undefined,"POST",owner,change)).status,403);
+      assert.equal((await request(handler,"pixel-admin&mode=accounts",existing[0],"POST",owner,change)).status,403);
+      for(const body of [{...change,args:{...change.args,confirm:false}},
+        {...change,args:{...change.args,cooldown:0}},{...change,operation:"archive"},
+        {...change,actor:uid},{...change,args:{...change.args,p_actor:uid}}])
+        assert.equal((await run(owner,body)).status,400);
+      const reads=[{operation:"list",args:{}},{operation:"history",args:{eventId}}];
+      for(const body of reads){
+        assert.equal((await run(valid,body)).status,403);
+        assert.equal((await run(owner,body,local)).status,403);
+      }
+      for(const operation of ["pause","resume","finish","create","archive"])
+        assert.equal((await run(owner,{operation,args:{eventId,confirm:true}})).status,400);
+      assert.deepEqual(ownerCalls,[]);
+      const beforeRead=calls.length;
+      for(const body of reads) assert.equal((await run(owner,body)).status,200);
+      // Picking an event or viewing history must never drain the queue.
+      assert.deepEqual(calls.slice(beforeRead),["admin_pixel","admin_pixel"]);
+      assert.equal((await run(owner)).status,200);
+      assert.equal((await run(owner,{operation:"undo",args:{eventId,revisions:[2],confirm:true}})).status,200);
+      assert.deepEqual(ownerCalls,["list","history","cooldown","undo"]);
+      if(Deno.args[3]==="--ui-replay"){
+        const trace:Interaction[]=JSON.parse(await new Response(Deno.stdin.readable).text());
+        assert.deepEqual(trace.map(x=>x.operation),["list","cooldown","list","cooldown","list","history","undo","history","cooldown","list"]);
+        const start=ownerCalls.length;
+        for(const item of trace){
+          replay=item;
+          const result=await run(owner,{operation:item.operation,args:item.args});
+          assert.equal(result.status,200);
+          assert.deepEqual(result.body,item.result);
+        }
+        replay=undefined;
+        assert.deepEqual(ownerCalls.slice(start),trace.map(x=>x.operation));
+      }
     });
     await t.step("drain needs server secret and no browser origin; prefix pinned",async()=>{
       const count=calls.length;

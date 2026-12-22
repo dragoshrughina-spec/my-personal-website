@@ -1,47 +1,13 @@
 // node tests/pixel-admin.mjs <browser executable>. Only local assets and synthetic responses.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import {serveAdminFixture} from './fixtures/pixel-admin-page.mjs';
 import { isolatedBrowser } from './browser.mjs';
-
-const read = name => readFile(new URL('../'+name,import.meta.url),'utf8');
-const ownerId = (await read('js/community-admin.js')).match(/^const ownerId = '([^']+)'/m)[1];
-const imports = Object.fromEntries(['app','auth'].map(name=>[
-  'https://www.gstatic.com/firebasejs/11.10.0/firebase-'+name+'.js','/'+name+'.js'
-]));
-const html = (await read('admin.html')).replace('<head>',
-  '<head><script type="importmap">'+JSON.stringify({imports})+'</script>');
-const local = new Set(['css/style.css','css/admin.css','js/community-admin.js','js/community-api.js',
-  'js/admin-transport.js','js/social-locale.js','js/pixel-admin.js','js/pixel-palette.js']);
-const replacements = {
-  'app.js':'export const initializeApp=()=>({});',
-  'auth.js':`
-    export const signInWithEmailAndPassword=()=>{},setPersistence=()=>{},browserSessionPersistence={};
-    export const getAuth=()=>({currentUser:location.search==='?owner'
-      ?{uid:${JSON.stringify(ownerId)},getIdToken:async()=>'test-only'}:null});
-    export const onAuthStateChanged=(auth,callback)=>{
-      window.logout=()=>{auth.currentUser=null;callback(null);};
-      queueMicrotask(()=>callback(auth.currentUser));
-    };`,
-  'js/admin-site.js':'export {};',
-  'js/community-session.js':`
-    const session=location.search==='?moderator' ? {access_token:'fixture',user:{id:'mod'}} : null;
-    export const client={
-      auth:{onAuthStateChange:fn=>queueMicrotask(()=>fn('INITIAL_SESSION',session)),getSession:async()=>({data:{session}})},
-      rpc:async(name,args)=>({data:name==='pixel_board'?{eventId:args.p_event,cells:[[1,2,1]]}:['comments.moderate']})
-    };`
-};
 
 await isolatedBrowser(process.argv[2],async page=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(6000);
-  await page.route('http://127.0.0.1/**',async route=>{
-    const name = new URL(route.request().url()).pathname.slice(1);
-    if (name==='admin.html') return route.fulfill({contentType:'text/html',body:html});
-    if (!local.has(name) && !Object.hasOwn(replacements,name)) return route.abort();
-    return route.fulfill({contentType:name.endsWith('.css')?'text/css':'text/javascript',
-      body:replacements[name] ?? await read(name)});
-  });
+  await serveAdminFixture(page);
   await page.addInitScript(()=>{
     Object.defineProperty(navigator,'language',{value:'en'});
     const event = {eventId:'test-event',title:'<img src=x>',status:'active',size:100,
