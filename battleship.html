@@ -26,10 +26,10 @@
 <header class="site-navigation">
   <a class="dsv-skip-link" href="#battleshipGame" data-en="Skip to content">Перейти к содержимому</a>
   <div class="dsv-nav-lead">
-    <a class="account-entry" href="account.html">Войти</a>
+    <a class="account-entry" href="account.html" data-en="Sign in">Войти</a>
     <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
   </div>
-  <nav class="dsv-nav-links" aria-label="Разделы">
+  <nav class="dsv-nav-links" aria-label="Разделы" data-en-aria-label="Sections">
     <a href="index.html" data-en="Home">Привет</a>
     <a href="links.html" data-en="Links">Ссылки</a>
     <a href="games.html" aria-current="page" data-en="Games">Сыграть</a>
@@ -68,14 +68,24 @@
           <path d="M57 182h51m34 1h18m54-1h55" stroke-width="4"/>
         </svg>
       </div>
-      <div class="sea-line sea-invite">
-        <label for="peer" data-en="Play a friend">С другом</label>
-        <select id="peer"></select>
-        <button id="invite" data-en="Invite">Пригласить</button>
-        <a href="friends.html" data-en="Find friends">Найти друзей</a>
+      <div class="sea-actions" aria-label="Варианты игры с другом" data-en-aria-label="Play with friends options">
+        <div class="sea-line sea-invite">
+          <label for="peer" data-en="Invite a friend">Пригласить друга</label>
+          <select id="peer"></select>
+          <button id="invite" data-en="Invite a friend">Пригласить друга</button>
+          <a href="friends.html" data-en="Find friends">Найти друзей</a>
+        </div>
+        <div class="sea-code-concept" id="seaCodeConcept">
+          <div class="sea-line">
+            <button type="button" id="seaCreateCodeSoon" disabled data-en="Create room">Создать комнату</button>
+            <button type="button" id="seaJoinCodeSoon" disabled data-en="Join by code">Войти по коду</button>
+            <span class="sea-soon-badge" data-en="Soon · unified room code">Скоро · общий код комнаты</span>
+          </div>
+          <small data-en="Code rooms for Battleship will activate once the unified server room contract is connected. Friend invitations already work above.">Комнаты по коду для Морского боя включатся после подключения единого серверного контракта. Приглашения друзьям уже работают выше.</small>
+        </div>
       </div>
       <h2 data-en="Rooms and invitations">Комнаты и приглашения</h2>
-      <p id="roomHint" data-en="Refresh to see new invitations.">Чтобы увидеть новые приглашения, нажми «Обновить».</p>
+      <p id="roomHint" data-en="Press Sync to see new invitations.">Чтобы увидеть новые приглашения, нажми «Обновить».</p>
       <ul id="rooms"></ul>
       <h2 data-en="Your record">Твой счёт</h2>
       <p id="stats"></p>
@@ -112,7 +122,7 @@
           <button id="auto" data-en="Auto-place">Авторасстановка</button>
           <button id="ready" class="primary" data-en="Ready">Готов</button>
         </div>
-        <small data-en="Your fleet locks and is saved when you press Ready.">Нажми «Готов», чтобы сохранить и закрепить флот.</small>
+        <small data-en="Your draft is kept across a page reload. Press Ready to save and lock your fleet on the server.">Черновик сохранится при обновлении страницы. Нажми «Готов», чтобы сохранить и закрепить флот на сервере.</small>
       </section>
     </div>
     <p id="legend" data-en="• Miss   × Hit   ✹ Sunk   ·   Use arrow keys to move and Enter to select.">• Мимо   × Попадание   ✹ Потоплен   ·   Перемещайся стрелками, выбирай клавишей Enter.</p>

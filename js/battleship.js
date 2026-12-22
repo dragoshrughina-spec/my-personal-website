@@ -1,4 +1,7 @@
-import { FLEET, cells, canPlace, validFleet, relocate } from './battleship-engine.js';
+import {
+  FLEET, cells, canPlace, validFleet, relocate,
+  isRoomId, saveRoomDraft, loadRoomDraft, clearRoomDraft, clearForeignDraft,
+} from './battleship-engine.js';
 import { friendsRpc, observeFriendsAuth } from './friend-session.js';
 import { socialText as t } from './social-locale.js';
 
@@ -13,14 +16,25 @@ const outcome={hit:t('Попадание','Hit'),sunk:t('Потоплен','Sunk
 const invalid=t('Оставь зазор между кораблями и проверь границы поля.','Leave a gap between ships and stay inside the board.');
 const coord=(x,y)=>letters[x]+(y+1);
 const notSigned=t('Для игры нужен подтверждённый профиль.','Sign in with a confirmed profile to play.');
+const draftStorage=(()=>{try{return window.sessionStorage;}catch{return null;}})();
 if(t('ru','en')==='en') {
   document.documentElement.lang='en';
   document.title='Battleship · DRAGOSVSEGDA';
   for(const element of document.querySelectorAll('[data-en]')) element.textContent=element.dataset.en;
+  for(const element of document.querySelectorAll('[data-en-aria-label]')) {
+    element.setAttribute('aria-label',element.dataset.enAriaLabel);
+  }
 }
-let client,openStream,actor,room,busy=false,epoch=0,refreshQueued=false;
+let client,openStream,actor,room,busy=false,epoch=0,refreshQueued=false,authSeen=false;
 let draft=[],length=4,axis='H',selected=-1;
 let disconnect,checkTimer,streamId,connected=false,pendingRevision=0;
+function persistDraft() {
+  if(actor && room?.id && room.status==='placing' && !room.ready?.[room.seat-1] && draft.length) {
+    saveRoomDraft(draftStorage,actor,room.id,draft);
+  } else {
+    clearRoomDraft(draftStorage);
+  }
+}
 
 function board(id) {
   const grid=el(id);
@@ -75,8 +89,8 @@ function paint(buttons,ships,shots,enabled) {
   });
 }
 
-// The draft lives only while this seat is placing. No storage, URLs or
-// channel messages contain a layout. Only Ready commits it to the server.
+// Keep only this seat's own draft in sessionStorage (scoped by actor + room)
+// across reloads. Never store layouts in URLs or streams; Ready commits on server.
 const remaining=n=>FLEET.filter(i=>i===n).length-draft.filter(s=>s.length===n).length;
 function nextShip() {
   selected=-1;
@@ -101,6 +115,7 @@ function place(x,y) {
     if(!next) return notice(invalid);
     draft=next;
     nextShip();
+    persistDraft();
   }
   draw();
 }
@@ -115,13 +130,15 @@ el('rotate').onclick=()=>{
   notice('');
   if(selected!==-1) {
     const moved=relocate(draft,selected,{...draft[selected],axis});
-    if(moved) draft=moved;
-    else notice(t('В этом месте не повернуть. Выбери новую клетку.','No room to rotate here. Choose a new square.'));
+    if(moved) {
+      draft=moved;
+      persistDraft();
+    } else notice(t('В этом месте не повернуть. Выбери новую клетку.','No room to rotate here. Choose a new square.'));
   }
   draw();
 };
-el('remove').onclick=()=>{draft=draft.filter((_,i)=>i!==selected);nextShip();notice('');draw();};
-el('clear').onclick=()=>{draft=[];nextShip();notice('');draw();};
+el('remove').onclick=()=>{draft=draft.filter((_,i)=>i!==selected);nextShip();persistDraft();notice('');draw();};
+el('clear').onclick=()=>{draft=[];nextShip();clearRoomDraft(draftStorage);notice('');draw();};
 
 function phase(r) {
   if(r.status==='waiting') return r.seat===1?t('Приглашение отправлено','Invitation sent'):t('Тебя пригласили в игру','You’re invited');
@@ -203,7 +220,7 @@ function watch() {
       ready(){
         if(streamId!==id) return;
         connected=true;
-        sync();
+        sync({keepNotice:true});
       },
       receive({data}){
         if(streamId!==id || !(data?.revision>room.revision)) return;
@@ -236,18 +253,35 @@ function url(id) {
   history.replaceState(null,'',location.pathname+(id?'?room='+encodeURIComponent(id):''));
 }
 function apply(r) {
-  if(!r || !r.id || !Array.isArray(r.fleet) || !Array.isArray(r.shots)) throw Error('UNAVAILABLE');
+  if(!r || !isRoomId(r.id) || !Array.isArray(r.fleet) || !Array.isArray(r.shots)) throw Error('UNAVAILABLE');
   if(room?.id===r.id && r.revision<room.revision) return;
-  if(room?.id!==r.id || r.status!=='placing' || r.ready[r.seat-1]) {
+  let restoredDraft=false;
+  const canEdit=r.status==='placing' && !r.ready?.[r.seat-1];
+  if(!canEdit) {
     draft=[];
     nextShip();
+    if(r.status!=='waiting') clearRoomDraft(draftStorage);
+  } else if(room?.id!==r.id) {
+    const saved=loadRoomDraft(draftStorage,actor,r.id);
+    if(saved?.length) {
+      draft=saved;
+      nextShip();
+      restoredDraft=true;
+    } else {
+      draft=[];
+      nextShip();
+      clearRoomDraft(draftStorage);
+    }
   }
   room=r;
   url(r.id);
   watch();
   draw();
+  if(restoredDraft) {
+    notice(t('Черновик расстановки восстановлен. Нажми «Готов», чтобы закрепить флот.','Placement draft restored. Press Ready to lock in your fleet.'));
+  }
 }
-function lobby([rooms,friends,record]) {
+function lobby([rooms,friends,record],warning='') {
   clearRoom();
   url();
   show('login',false);
@@ -263,12 +297,17 @@ function lobby([rooms,friends,record]) {
   el('rooms').replaceChildren(...rooms.map(r=>{
     const row=document.createElement('li'),button=document.createElement('button');
     row.className='sea-line';
-    button.textContent=r.status==='waiting' && r.seat===2?t('К приглашению','View invitation'):t('Открыть','Open');
-    button.onclick=()=>openRoom(r.id);
+    const validId=isRoomId(r?.id);
+    button.textContent=!validId
+      ? t('Некорректный ID','Invalid ID')
+      : r.status==='waiting' && r.seat===2 ? t('К приглашению','View invitation') : t('Открыть','Open');
+    button.disabled=!validId;
+    if(validId) button.onclick=()=>openRoom(r.id);
     row.append(name(r)+' · '+phase(r),button);
     return row;
   }));
   say('stats',t('Победы ','Wins ')+record.wins+' · '+t('Поражения ','Losses ')+record.losses+' · '+t('Прерваны ','Abandoned ')+record.abandoned);
+  if(warning) notice(warning);
 }
 async function rpc(p_action,args={}) {
   const {data,error}=await friendsRpc(client,'battleship',{p_action,...args},AbortSignal.timeout(15000));
@@ -293,13 +332,13 @@ const failures={
   STALE_REVISION:t('Партия обновилась. Проверь поле.','Game updated. Check the board.'),
   ROUND_CLOSED:t('Этап завершён. Обновляем поле.','That phase has ended. Updating the board.')
 };
-async function run(task,accept) {
+async function run(task,accept,{keepNotice=false}={}) {
   if(!actor || busy || !navigator.onLine) return;
   const version=epoch;
   busy=true;
   el('placement').inert=true;
   el('battleshipGame').setAttribute('aria-busy','true');
-  notice('');
+  if(!keepNotice) notice('');
   try {
     const data=await task();
     if(version===epoch) accept(data);
@@ -307,6 +346,7 @@ async function run(task,accept) {
     if(version!==epoch) return;
     const code=error.code==='AUTH_REQUIRED'?error.code:error.message;
     if(['AUTH_REQUIRED','PROFILE_REQUIRED','NOT_FOUND'].includes(code)) {
+      clearRoomDraft(draftStorage);
       clearRoom();
       url();
       if(code==='NOT_FOUND') refreshQueued=true;
@@ -321,18 +361,28 @@ async function run(task,accept) {
       el('battleshipGame').removeAttribute('aria-busy');
       const missed=room && pendingRevision>room.revision;
       pendingRevision=0;
-      if(refreshQueued || missed) {refreshQueued=false;sync();}
+      if(refreshQueued || missed) {refreshQueued=false;sync({keepNotice:true});}
       else scheduleCheck();
     }
   }
 }
-const openRoom=id=>run(()=>rpc('snapshot',{p_room:id}),apply);
-function sync() {
+const openRoom=(id,opts)=>run(()=>rpc('snapshot',{p_room:id}),apply,opts);
+function sync(opts) {
+  const options=opts && typeof opts==='object' && 'keepNotice' in opts ? opts : {};
   if(!actor || document.hidden || !navigator.onLine) return;
   if(busy) {refreshQueued=true;return;}
-  const id=room?.id || new URLSearchParams(location.search).get('room');
-  if(id && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return openRoom(id);
-  return run(()=>Promise.all([rpc('list'),friends(),rpc('stats')]),lobby);
+  if(room?.id && isRoomId(room.id)) return openRoom(room.id,options);
+  const rawId=new URLSearchParams(location.search).get('room');
+  if(rawId!==null) {
+    if(isRoomId(rawId)) return openRoom(rawId.trim(),options);
+    url();
+    const invalidLinkNotice=t(
+      'Некорректный ID комнаты в ссылке. Открыт общий список комнат.',
+      'Invalid room ID in link. Showing the general room list.'
+    );
+    return run(()=>Promise.all([rpc('list'),friends(),rpc('stats')]),data=>lobby(data,invalidLinkNotice));
+  }
+  return run(()=>Promise.all([rpc('list'),friends(),rpc('stats')]),lobby,options);
 }
 function action(kind,extra={}) {
   if(busy || !actor) return;
@@ -346,7 +396,10 @@ function action(kind,extra={}) {
       if(version===epoch && navigator.onLine && (error instanceof TypeError || error.name==='TimeoutError')) return rpc(kind,args);
       throw error;
     }
-  },apply);
+  },data=>{
+    if(['accept','ready','decline','cancel','resign','rematch'].includes(kind)) clearRoomDraft(draftStorage);
+    apply(data);
+  });
 }
 el('bot').onclick=()=>action('bot');
 el('invite').onclick=()=>action('create',{p_peer:el('peer').value});
@@ -354,6 +407,7 @@ el('auto').onclick=()=>run(()=>rpc('auto',{p_room:room.id}),result=>{
   if(!validFleet(result)) throw Error('INVALID_FLEET');
   draft=result;
   nextShip();
+  persistDraft();
   draw();
 });
 el('ready').onclick=()=>action('ready',{p_fleet:structuredClone(draft)});
@@ -364,6 +418,7 @@ el('resign').onclick=()=>{
 el('leave').onclick=()=>{
   if(busy) return;
   if(draft.length && !confirm(t('Расстановка ещё не сохранена. Выйти?','This draft is unsaved. Leave?'))) return;
+  clearRoomDraft(draftStorage);
   clearRoom();
   url();
   sync();
@@ -404,8 +459,17 @@ try {
     notice(t('Для игры нужен сервер. Используй Multiplayer Preview.','This game needs a server. Use Multiplayer Preview.'));
   } else observeFriendsAuth(client,(_event,session)=>{
     const id=session?.user?.id || null;
-    if(id===actor) return;
-    if(actor) url();
+    if(authSeen && id===actor) return;
+    const switched=authSeen;
+    authSeen=true;
+    if(switched) {
+      clearRoomDraft(draftStorage);
+      if(actor) url();
+    } else if(id) {
+      clearForeignDraft(draftStorage,id);
+    } else {
+      clearRoomDraft(draftStorage);
+    }
     actor=id;
     reset();
     show('login',!actor);

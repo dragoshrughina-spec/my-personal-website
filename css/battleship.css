@@ -31,7 +31,25 @@
   gap: 1rem;
 }
 .sea-welcome svg { width: 100%; max-height: 220px; }
-#battleshipGame .sea-invite { margin: 1.5rem 0 2rem; font-weight: 700; }
+#battleshipGame .sea-actions { margin: 1.2rem 0 1.6rem; display: grid; gap: .85rem; }
+#battleshipGame .sea-invite { margin: 0; font-weight: 700; }
+#battleshipGame .sea-code-concept {
+  padding: .85rem 1rem;
+  background: var(--dsv-surface-tint);
+  border: 2px dashed var(--dsv-ink-muted);
+  border-radius: 14px;
+}
+#battleshipGame .sea-code-concept .sea-line { margin-block: 0 .45rem; }
+#battleshipGame .sea-soon-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .25rem .65rem;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  font-size: .82rem;
+  font-weight: 700;
+}
 #battleshipGame select { flex: 1; min-width: min(12rem, 100%); }
 #rooms { padding: 0; margin: 1rem 0 2rem; }
 #rooms li { padding-top: .75rem; border-top: 2px dashed var(--dsv-ink-muted); }

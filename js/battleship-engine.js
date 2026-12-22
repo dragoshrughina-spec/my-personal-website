@@ -47,3 +47,95 @@ export function relocate(ships, index, ship) {
   next[index] = ship;
   return validDraft(next) ? next : null;
 }
+
+const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+export const DRAFT_STORAGE_KEY = 'dragos.battleship.draft.v1';
+
+export function isRoomId(value) {
+  return typeof value === 'string' && UUID_RE.test(value.trim());
+}
+
+export function sanitizeDraft(ships) {
+  if (!Array.isArray(ships) || ships.length > FLEET.length) return null;
+  const clean = [];
+  for (const ship of ships) {
+    if (!ship || typeof ship !== 'object' || Array.isArray(ship)) return null;
+    const { x, y, length, axis } = ship;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !FLEET.includes(length) || (axis !== 'H' && axis !== 'V')) {
+      return null;
+    }
+    clean.push({ x, y, length, axis });
+  }
+  return validDraft(clean) ? clean : null;
+}
+
+export function clearRoomDraft(storage) {
+  try { storage?.removeItem(DRAFT_STORAGE_KEY); } catch { /* ignore unavailable storage */ }
+}
+
+export function saveRoomDraft(storage, actorId, roomId, ships) {
+  if (!storage) return false;
+  if (!isRoomId(actorId) || !isRoomId(roomId)) {
+    clearRoomDraft(storage);
+    return false;
+  }
+  const clean = sanitizeDraft(ships);
+  if (!clean || !clean.length) {
+    clearRoomDraft(storage);
+    return false;
+  }
+  try {
+    storage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
+      v: 1,
+      actor: actorId.trim().toLowerCase(),
+      room: roomId.trim().toLowerCase(),
+      ships: clean,
+    }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearForeignDraft(storage, actorId) {
+  if (!storage) return;
+  if (!isRoomId(actorId)) {
+    clearRoomDraft(storage);
+    return;
+  }
+  try {
+    const raw = storage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (parsed?.v !== 1 || parsed.actor !== actorId.trim().toLowerCase()) {
+      clearRoomDraft(storage);
+    }
+  } catch {
+    clearRoomDraft(storage);
+  }
+}
+
+export function loadRoomDraft(storage, actorId, roomId) {
+  if (!storage || !isRoomId(actorId) || !isRoomId(roomId)) return null;
+  try {
+    const raw = storage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const expectedActor = actorId.trim().toLowerCase();
+    const expectedRoom = roomId.trim().toLowerCase();
+    if (parsed?.v !== 1 || parsed.actor !== expectedActor) {
+      clearRoomDraft(storage);
+      return null;
+    }
+    if (parsed.room !== expectedRoom) return null;
+    const clean = sanitizeDraft(parsed.ships);
+    if (!clean || !clean.length) {
+      clearRoomDraft(storage);
+      return null;
+    }
+    return clean;
+  } catch {
+    clearRoomDraft(storage);
+    return null;
+  }
+}
