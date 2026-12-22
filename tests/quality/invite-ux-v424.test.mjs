@@ -296,9 +296,11 @@ test('v4.2.4 UI concept keeps legacy Firebase X/O code rooms intact and does not
   assert.match(battleshipHtml, /id="seaJoinCodeSoon"[^>]*disabled/);
   assert.doesNotMatch(battleshipJs, /seaCreateCodeSoon|seaJoinCodeSoon/);
 
-  // Navigation and key headings carry data-en attributes on all three pages.
+  // Navigation and key headings carry data-en attributes on all three pages, and account-indicator.js localizes itself.
+  const accountIndicatorJs = readFileSync('js/account-indicator.js', 'utf8');
+  assert.match(accountIndicatorJs, /socialText/);
   for (const html of [gamesHtml, battleshipHtml, friendsHtml]) {
-    assert.match(html, /class="account-entry"[^>]*data-en="Sign in"/);
+    assert.doesNotMatch(html, /class="account-entry"[^>]*data-en=/);
     assert.match(html, /href="friends\.html"[^>]*data-en="Friends"/);
     assert.match(html, /class="dsv-footer-copy"[^>]*data-en="/);
   }
