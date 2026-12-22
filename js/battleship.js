@@ -2,13 +2,18 @@ import {
   FLEET, cells, canPlace, validFleet, relocate,
   isRoomId, saveRoomDraft, loadRoomDraft, clearRoomDraft, clearForeignDraft,
 } from './battleship-engine.js';
-import { friendsRpc, observeFriendsAuth } from './friend-session.js';
+import {
+  friendsRpc, observeFriendsAuth, callGameRoom, localizeRoomError,
+  parseJoinHash, buildJoinUrl, clearJoinHash, isRoomCode,
+  saveGameRoomPointer, loadGameRoomPointer, clearGameRoomPointer,
+} from './friend-session.js';
 import { socialText as t } from './social-locale.js';
 
 const el=id=>document.getElementById(id);
-const show=(id,visible)=>{el(id).hidden=!visible;};
-const say=(id,value)=>{if(el(id).textContent!==value) el(id).textContent=value;};
+const show=(id,visible)=>{const node=el(id); if(node) node.hidden=!visible;};
+const say=(id,value)=>{const node=el(id); if(node && node.textContent!==value) node.textContent=value;};
 const notice=value=>say('seaNotice',value);
+const codeStatus=value=>say('seaCodeStatus',value);
 const active=r=>r && ['waiting','placing','playing'].includes(r.status);
 const name=r=>r.peer?'@'+r.username:t('Бот','Bot');
 const letters=t('АБВГДЕЖЗИК','ABCDEFGHIJ');
@@ -21,6 +26,9 @@ if(t('ru','en')==='en') {
   document.documentElement.lang='en';
   document.title='Battleship · DRAGOSVSEGDA';
   for(const element of document.querySelectorAll('[data-en]')) element.textContent=element.dataset.en;
+  for(const element of document.querySelectorAll('[data-en-placeholder]')) {
+    element.setAttribute('placeholder',element.dataset.enPlaceholder);
+  }
   for(const element of document.querySelectorAll('[data-en-aria-label]')) {
     element.setAttribute('aria-label',element.dataset.enAriaLabel);
   }
@@ -28,6 +36,8 @@ if(t('ru','en')==='en') {
 let client,openStream,actor,room,busy=false,epoch=0,refreshQueued=false,authSeen=false;
 let draft=[],length=4,axis='H',selected=-1;
 let disconnect,checkTimer,streamId,connected=false,pendingRevision=0;
+let waitingCodeRoom=null,waitPollTimer=null,pendingLinkJoin=null;
+const roomVia=new Map();
 function persistDraft() {
   if(actor && room?.id && room.status==='placing' && !room.ready?.[room.seat-1] && draft.length) {
     saveRoomDraft(draftStorage,actor,room.id,draft);
@@ -165,11 +175,13 @@ function draw() {
   el('phase').dataset.active=String(play && r.turn===r.seat || r.winner===r.seat);
   say('connection',active(r) && r.peer ? (connected?t('На связи','Live'):t('Проверяем связь','Syncing periodically')):'');
   say('deadline',active(r)?t('Без действий игра завершится в ','If idle, this game ends at ')+new Date(r.expiresAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'');
+  const isCodeRoom=roomVia.get(String(r.id || '').toLowerCase())==='code';
   show('accept',r.status==='waiting' && r.seat===2);
   show('decline',!el('accept').hidden);
   show('cancel',setup || r.status==='waiting' && r.seat===1);
   show('resign',play);
-  show('rematch',done);
+  show('rematch',done && !isCodeRoom);
+  show('newCodeRoom',done && isCodeRoom);
   show('tables',setup || play || done);
   show('placement',edit);
   show('targetSide',play || done);
@@ -252,9 +264,127 @@ function clearRoom() {
 function url(id) {
   history.replaceState(null,'',location.pathname+(id?'?room='+encodeURIComponent(id):''));
 }
+function stopWaitPoll() {
+  clearTimeout(waitPollTimer);
+  waitPollTimer=null;
+}
+function renderPendingLinkJoin() {
+  const activeConfirm=Boolean(pendingLinkJoin && actor && !room);
+  show('seaJoinConfirm',activeConfirm);
+  if(activeConfirm) {
+    say('seaJoinConfirmText',t(
+      'Открыта ссылка в комнату Морского боя. Подтверди вход, чтобы занять место второго игрока.',
+      'You opened a Battleship room link. Confirm to join as the second player.'
+    ));
+  } else {
+    say('seaJoinConfirmText','');
+  }
+}
+function renderWaitingCodeRoom() {
+  const showWait=Boolean(waitingCodeRoom && actor && !room);
+  show('seaCodeWait',showWait);
+  if(el('seaCreateCode')) el('seaCreateCode').disabled=busy || showWait || !actor;
+  if(el('seaJoinCodeBtn')) el('seaJoinCodeBtn').disabled=busy || !actor;
+  if(el('seaJoinCodeInput')) el('seaJoinCodeInput').disabled=busy || !actor;
+  if(showWait) {
+    say('seaRoomCode',waitingCodeRoom.code || '');
+    const exp=waitingCodeRoom.expiresAt
+      ? t('Код действует до ','Code valid until ')+new Date(waitingCodeRoom.expiresAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
+      : '';
+    say('seaCodeExpires',exp);
+  } else {
+    say('seaRoomCode','');
+    say('seaCodeExpires','');
+  }
+}
+function clearWaitingCodeRoom({ clearPointer=true }={}) {
+  stopWaitPoll();
+  waitingCodeRoom=null;
+  if(clearPointer) clearGameRoomPointer(draftStorage,'battleship');
+  renderWaitingCodeRoom();
+}
+function scheduleWaitPoll() {
+  stopWaitPoll();
+  if(!waitingCodeRoom || !actor || room || document.hidden || !navigator.onLine) return;
+  const expiresMs=Date.parse(waitingCodeRoom.expiresAt || '');
+  if(Number.isFinite(expiresMs) && expiresMs<=Date.now()) {
+    clearWaitingCodeRoom({ clearPointer:true });
+    codeStatus(localizeRoomError('EXPIRED',t));
+    return;
+  }
+  const delay=Number.isFinite(expiresMs)?Math.min(3000,Math.max(500,expiresMs-Date.now()+200)):3000;
+  waitPollTimer=setTimeout(()=>void pollWaitingCodeRoom(),delay);
+}
+async function pollWaitingCodeRoom() {
+  if(!waitingCodeRoom || !actor || room || document.hidden || !navigator.onLine) return;
+  const targetId=waitingCodeRoom.roomId;
+  const version=epoch;
+  const res=await callGameRoom(client,{ action:'get', game:'battleship', room:targetId },AbortSignal.timeout(12000));
+  if(version!==epoch || !waitingCodeRoom || waitingCodeRoom.roomId!==targetId || room) return;
+  if(!res.ok) {
+    if(['NOT_FOUND','EXPIRED','ROUND_CLOSED','AUTH_REQUIRED','PROFILE_REQUIRED','RPC_UNAVAILABLE'].includes(res.code)) {
+      clearWaitingCodeRoom({ clearPointer:true });
+      codeStatus(localizeRoomError(res.code,t));
+      return;
+    }
+    scheduleWaitPoll();
+    return;
+  }
+  const data=res.data;
+  if(data.status==='waiting') {
+    if(data.code) waitingCodeRoom.code=data.code;
+    if(data.expiresAt) waitingCodeRoom.expiresAt=data.expiresAt;
+    renderWaitingCodeRoom();
+    scheduleWaitPoll();
+    return;
+  }
+  if(data.status==='placing' || data.status==='playing') {
+    roomVia.set(data.roomId.toLowerCase(),data.via || 'code');
+    clearWaitingCodeRoom({ clearPointer:false });
+    saveGameRoomPointer(draftStorage,'battleship',actor,{ roomId:data.roomId, via:data.via || 'code' });
+    codeStatus('');
+    openRoom(data.roomId);
+    return;
+  }
+  clearWaitingCodeRoom({ clearPointer:true });
+  codeStatus(data.status==='expired'?localizeRoomError('EXPIRED',t):t('Ожидание комнаты завершено.','Room waiting ended.'));
+}
+function consumeJoinHash() {
+  const parsed=parseJoinHash(location.hash);
+  if(!parsed) return;
+  clearJoinHash();
+  if(!parsed.ok) {
+    pendingLinkJoin=null;
+    const msg=localizeRoomError('INVALID_LINK',t);
+    codeStatus(msg);
+    notice(msg);
+    renderPendingLinkJoin();
+    return;
+  }
+  if(parsed.game!=='battleship') {
+    pendingLinkJoin=null;
+    const msg=t(
+      'Эта ссылка ведёт в Крестики-нолики. Открой её в разделе «Друзья» или «Сыграть».',
+      'This link is for Tic-Tac-Toe. Open it on the Friends or Games page.'
+    );
+    codeStatus(msg);
+    notice(msg);
+    renderPendingLinkJoin();
+    return;
+  }
+  pendingLinkJoin={ roomId:parsed.roomId, code:parsed.code };
+  codeStatus('');
+  renderPendingLinkJoin();
+}
 function apply(r) {
   if(!r || !isRoomId(r.id) || !Array.isArray(r.fleet) || !Array.isArray(r.shots)) throw Error('UNAVAILABLE');
   if(room?.id===r.id && r.revision<room.revision) return;
+  const normalizedId=r.id.toLowerCase();
+  if(!roomVia.has(normalizedId)) {
+    const savedPtr=loadGameRoomPointer(draftStorage,'battleship',actor);
+    if(savedPtr?.roomId===normalizedId && savedPtr.via) roomVia.set(normalizedId,savedPtr.via);
+  }
+  clearWaitingCodeRoom({ clearPointer:false });
   let restoredDraft=false;
   const canEdit=r.status==='placing' && !r.ready?.[r.seat-1];
   if(!canEdit) {
@@ -274,7 +404,16 @@ function apply(r) {
     }
   }
   room=r;
+  if(active(r)) {
+    saveGameRoomPointer(draftStorage,'battleship',actor,{
+      roomId:normalizedId,
+      via:roomVia.get(normalizedId) || (r.peer?'friend':null),
+    });
+  } else {
+    clearGameRoomPointer(draftStorage,'battleship');
+  }
   url(r.id);
+  renderPendingLinkJoin();
   watch();
   draw();
   if(restoredDraft) {
@@ -307,6 +446,8 @@ function lobby([rooms,friends,record],warning='') {
     return row;
   }));
   say('stats',t('Победы ','Wins ')+record.wins+' · '+t('Поражения ','Losses ')+record.losses+' · '+t('Прерваны ','Abandoned ')+record.abandoned);
+  renderPendingLinkJoin();
+  renderWaitingCodeRoom();
   if(warning) notice(warning);
 }
 async function rpc(p_action,args={}) {
@@ -338,6 +479,7 @@ async function run(task,accept,{keepNotice=false}={}) {
   busy=true;
   el('placement').inert=true;
   el('battleshipGame').setAttribute('aria-busy','true');
+  renderWaitingCodeRoom();
   if(!keepNotice) notice('');
   try {
     const data=await task();
@@ -347,26 +489,62 @@ async function run(task,accept,{keepNotice=false}={}) {
     const code=error.code==='AUTH_REQUIRED'?error.code:error.message;
     if(['AUTH_REQUIRED','PROFILE_REQUIRED','NOT_FOUND'].includes(code)) {
       clearRoomDraft(draftStorage);
+      clearGameRoomPointer(draftStorage,'battleship');
       clearRoom();
       url();
       if(code==='NOT_FOUND') refreshQueued=true;
       else { clearLobby();show('login',true); }
     }
     if(room && ['STALE_REVISION','ROUND_CLOSED','NOT_YOUR_TURN','ALREADY_SHOT'].includes(code)) refreshQueued=true;
-    notice(failures[code] || t('Нет ответа от сервера. Нажми «Обновить», чтобы проверить партию.','No response. Sync to check the game.'));
+    notice(failures[code] || localizeRoomError(code,t));
   } finally {
     if(version===epoch) {
       busy=false;
       el('placement').inert=false;
       el('battleshipGame').removeAttribute('aria-busy');
+      renderWaitingCodeRoom();
       const missed=room && pendingRevision>room.revision;
       pendingRevision=0;
       if(refreshQueued || missed) {refreshQueued=false;sync({keepNotice:true});}
-      else scheduleCheck();
+      else {
+        scheduleCheck();
+        scheduleWaitPoll();
+      }
     }
   }
 }
-const openRoom=(id,opts)=>run(()=>rpc('snapshot',{p_room:id}),apply,opts);
+const openRoom=(id,opts)=>run(async()=>{
+  const snap=await rpc('snapshot',{p_room:id});
+  if(!snap || String(snap.id || '').toLowerCase()!==String(id).trim().toLowerCase()) throw Error('NOT_FOUND');
+  return snap;
+},apply,opts);
+async function restoreSavedRoomIfAny() {
+  if(room || waitingCodeRoom || pendingLinkJoin) return false;
+  const saved=loadGameRoomPointer(draftStorage,'battleship',actor);
+  if(!saved) return false;
+  const version=epoch;
+  const res=await callGameRoom(client,{ action:'get', game:'battleship', room:saved.roomId },AbortSignal.timeout(12000));
+  if(version!==epoch) return true;
+  if(!res.ok) {
+    if(res.code!=='UNAVAILABLE') clearGameRoomPointer(draftStorage,'battleship');
+    return false;
+  }
+  const data=res.data;
+  if(data.status==='waiting' && data.via==='code' && data.code) {
+    waitingCodeRoom={ roomId:data.roomId, code:data.code, expiresAt:data.expiresAt };
+    roomVia.set(data.roomId.toLowerCase(),'code');
+    renderWaitingCodeRoom();
+    scheduleWaitPoll();
+    return false;
+  }
+  if(data.status==='placing' || data.status==='playing') {
+    roomVia.set(data.roomId.toLowerCase(),data.via || saved.via || 'friend');
+    openRoom(data.roomId);
+    return true;
+  }
+  clearGameRoomPointer(draftStorage,'battleship');
+  return false;
+}
 function sync(opts) {
   const options=opts && typeof opts==='object' && 'keepNotice' in opts ? opts : {};
   if(!actor || document.hidden || !navigator.onLine) return;
@@ -382,7 +560,11 @@ function sync(opts) {
     );
     return run(()=>Promise.all([rpc('list'),friends(),rpc('stats')]),data=>lobby(data,invalidLinkNotice));
   }
-  return run(()=>Promise.all([rpc('list'),friends(),rpc('stats')]),lobby,options);
+  return run(()=>Promise.all([rpc('list'),friends(),rpc('stats')]),data=>{
+    lobby(data);
+    if(waitingCodeRoom) scheduleWaitPoll();
+    else void restoreSavedRoomIfAny();
+  },options);
 }
 function action(kind,extra={}) {
   if(busy || !actor) return;
@@ -401,8 +583,124 @@ function action(kind,extra={}) {
     apply(data);
   });
 }
+async function roomAdmissionAction(kind,params,legacyFallback) {
+  if(busy || !actor) return;
+  const request=crypto.randomUUID();
+  const version=epoch;
+  return run(async()=>{
+    let res=await callGameRoom(client,{ ...params, action:kind, game:'battleship', request },AbortSignal.timeout(15000));
+    if(!res.ok && res.code==='UNAVAILABLE' && version===epoch && navigator.onLine) {
+      res=await callGameRoom(client,{ ...params, action:kind, game:'battleship', request },AbortSignal.timeout(15000));
+    }
+    if(!res.ok && res.rpcMissing && typeof legacyFallback==='function') {
+      return { legacy:true, snapshot:await legacyFallback(request) };
+    }
+    if(!res.ok) throw Error(res.code);
+    const snap=await rpc('snapshot',{p_room:res.data.roomId});
+    if(!snap || String(snap.id || '').toLowerCase()!==res.data.roomId.toLowerCase()) throw Error('NOT_FOUND');
+    return { legacy:false, meta:res.data, snapshot:snap };
+  },result=>{
+    if(['accept','decline','cancel'].includes(kind)) clearRoomDraft(draftStorage);
+    if(result.meta?.roomId && result.meta.via) roomVia.set(result.meta.roomId.toLowerCase(),result.meta.via);
+    apply(result.snapshot);
+  });
+}
+async function createCodeRoom() {
+  if(busy || !actor || waitingCodeRoom) return;
+  const request=crypto.randomUUID();
+  const version=epoch;
+  codeStatus('');
+  return run(async()=>{
+    let res=await callGameRoom(client,{ action:'create', game:'battleship', request },AbortSignal.timeout(15000));
+    if(!res.ok && res.code==='UNAVAILABLE' && version===epoch && navigator.onLine) {
+      res=await callGameRoom(client,{ action:'create', game:'battleship', request },AbortSignal.timeout(15000));
+    }
+    if(!res.ok) throw Error(res.code);
+    return res.data;
+  },data=>{
+    if(data.status==='waiting' && data.code) {
+      waitingCodeRoom={ roomId:data.roomId, code:data.code, expiresAt:data.expiresAt };
+      roomVia.set(data.roomId.toLowerCase(),'code');
+      saveGameRoomPointer(draftStorage,'battleship',actor,{ roomId:data.roomId, via:'code' });
+      codeStatus('');
+      renderWaitingCodeRoom();
+      scheduleWaitPoll();
+    } else if(isRoomId(data.roomId)) {
+      roomVia.set(data.roomId.toLowerCase(),data.via || 'code');
+      openRoom(data.roomId);
+    }
+  });
+}
+async function joinCodeRoom({ roomId, code }) {
+  if(busy || !actor) return;
+  const normalizedCode=String(code ?? '').trim();
+  if(!isRoomCode(normalizedCode)) {
+    const msg=localizeRoomError('INVALID_CODE',t);
+    codeStatus(msg);
+    notice(msg);
+    return;
+  }
+  const request=crypto.randomUUID();
+  const version=epoch;
+  codeStatus('');
+  return run(async()=>{
+    const params={ action:'join', game:'battleship', code:normalizedCode, request };
+    if(roomId) params.room=roomId;
+    let res=await callGameRoom(client,params,AbortSignal.timeout(15000));
+    if(!res.ok && res.code==='UNAVAILABLE' && version===epoch && navigator.onLine) {
+      res=await callGameRoom(client,params,AbortSignal.timeout(15000));
+    }
+    if(!res.ok) {
+      codeStatus(localizeRoomError(res.code,t));
+      throw Error(res.code);
+    }
+    const snap=await rpc('snapshot',{p_room:res.data.roomId});
+    if(!snap || String(snap.id || '').toLowerCase()!==res.data.roomId.toLowerCase()) throw Error('NOT_FOUND');
+    return { meta:res.data, snapshot:snap };
+  },({ meta, snapshot })=>{
+    pendingLinkJoin=null;
+    clearRoomDraft(draftStorage);
+    clearWaitingCodeRoom({ clearPointer:false });
+    if(el('seaJoinCodeInput')) el('seaJoinCodeInput').value='';
+    roomVia.set(meta.roomId.toLowerCase(),meta.via || 'code');
+    codeStatus('');
+    renderPendingLinkJoin();
+    apply(snapshot);
+  });
+}
+async function cancelWaitingCodeRoom() {
+  if(busy || !actor || !waitingCodeRoom) return;
+  const targetId=waitingCodeRoom.roomId;
+  const request=crypto.randomUUID();
+  return run(async()=>{
+    const res=await callGameRoom(client,{ action:'cancel', game:'battleship', room:targetId, request },AbortSignal.timeout(15000));
+    if(!res.ok && !['ROUND_CLOSED','NOT_FOUND','EXPIRED'].includes(res.code)) {
+      codeStatus(localizeRoomError(res.code,t));
+      throw Error(res.code);
+    }
+    return res;
+  },()=>{
+    clearWaitingCodeRoom({ clearPointer:true });
+    codeStatus(t('Ожидание комнаты отменено.','Room waiting cancelled.'));
+  });
+}
+async function copyText(text,okMessage) {
+  try {
+    if(navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      codeStatus(okMessage);
+      return;
+    }
+  } catch { /* fallback below */ }
+  codeStatus(okMessage);
+}
+
 el('bot').onclick=()=>action('bot');
-el('invite').onclick=()=>action('create',{p_peer:el('peer').value});
+el('invite').onclick=()=>{
+  const peerId=el('peer').value;
+  if(!peerId) return;
+  void roomAdmissionAction('invite',{ peer:peerId },req=>rpc('create',{ p_peer:peerId, p_request:req }));
+};
 el('auto').onclick=()=>run(()=>rpc('auto',{p_room:room.id}),result=>{
   if(!validFleet(result)) throw Error('INVALID_FLEET');
   draft=result;
@@ -411,7 +709,67 @@ el('auto').onclick=()=>run(()=>rpc('auto',{p_room:room.id}),result=>{
   draw();
 });
 el('ready').onclick=()=>action('ready',{p_fleet:structuredClone(draft)});
-for(const id of ['accept','decline','cancel','rematch']) el(id).onclick=()=>action(id);
+for(const id of ['accept','decline']) {
+  el(id).onclick=()=>{
+    if(!room) return;
+    void roomAdmissionAction(id,{ room:room.id },req=>rpc(id,{ p_room:room.id, p_revision:room.revision, p_request:req }));
+  };
+}
+el('cancel').onclick=()=>{
+  if(!room) return;
+  if(room.status==='waiting') {
+    void roomAdmissionAction('cancel',{ room:room.id },req=>rpc('cancel',{ p_room:room.id, p_revision:room.revision, p_request:req }));
+  } else {
+    void action('cancel');
+  }
+};
+el('rematch').onclick=()=>action('rematch');
+if(el('newCodeRoom')) {
+  el('newCodeRoom').onclick=()=>{
+    if(busy) return;
+    clearRoomDraft(draftStorage);
+    clearGameRoomPointer(draftStorage,'battleship');
+    clearRoom();
+    url();
+    show('lobby',true);
+    void createCodeRoom();
+  };
+}
+if(el('seaCreateCode')) el('seaCreateCode').onclick=()=>void createCodeRoom();
+if(el('seaJoinCodeForm')) {
+  el('seaJoinCodeForm').onsubmit=event=>{
+    event.preventDefault();
+    void joinCodeRoom({ code:el('seaJoinCodeInput')?.value || '' });
+  };
+}
+if(el('seaJoinConfirmBtn')) {
+  el('seaJoinConfirmBtn').onclick=()=>{
+    if(!pendingLinkJoin) return;
+    void joinCodeRoom({ roomId:pendingLinkJoin.roomId, code:pendingLinkJoin.code });
+  };
+}
+if(el('seaJoinCancelBtn')) {
+  el('seaJoinCancelBtn').onclick=()=>{
+    pendingLinkJoin=null;
+    renderPendingLinkJoin();
+    codeStatus(t('Вход по ссылке отменён.','Link join cancelled.'));
+  };
+}
+if(el('seaCopyCode')) {
+  el('seaCopyCode').onclick=()=>{
+    if(!waitingCodeRoom?.code) return;
+    void copyText(waitingCodeRoom.code,t('Код скопирован: ','Code copied: ')+waitingCodeRoom.code);
+  };
+}
+if(el('seaCopyLink')) {
+  el('seaCopyLink').onclick=()=>{
+    if(!waitingCodeRoom?.roomId || !waitingCodeRoom?.code) return;
+    const link=buildJoinUrl('battleship',waitingCodeRoom.roomId,waitingCodeRoom.code);
+    if(!link) return;
+    void copyText(link,t('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.'));
+  };
+}
+if(el('seaCancelCode')) el('seaCancelCode').onclick=()=>void cancelWaitingCodeRoom();
 el('resign').onclick=()=>{
   if(!busy && confirm(t('Сдаться и засчитать поражение?','Resign and record a loss?'))) action('resign');
 };
@@ -419,26 +777,42 @@ el('leave').onclick=()=>{
   if(busy) return;
   if(draft.length && !confirm(t('Расстановка ещё не сохранена. Выйти?','This draft is unsaved. Leave?'))) return;
   clearRoomDraft(draftStorage);
+  clearGameRoomPointer(draftStorage,'battleship');
   clearRoom();
   url();
   sync();
 };
 el('refresh').onclick=sync;
-window.addEventListener('online',sync);
+window.addEventListener('hashchange',consumeJoinHash);
+window.addEventListener('online',()=>{
+  sync();
+  if(waitingCodeRoom) scheduleWaitPoll();
+});
 window.addEventListener('offline',()=>{
   stopWatching();
+  stopWaitPoll();
   if(room) draw();
   notice(t('Связь прервалась. Партия ждёт до указанного срока.','Connection lost. Rejoin before the deadline.'));
 });
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden) stopWatching();
-  else sync();
+  if(document.hidden) {
+    stopWatching();
+    stopWaitPoll();
+  } else {
+    sync();
+    if(waitingCodeRoom) scheduleWaitPoll();
+  }
 });
 function clearLobby() {
+  stopWaitPoll();
+  waitingCodeRoom=null;
   show('lobby',false);
+  show('seaCodeWait',false);
+  show('seaJoinConfirm',false);
   el('peer').replaceChildren();
   el('rooms').replaceChildren();
   say('stats','');
+  codeStatus('');
 }
 function reset() {
   epoch++;
@@ -451,6 +825,7 @@ function reset() {
 }
 window.addEventListener('pagehide',reset);
 window.addEventListener('pageshow',event=>{if(event.persisted) location.reload();});
+consumeJoinHash();
 
 try {
   ({client,openStream}=await import('./battleship-network.js'));
@@ -463,20 +838,28 @@ try {
     const switched=authSeen;
     authSeen=true;
     if(switched) {
+      pendingLinkJoin=null;
       clearRoomDraft(draftStorage);
+      clearGameRoomPointer(draftStorage,'battleship');
+      roomVia.clear();
       if(actor) url();
     } else if(id) {
       clearForeignDraft(draftStorage,id);
     } else {
+      pendingLinkJoin=null;
       clearRoomDraft(draftStorage);
+      clearGameRoomPointer(draftStorage,'battleship');
+      roomVia.clear();
     }
     actor=id;
     reset();
     show('login',!actor);
     el('refresh').disabled=!actor;
     notice(actor?'':notSigned);
+    renderPendingLinkJoin();
     if(actor) setTimeout(sync,0);
   });
 } catch {
   notice(t('Не удалось подключиться. Обнови страницу.','Could not connect. Reload this page.'));
 }
+

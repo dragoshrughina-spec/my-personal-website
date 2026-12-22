@@ -970,3 +970,92 @@
   align-items: center;
   justify-content: center;
 }
+
+.friends-code-room {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--fr-surface-tint);
+  display: grid;
+  gap: 10px;
+}
+
+.friends-code-room[hidden],
+.friends-code-wait[hidden],
+.friends-code-confirm[hidden] {
+  display: none;
+}
+
+.friends-code-room h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.friends-code-room-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.friends-code-join-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.friends-code-join-form input {
+  min-height: 44px;
+  width: 9rem;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 1rem var(--dsv-font-sans, inherit);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+}
+
+.friends-code-wait {
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--mint);
+  display: grid;
+  gap: 8px;
+}
+
+.friends-code-confirm {
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--lemon);
+  display: grid;
+  gap: 8px;
+}
+
+.friends-code-wait-title,
+.friends-code-confirm p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.friends-code-digits {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+}
+
