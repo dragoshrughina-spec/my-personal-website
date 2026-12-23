@@ -44,6 +44,7 @@ window.addEventListener('pageshow',event=>{ if(event.persisted) location.reload(
 
 export const client={
   roomAdmission:'game_room',
+  nativeChess:true,
   takeLoginJoin(game,userId) {
     const link=loginJoin;
     loginJoin=null;

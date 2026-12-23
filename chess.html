@@ -46,10 +46,18 @@
     <p id="chessMode"></p>
     <div id="chessLobby" hidden>
       <label><span data-en="Time control">Время</span> <select id="chessControl"><option>3+2</option><option selected>5+0</option><option>10+0</option></select></label>
+      <label><span data-en="Friend">Друг</span> <select id="chessPeer"></select></label>
+      <button id="chessFriend" type="button" data-en="Invite a friend">Пригласить друга</button>
       <button id="chessCreate" type="button" data-en="Create room">Создать комнату</button>
       <label><span data-en="Room code">Код комнаты</span> <input id="chessCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"></label>
       <button id="chessJoin" type="button" data-en="Join">Войти по коду</button>
     </div>
+    <div id="chessConfirm" hidden>
+      <p id="chessPrompt"></p>
+      <button type="button" id="chessAccept"></button>
+      <button type="button" id="chessDecline"></button>
+    </div>
+    <button type="button" id="chessCopy" hidden data-en="Copy room link">Скопировать ссылку</button>
     <p id="chessGameStatus" role="status"></p><p id="chessIssue" role="alert"></p>
     <div id="chessBoard" aria-label="Шахматная доска"></div>
     <div class="chess-actions">

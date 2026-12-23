@@ -1,9 +1,12 @@
 import { Chess } from './vendor/chess-1.4.0.mjs';
+import {parseJoinHash, clearJoinHash, buildJoinUrl, copyRoomText, isRoomUuid,
+  observeFriendsAuth, friendsRpc, callGameRoom, localizeRoomError} from './friend-session.js';
 import { send } from './chess-transport.js';
 import { socialText as t } from './social-locale.js';
 const id=s=>document.getElementById(s), board=id('chessBoard'), status=id('chessGameStatus'), issue=id('chessIssue');
 const glyph={w:{p:'♙',r:'♖',n:'♘',b:'♗',q:'♕',k:'♔'},b:{p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚'}};
 const labels={p:t('пешка','pawn'),r:t('ладья','rook'),n:t('конь','knight'),b:t('слон','bishop'),q:t('ферзь','queen'),k:t('король','king')};
+let client,requestToConfirm=null,initializing=Boolean(send);
 let practice=new Chess(), game=practice, room=null, rating=1200, selected=null, busy=false, pending=null, received=0;
 const live=()=>room?.status==='playing';
 const active=()=>live()||room?.status==='waiting';
@@ -13,6 +16,8 @@ function clocks(c){const ms=room.clock[c]-(live()&&room.turn===c?Math.max(0,perf
 function announce(){
   const turn=t('Ход: ','To move: ')+color(game.turn()), check=game.isCheck()?t(' · шах',' · check'):'';
   if(!room)status.textContent=game.isCheckmate()?t('Мат. Победитель: ','Checkmate. Winner: ')+color(game.turn()==='w'?'b':'w'):game.isDraw()?t('Ничья','Draw'):turn+check;
+  else if(room.status==='waiting'&&room.via==='friend')status.textContent=t('Приглашение отправлено. Ждём друга.','Invitation sent. Waiting for your friend.');
+  else if(room.status==='declined')status.textContent=t('Друг отклонил приглашение.','Invitation declined.');
   else if(room.status==='waiting')status.textContent=t('Код комнаты: ','Room code: ')+room.code+t(' · ждём соперника',' · waiting for opponent');
   else if(live())status.textContent=turn+check+' · '+t('вы: ','you: ')+color(room.seat)+' · '+clocks('w')+' / '+clocks('b');
   else if(room.status==='done')status.textContent=room.result+' · '+messages[room.reason]+' · '+t('ваш рейтинг: ','your rating: ')+room.rating;
@@ -34,7 +39,19 @@ function draw(focus=null){
   const h=room?room.moves:practice.history();id('chessMoves').textContent=h.map((m,i)=>(i%2?'':(i/2+1)+'. ')+m).join(' ');
   id('chessReset').hidden=!!active();id('chessLeave').hidden=!active();
   id('chessLeave').textContent=live()?t('Сдаться','Resign'):t('Закрыть комнату','Cancel room');
-  id('chessLobby').hidden=!send||active();
+  id('chessLobby').hidden=!send||active()||!!requestToConfirm||initializing;
+  id('chessCopy').hidden=!send||!room?.code||room.status!=='waiting';
+  id('chessConfirm').hidden=!requestToConfirm;
+  if(requestToConfirm){
+    const friend=requestToConfirm.via==='friend';
+    id('chessPrompt').textContent=friend
+      ? t('Приглашение на партию · ','Invitation to play · ')+requestToConfirm.control
+      : t('Войти в шахматную комнату по ссылке?', 'Join the linked chess room?');
+    id('chessAccept').textContent=friend?t('Принять','Accept'):t('Войти','Confirm join');
+    id('chessDecline').textContent=friend?t('Отклонить','Decline'):t('Закрыть','Close');
+  }
+  id('chessFriend').disabled=busy||!id('chessPeer').value;
+  id('chessAccept').disabled=id('chessDecline').disabled=busy;
   id('chessMode').textContent=send?t('Мой рейтинг на тестовом стенде: ','My preview rating: ')+rating+(!room?t('. Сейчас тренировка на одном устройстве.','. Practicing on one device.'):''):t('Тренировка вдвоём на одном устройстве. Без регистрации и без рейтинга.','Two-player practice on one device. No registration or rating.');
   for(const el of [id('chessCreate'),id('chessJoin'),id('chessLeave')])el.disabled=busy;
   announce();
@@ -42,6 +59,7 @@ function draw(focus=null){
 function load(data){
   if(room&&data.id===room.id&&data.revision<room.revision)return;
   if(!room||room.id!==data.id||room.revision!==data.revision)selected=null;
+  if(send)history.replaceState(null,'',location.pathname+'?room='+data.id);
   room=data;rating=data.rating;received=performance.now();game=new Chess(data.fen);draw();
 }
 async function watch(){
@@ -69,10 +87,53 @@ function pick(s){
   if(room)void act({action:'move',room:room.id,revision:room.revision,...move});
   else {practice.move(move);draw(s);}
 }
-id('chessLeave').onclick=()=>{if(room&&(!live()||confirm(t('Сдаться в этой партии?','Resign this game?'))))void act({action:live()?'resign':'cancel',room:room.id,revision:room.revision});};
-id('chessCreate').onclick=()=>void act({action:'create',control:id('chessControl').value});
-id('chessJoin').onclick=()=>{const code=id('chessCode').value.trim();if(!/^\d{6}$/.test(code)){issue.textContent=t('Введи шесть цифр.','Enter six digits.');return;}void act({action:'join',code});};
-id('chessReset').onclick=()=>{if(practice.history().length&&!confirm(t('Начать тренировку заново?','Start a new practice game?')))return;pending?.abort();room=null;practice=new Chess();game=practice;selected=null;draw();};
+// Admission always resolves the exact ticket before loading the native snapshot.
+const admission=params=>callGameRoom(client,{game:'chess',...params},AbortSignal.timeout(12000));
+async function enter(params){
+  if(busy || !client)return;
+  busy=true;issue.textContent='';draw();
+  try{
+    const request=crypto.randomUUID();
+    let result=await admission({...params,request});
+    if(!result.ok && result.code==='UNAVAILABLE')result=await admission({...params,request});
+    if(!result.ok && params.action==='cancel' && result.code==='ROUND_CLOSED')
+      result=await admission({action:'get',room:params.room});
+    if(!result.ok){issue.textContent=localizeRoomError(result.code,t);return;}
+    const ticket=result.data;
+    requestToConfirm=null;
+    id('chessCode').value='';
+    if(ticket.status==='declined'){
+      history.replaceState(null,'',location.pathname);
+      issue.textContent=t('Приглашение отклонено.', 'Invitation declined.');
+      return;
+    }
+    const snapshot=await send({action:'snapshot',room:ticket.roomId});
+    if(snapshot.id!==ticket.roomId)throw Error('unavailable');
+    load(snapshot);void watch();
+  }catch{issue.textContent=t('Комната недоступна. Обнови страницу.', 'Room unavailable. Reload the page.');}
+  finally{busy=false;draw();}
+}
+id('chessLeave').onclick=()=>{
+  if(!room)return;
+  if(!live())void enter({action:'cancel',room:room.id});
+  else if(confirm(t('Сдаться в этой партии?','Resign this game?')))void act({action:'resign',room:room.id,revision:room.revision});
+};
+id('chessCreate').onclick=()=>void enter({action:'create',control:id('chessControl').value});
+id('chessFriend').onclick=()=>void enter({action:'invite',peer:id('chessPeer').value,control:id('chessControl').value});
+id('chessJoin').onclick=()=>void enter({action:'join',code:id('chessCode').value.trim()});
+id('chessAccept').onclick=()=>{
+  const link=requestToConfirm;
+  if(link)void enter(link.via==='friend'?{action:'accept',room:link.roomId}:{action:'join',room:link.roomId,code:link.code});
+};
+id('chessDecline').onclick=()=>{
+  if(requestToConfirm?.via==='friend')void enter({action:'decline',room:requestToConfirm.roomId});
+  else {requestToConfirm=null;issue.textContent='';draw();}
+};
+id('chessCopy').onclick=async()=>{
+  if(room?.code && await copyRoomText(buildJoinUrl('chess',room.id,room.code),t))
+    issue.textContent=t('Ссылка скопирована.', 'Link copied.');
+};
+id('chessReset').onclick=()=>{if(practice.history().length&&!confirm(t('Начать тренировку заново?','Start a new practice game?')))return;pending?.abort();if(send)history.replaceState(null,'',location.pathname);room=null;practice=new Chess();game=practice;selected=null;draw();};
 id('chessPgn').onclick=()=>{
   if(!room)practice.setHeader('Result',practice.isCheckmate()?(practice.turn()==='w'?'0-1':'1-0'):practice.isDraw()?'1/2-1/2':'*');
   const url=URL.createObjectURL(new Blob([room?room.pgn:practice.pgn()],{type:'application/x-chess-pgn'}));const a=document.createElement('a');
@@ -81,4 +142,54 @@ id('chessPgn').onclick=()=>{
 window.addEventListener('pagehide',()=>pending?.abort());
 setInterval(()=>{if(live()&&!document.hidden)announce();},1000);
 draw();
-if(send){try{const me=await send({action:'me'});rating=me.rating;if(me.room){load(me.room);void watch();}else draw();}catch{issue.textContent=t('Онлайн сейчас недоступен; тренировка работает.','Online unavailable; practice still works.');}}
+function linkFromHash(){
+  const link=parseJoinHash(location.hash);
+  if(!link)return null;
+  clearJoinHash();
+  if(!link.ok||link.game!=='chess')throw Error('invalid link');
+  return link;
+}
+async function startOnline(){
+  const link=linkFromHash();
+  ({client}=await import('./community-session.js'));
+  await new Promise(resolve=>observeFriendsAuth(client,resolve));
+  const actor=(await client.auth.getSession()).data.session.user.id;
+  const resumed=client.takeLoginJoin?.('chess',actor);
+  const friends=await friendsRpc(client,'friends_mvp',{operation:'friends'});
+  const select=id('chessPeer');
+  for(const peer of friends.data||[])select.add(new Option('@'+peer.username,peer.userId));
+  if(!select.length)select.add(new Option(t('Нет друзей','No friends yet'),''));
+  const query=new URLSearchParams(location.search);
+  if(link||resumed){
+    if(location.search)throw Error('conflicting destinations');
+    requestToConfirm=link||resumed;
+    return;
+  }
+  if(query.has('room')||query.has('invite')){
+    const target=query.get('room');
+    if(!isRoomUuid(target))throw Error('invalid room');
+    const {ok,data}=await admission({action:'get',room:target});
+    if(!ok || data.roomId!==target || (query.has('invite')&&query.get('invite')!==data.inviteId))throw Error('unavailable');
+    if(data.via==='friend' && data.status==='waiting' && data.seat===2){requestToConfirm=data;return;}
+    if(data.status==='declined' && data.seat===2)throw Error('closed');
+    load(await send({action:'snapshot',room:target}));void watch();
+    return;
+  }
+  const me=await send({action:'me'});
+  rating=me.rating;
+  if(me.room){load(me.room);void watch();}
+}
+if(send){
+  window.addEventListener('hashchange',()=>{
+    try{
+      const link=linkFromHash();
+      if(!link)return;
+      if(initializing||busy||active()||requestToConfirm)throw Error('busy');
+      history.replaceState(null,'',location.pathname);
+      requestToConfirm=link;draw();
+    }catch{issue.textContent=t('Нельзя открыть эту ссылку.', 'Cannot open this link.');}
+  });
+  try{await startOnline();}
+  catch{issue.textContent=t('Комната или подключение недоступны. Тренировка работает.','Room or connection unavailable. Practice still works.');}
+  finally{initializing=false;draw();}
+}
