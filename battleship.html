@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
 <link rel="stylesheet" href="css/battleship.css">
+<link rel="stylesheet" href="css/game-focus.css?v=429-1">
 </head>
 <body class="dsv-public dsv-battleship-page">
 <div class="wrap">
@@ -39,7 +40,8 @@
   </nav>
 </header>
 
-<main class="panel on" id="battleshipGame">
+<main class="panel on" id="battleshipGame" data-game-focus>
+  <button type="button" data-game-focus-toggle hidden title="На весь экран" aria-label="На весь экран" aria-pressed="false" aria-keyshortcuts="F Escape"><span aria-hidden="true">⛶</span></button>
   <div class="sea-line">
     <a href="games.html" data-en="← All games">← Все игры</a>
     <button id="refresh" data-en="Sync">Обновить</button>
@@ -162,5 +164,6 @@
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
+<script type="module" src="js/game-focus.js?v=429-1"></script>
 </body>
 </html>

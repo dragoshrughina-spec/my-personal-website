@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
 <link rel="stylesheet" href="css/bot-game.css">
+<link rel="stylesheet" href="css/game-focus.css?v=429-1">
 </head>
 <body class="dsv-public dsv-games-page">
 <div class="wrap">
@@ -44,7 +45,8 @@
 <section class="game-card"><h2 data-en="The Pointless Button">Кнопка бессмысленности</h2><p data-en="Every press counts.">Каждое нажатие считается.</p><a href="button.html" data-en="Press!">Жать!</a></section>
 <section class="game-card"><h2 data-en="Pixel Battle">Пиксель Батл</h2><p data-en="One shared canvas. One pixel per move.">Общее поле, один пиксель за ход.</p><a href="pixel.html" data-en="Play">Играть</a></section>
 <section class="game-card"><h2 data-en="Chess">Шахматы</h2><p data-en="Ratings and games on Chess.com and Lichess.">Рейтинги и партии на Chess.com и Lichess.</p><a href="chess.html" data-en="Profiles and games">Профили и игры</a></section>
-<section class="game-card"><h2 data-en="Battleship">Морской бой</h2><p data-en="Hide your fleet and challenge a friend or the bot.">Расставь флот и вызови друга или бота.</p><a href="battleship.html" data-en="Play">Играть</a></section></div><section id="game">
+<section class="game-card"><h2 data-en="Battleship">Морской бой</h2><p data-en="Hide your fleet and challenge a friend or the bot.">Расставь флот и вызови друга или бота.</p><a href="battleship.html" data-en="Play">Играть</a></section></div><section id="game" data-game-focus>
+  <button type="button" data-game-focus-toggle hidden title="На весь экран" aria-label="На весь экран" aria-pressed="false" aria-keyshortcuts="F Escape"><span aria-hidden="true">⛶</span></button>
   <h2 data-en="Tic-Tac-Toe">Крестики-нолики</h2>
   <div class="online-controls"><button class="again" id="soloMode" data-en="Vs Bot">Против бота</button><button class="again" id="netMode" data-en="With a friend">С другом</button></div>
 <div id="netPanel" hidden><div class="online-controls room-actions-bar"><a class="again" id="inviteFriendLink" href="friends.html" data-en="Invite a friend">Пригласить друга</a><button class="again" id="createRoom" data-en="Create room">Создать комнату</button><input id="roomInput" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Код комнаты" data-en-placeholder="Room code" aria-label="Код комнаты" data-en-aria-label="Room code"><button class="again" id="joinRoom" data-en="Join by code">Войти по коду</button><button class="again" id="copyRoomLink" hidden data-en="Copy link">Скопировать ссылку</button><button class="again" id="leaveRoom" hidden data-en="Leave">Выйти</button></div><div id="netJoinConfirm" class="online-controls" hidden><span id="netJoinConfirmText" role="status" aria-live="polite"></span><button type="button" class="again" id="netJoinConfirmBtn" data-en="Confirm join">Войти в комнату</button><button type="button" class="again" id="netJoinCancelBtn" data-en="Cancel">Отмена</button></div><p class="room-actions-hint" data-en="Invite a friend for a private match in Friends, or use a 6-digit code room here.">Пригласи друга в приватную партию в «Друзьях» или используй здесь комнату по 6-значному коду.</p><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden data-en="New round">Новая партия</button></div>
@@ -101,5 +103,6 @@
 <script type="module" src="games/tic-tac-toe-online.js"></script>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
+<script type="module" src="js/game-focus.js?v=429-1"></script>
 </body>
 </html>

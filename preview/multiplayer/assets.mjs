@@ -52,7 +52,7 @@ export async function assets(live=false) {
       } else if (name==='js/chats.js') {
         const chats=await readFile(join(path,name),'utf8');
         cache.set(url,chats+'\nsetInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);\n');
-      } else if (!name.startsWith('js/') || /^js\/(?:account|auth-invite-return|my-statistics|avatar-picker|username-availability|account-indicator|social-locale|friend[\w-]*|button-game|battleship(?:-engine)?|game-revision|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
+      } else if (!name.startsWith('js/') || /^js\/(?:account|auth-invite-return|my-statistics|avatar-picker|username-availability|account-indicator|social-locale|friend[\w-]*|button-game|battleship(?:-engine)?|game-revision|game-focus|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
         cache.set(url,await readFile(join(path,name)));
       }
     }

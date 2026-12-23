@@ -116,6 +116,7 @@ if (process.argv.slice(3).includes('--chess-check')) {
   await addChessAssets(assets,read);
 }
 if (process.argv.slice(3).some(flag=>['--rooms-check','--chess-check'].includes(flag))) {
+  for(const p of ['css/game-focus.css','js/game-focus.js'])assets[p]=await read(p);
   const {attachGuestEntry}=await import('./rooms/game-assets.mjs');await attachGuestEntry(assets,read);
 }
 for (const [path, content] of Object.entries(assets)) {
