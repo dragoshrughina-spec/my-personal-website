@@ -46,8 +46,18 @@ try {
           {lang:'ru',skip:'Перейти к содержимому',label:'Разделы',links:['Привет','Ссылки','Сыграть','Посты','Чаты','Друзья']});
       } catch { failures.push([name,locale,header.lang,header.links.join(' ')]); }
     }
+    // The public guest adapter must remain separate even if a Preview link is pasted.
+    p.on('dialog',d=>d.accept());
+    await p.goto(origin+'/games.html#join=xo.11111111-1111-4111-8111-111111111111.000034');
+    await p.waitForSelector('#board button');
+    assert.equal(new URL(p.url()).pathname,'/games.html');
+    assert.equal(await p.locator('#netJoinConfirm').isHidden(),true);
+    assert.equal(await p.locator('#soloPanel').isVisible(),true);
+    await p.selectOption('#botFirst','player');
+    await p.locator('#board button:enabled').first().click();
+    await p.waitForFunction(()=>document.querySelectorAll('#board .x, #board .o').length===2);
     await context.close();
   }
   assert.deepEqual(failures,[]);
-  console.log('PASS unmodified static HTML and JS, external requests blocked, navigation and lang RU/EN on seven pages');
+  console.log('PASS unmodified static HTML and JS, external requests blocked, navigation and lang RU/EN on seven pages plus guest X/O bot');
 } finally { await browser.close(); }
