@@ -176,6 +176,8 @@ jobs:
           node tests/friend-xo-game-route-v4211.mjs "$pg" "$browser"
           node tests/chess-browser.mjs "$browser"
           node tests/native-chess-browser.mjs "$pg" "$browser"
+          node tests/chess-drag-v4212.mjs "$pg" "$browser"
+          node tests/chess-layout-v4212.mjs "$pg" "$browser"
           node tests/native-chess-restart.mjs "$pg"
           node tests/game-center-mobile.mjs . "$browser"
           node tests/game-admin-release.mjs . HEAD "$browser"

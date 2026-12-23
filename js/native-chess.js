@@ -65,10 +65,14 @@ function announce(){
   else status.textContent=t('Комната закрыта.','Room closed.');
 }
 function draw(focus=null){
+  // A new position or a pending server action invalidates an unfinished gesture.
+  if(gesture){suppressClick=true;clearPointer();}
+  if(chooser){chooser.close();chooser.remove();chooser=null;}
   if(document.activeElement?.classList.contains('chess-square'))focus??=document.activeElement.dataset.square;
   board.replaceChildren();
   const squares=game.board().flatMap((row,i)=>row.map((p,j)=>({p,j,i,s:'abcdefgh'[j]+(8-i)})));
   if(room?.seat==='b')squares.reverse();
+  const movable=canMove();
   const legal=selected?game.moves({square:selected,verbose:true}):[];
   const optsPawn=legal.some(m=>m.promotion)?selected:null;
   if(optsPawn!==promotionPawn)promotion.value='q';
@@ -78,7 +82,10 @@ function draw(focus=null){
   for(const {p,i,j,s} of squares){
     const b=document.createElement('button');b.type='button';b.className='chess-square '+((i+j)%2?'chess-dark':'chess-light')+(options.has(s)?' move':'')+(options.has(s)&&p?' can-capture':'')+(s===lastMove?.from||s===lastMove?.to?' last-move':'')+(check&&p?.type==='k'&&p.color===game.turn()?' checked-king':'');
     b.dataset.square=s;b.setAttribute('aria-pressed',String(s===selected));b.setAttribute('aria-label',s+' '+(p?color(p.color)+' '+labels[p.type]:t('пусто','empty')));
-    if(p)b.append(chessPiece(p));
+    if(p){
+      b.append(chessPiece(p));
+      if(p.color===game.turn() && movable)b.classList.add('draggable-piece');
+    }
     if(j===(flipped?7:0))b.append(edgeLabel('rank',s[1]));
     if(i===(flipped?0:7))b.append(edgeLabel('file',s[0]));
     b.onclick=e=>pick(s,e.detail===0);board.append(b);
@@ -120,7 +127,11 @@ function load(data){
     lastMove=null;
     if(data.moves?.length&&data.pgn)try{const replay=new Chess();replay.loadPgn(data.pgn);lastMove=replay.history({verbose:true}).at(-1);}catch{/* optional history highlight only */}
   }
-  room=data;rating=data.rated?data.rating:null;received=performance.now();game=new Chess(data.fen);draw();
+  const samePosition=room && data.id===room.id && data.revision===room.revision &&
+    data.seat===room.seat && data.status===room.status && data.fen===room.fen;
+  room=data;rating=data.rated?data.rating:null;received=performance.now();
+  if(samePosition && (gesture||chooser)){announce();return;}
+  game=new Chess(data.fen);draw();
 }
 async function watch(){
   pending?.abort();const ctrl=new AbortController();pending=ctrl;
@@ -146,8 +157,143 @@ async function act(d){
     if(room)try{load(await send({action:'snapshot',room:room.id}));}catch{/* next wait handles reconnect */}
   }finally{busy=false;draw();}
 }
+// Capture on the button so mouse clicks and keyboard activation stay native.
+let gesture=null, chooser=null, suppressClick=false;
+function canMove(){
+  return !busy && (room ? live() && room.seat===game.turn() : !game.isGameOver());
+}
+function clearPointer(){
+  const g=gesture;
+  if(!g)return;
+  gesture=null;
+  if(g.source.hasPointerCapture(g.id))g.source.releasePointerCapture(g.id);
+  if(g.dragging){
+    board.classList.remove('dragging');
+    g.source.classList.remove('drag-source');
+    g.icon.style.removeProperty('transform');
+    g.hover?.classList.remove('drop-target');
+  }
+}
+function cancelDrag(){
+  if(!gesture)return;
+  suppressClick=true;
+  const redraw=gesture.dragging;
+  clearPointer();
+  if(redraw){selected=null;draw();}
+}
+function choosePromotion(from,to){
+  // A drag has no pause between selection and drop. Commit only after a choice.
+  const dialog=document.createElement('dialog');
+  chooser=dialog;
+  dialog.id='chessDropPromotion';
+  const title=document.createElement('strong');
+  title.textContent=t('Превратить пешку в','Promote pawn to');
+  dialog.setAttribute('aria-label',title.textContent);
+  dialog.append(title);
+  const finish=type=>{
+    if(chooser!==dialog)return;
+    chooser=null;dialog.close();dialog.remove();
+    if(!type){board.querySelector('[data-square="'+from+'"]')?.focus({preventScroll:true});return;}
+    selected=from;promotion.value=type;pick(to);
+  };
+  for(const {value} of promotion.options){
+    const button=document.createElement('button');
+    button.type='button';button.value=value;
+    button.append(chessPiece({type:value,color:game.turn()}),labels[value]);
+    button.onclick=()=>finish(value);
+    dialog.append(button);
+  }
+  const cancel=document.createElement('button');
+  cancel.type='button';cancel.textContent=t('Отмена','Cancel');cancel.onclick=()=>finish();
+  dialog.append(cancel);
+  // A quick touch after the pawn drag can also arrive without a click.
+  // Activate on release over the same button only. finish() is single-use.
+  let pressed;
+  dialog.onpointerdown=e=>{
+    if(e.isPrimary && e.pointerType==='touch')pressed=e.target.closest('button');
+  };
+  dialog.onpointerup=e=>{
+    if(!e.isPrimary || e.pointerType!=='touch')return;
+    const button=pressed;
+    pressed=null;
+    if(button && button.contains(document.elementFromPoint(e.clientX,e.clientY)))button.click();
+  };
+  dialog.onpointercancel=()=>{pressed=null;};
+  dialog.oncancel=e=>{e.preventDefault();finish();};
+  id('nativeChess').append(dialog);dialog.showModal();
+}
+board.addEventListener('pointerdown',e=>{
+  if(gesture || !e.isPrimary || e.button!==0)return;
+  suppressClick=false;
+  const source=e.target.closest('.chess-square');
+  if(!source || !canMove())return;
+  const from=source.dataset.square;
+  if(game.get(from)?.color!==game.turn())return;
+  source.setPointerCapture(e.pointerId);
+  gesture={source,from,id:e.pointerId,x:e.clientX,y:e.clientY,icon:source.querySelector('svg')};
+});
+board.addEventListener('click',e=>{
+  if(suppressClick && e.detail!==0){e.preventDefault();e.stopPropagation();}
+},true);
+function track(e){
+  const g=gesture;
+  if(!g || g.id!==e.pointerId)return;
+  if(!g.dragging){
+    if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<6)return;
+    g.dragging=true;suppressClick=true;
+    g.moves=game.moves({square:g.from,verbose:true});
+    const destinations=new Set(g.moves.map(m=>m.to));
+    for(const cell of board.children){
+      const legal=destinations.has(cell.dataset.square);
+      cell.classList.toggle('move',legal);
+      cell.classList.toggle('can-capture',legal && !!cell.querySelector('svg'));
+      cell.setAttribute('aria-pressed',String(cell===g.source));
+    }
+    board.classList.add('dragging');
+    g.source.classList.add('drag-source');
+  }
+  const box=g.source.getBoundingClientRect();
+  const x=e.clientX-box.left-box.width/2,y=e.clientY-box.top-box.height/2;
+  g.icon.style.transform='translate('+x+'px,'+y+'px)';
+  const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('.chess-square.move');
+  if(g.hover!==hit){
+    g.hover?.classList.remove('drop-target');
+    g.hover=hit && board.contains(hit)?hit:null;
+    g.hover?.classList.add('drop-target');
+  }
+}
+board.addEventListener('pointermove',track);
+board.addEventListener('pointerup',e=>{
+  const g=gesture;
+  if(!g||g.id!==e.pointerId)return;
+  track(e);
+  const to=g.hover?.dataset.square;
+  clearPointer();
+  if(!g.dragging){
+    // Mobile browsers may omit the compatibility click just after a drag.
+    // Resolve a tap once, and ignore any following pointer-generated click.
+    if(e.pointerType==='touch'){suppressClick=true;pick(g.from);}
+    return;
+  }
+  const move=g.moves.find(m=>m.to===to);
+  selected=null;
+  if(!move||!canMove()){draw();return;}
+  if(move.promotion){draw();choosePromotion(g.from,to);return;}
+  selected=g.from;pick(to);
+});
+for(const name of ['pointercancel','lostpointercapture']){
+  board.addEventListener(name,e=>{if(gesture?.id===e.pointerId)cancelDrag();});
+}
+board.addEventListener('contextmenu',e=>{if(gesture)e.preventDefault();});
+window.addEventListener('blur',cancelDrag);
+window.addEventListener('pagehide',cancelDrag);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag();});
+document.addEventListener('keydown',e=>{
+  if(gesture && e.key==='Escape'){e.preventDefault();cancelDrag();}
+},true);
+
 function pick(s,keyboard=false){
-  if(busy||(room&&(!live()||room.seat!==game.turn()))||(!room&&game.isGameOver()))return;
+  if(!canMove())return;
   const p=game.get(s);if(s===selected){selected=null;draw(s);return;}
   if(p&&p.color===game.turn()){selected=s;draw(s);if(keyboard&&promotionPawn)promotion.focus();return;}
   if(!selected)return;

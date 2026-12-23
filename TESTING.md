@@ -76,6 +76,8 @@ node tests/pixel-admin.mjs $edge
 node tests/pixel-owner-flow.mjs $pg $edge
 node tests/multiplayer-preview.mjs $pg $edge
 node tests/chess-browser.mjs $edge
+node tests/chess-drag-v4212.mjs $pg $edge
+node tests/chess-layout-v4212.mjs $pg $edge
 node tests/preview-auth.mjs $edge
 node tests/chat-session.mjs $edge
 node tests/chat-replies.mjs $pg $edge
@@ -90,6 +92,19 @@ CI устанавливает только во временный катало�
 `tests/friend-notifications.mjs` проверяет в том числе настройку категорий на заполненном списке. В Preview браузер проверяет сохранение, повторное чтение, выход до отправки и старую схему без новой функции.
 
 В PGlite SQL выполняется в памяти с синтетическими схемами и ролями. Friends проверяет десять миграций 4.2 после шести базовых. Pixel Battle и многопользовательская сборка добавляют одиннадцатую миграцию 4.2. Браузерная интеграция передаёт именованные аргументы в PostgreSQL без HTTP PostgREST. Вторая сборка полностью автономна, см. [запуск демо](docs/ultra-sprint/PREVIEW.md). Для настоящего облачного теста требуется [отдельный допуск](docs/ultra-sprint/FRIENDS_PREVIEW.md). Не запускать эти шаги на рабочей базе.
+
+<a id="chess-4212"></a>
+### Шахматы 4.2.12
+
+Для двух сценариев выше нужны Playwright, Chromium и путь к `dist/index.js` PGlite. Они запускают изолированный локальный сервер на свободном порту. Внешние запросы запрещены. `chess-drag-v4212` открывает игру из карточки, проверяет мышь, CDP touch, клики, клавиатуру, превращения, рокировку, взятие на проходе и партию двух игроков с обрывом первой отправки. `chess-layout-v4212` проверяет 64 клетки, часы, статус, действия, F/Escape, смену размера и скрытие переключателя на iOS. Эмуляция в Chromium не заменяет мобильное устройство.
+
+Проверка готового гостевого демо с уже запущенным `preview/demo-serve.mjs` на loopback:
+
+```powershell
+node tests/chess-drag-v4212.mjs $pg $edge http://127.0.0.1:8812
+```
+
+Этот вариант не открывает сетевую комнату и не использует базу. Параметр `$pg` сохраняется только для совместимости команды.
 
 ### Счёт комнат друзей
 

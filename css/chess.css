@@ -43,6 +43,20 @@
 #chessClocks .clock-running{background:#38303e;border-color:#38303e;color:#fff}
 #chessBoard{display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));width:min(100%,36rem);aspect-ratio:1/1;margin:.65rem auto;box-shadow:0 0 0 1px #5b5062,0 3px 10px #342d401a;isolation:isolate;overflow:hidden;border-radius:3px}
 #chessBoard .chess-square{display:grid;place-items:center;appearance:none;position:relative;width:100%;height:100%;min-width:0;min-height:0;max-width:none;max-height:none;border:0;border-radius:0;margin:0;padding:0;line-height:1;cursor:pointer;touch-action:manipulation;box-shadow:none;transform:none;isolation:isolate}
+/* Touch scrolling remains available on empty squares and on the opponent's turn. */
+#chessBoard .draggable-piece{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#chessBoard.dragging{position:relative;z-index:2;overflow:visible;cursor:grabbing;user-select:none}
+#chessBoard.dragging .chess-square{cursor:grabbing}
+#chessBoard .drag-source{z-index:2;overflow:visible}
+#chessBoard .drag-source .board-piece{position:relative;z-index:2;pointer-events:none;filter:drop-shadow(0 4px 3px #221c2666)}
+#chessBoard .drop-target{outline:3px solid #ffdf55;outline-offset:-4px;box-shadow:inset 0 0 0 5px #342b36}
+#chessDropPromotion{max-width:calc(100% - 2rem);padding:1rem;color:#302938;background:#fffaf2;border:2px solid #342b36;border-radius:1rem;box-shadow:4px 5px #342b36}
+#chessDropPromotion::backdrop{background:#21182c80}
+#chessDropPromotion[open]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;text-align:center}
+#chessDropPromotion strong,#chessDropPromotion button:last-child{grid-column:1/-1}
+#chessDropPromotion button{display:grid;justify-items:center;align-content:center;min-height:44px}
+#chessDropPromotion button:is(:hover,:focus-visible){background:#e7dded}
+#chessDropPromotion .board-piece{width:44px;height:44px}
 #chessBoard .chess-light{background:var(--board-light);color:#524658}
 #chessBoard .chess-dark{background:var(--board-sea);color:#fffaf2}
 #chessBoard .last-move{background-image:linear-gradient(#e4cf4870,#e4cf4870)}
@@ -53,10 +67,10 @@
 #chessBoard .can-capture::after{inset:2%;background:none;border:clamp(3px,1vw,6px) solid #38234698}
 #chessBoard small{position:absolute;z-index:1;pointer-events:none;font:700 clamp(8px,1.8vw,11px)/1 system-ui}
 #chessBoard .edge-rank{top:3%;left:4%}#chessBoard .edge-file{bottom:2%;right:5%}
-#chessBoard .board-piece{width:88%;height:88%;pointer-events:none;overflow:visible;--fill:#fffbeb;--stroke:#342b36;--detail:#554859}
-#chessBoard .piece-b{--fill:#352f3b;--stroke:#221c26;--detail:#cac1cd;filter:drop-shadow(0 0 .85px #fffbea)}
-#chessBoard .piece-body{fill:var(--fill);stroke:var(--stroke);stroke-width:1.8;stroke-linejoin:round}
-#chessBoard .piece-line{fill:none;stroke:var(--detail);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#chessBoard .board-piece,#chessDropPromotion .board-piece{width:88%;height:88%;pointer-events:none;overflow:visible;--fill:#fffbeb;--stroke:#342b36;--detail:#554859}
+#chessBoard .piece-b,#chessDropPromotion .piece-b{--fill:#352f3b;--stroke:#221c26;--detail:#cac1cd;filter:drop-shadow(0 0 .85px #fffbea)}
+#chessBoard .piece-body,#chessDropPromotion .piece-body{fill:var(--fill);stroke:var(--stroke);stroke-width:1.8;stroke-linejoin:round}
+#chessBoard .piece-line,#chessDropPromotion .piece-line{fill:none;stroke:var(--detail);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #chess .native-chess .chess-actions{gap:.4rem;align-items:center}
 #chessDraw:not([hidden]){display:inline-flex;gap:.4rem;align-items:center;flex-wrap:wrap}
 #chessDrawNotice{font-size:.84rem}
