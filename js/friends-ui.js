@@ -7,6 +7,7 @@
  */
 
 import { socialText as t } from './social-locale.js';
+import { uiLabel, refreshUiLabel } from './social-ui-copy.js';
 import { connectFriendBlocks } from './friend-blocks.js';
 import { clearRecord, showRecord } from './friend-record.js';
 import {
@@ -40,48 +41,48 @@ const DEFAULT_SEARCH_PROMPT = () => t(
 export const IMPLEMENTED_GAMES = Object.freeze([
   Object.freeze({
     id: SUPPORTED_GAME_ID,
-    name: t('Крестики-нолики (онлайн)', 'Tic-Tac-Toe (online)'),
+    get name() { return t('Крестики-нолики (онлайн)', 'Tic-Tac-Toe (online)'); },
     icon: '🎮',
     href: 'tic-tac-toe.html',
     supported: true,
-    description: t(
+    get description() { return t(
       'После принятия откройте партию прямо в списке приглашений.',
       'Once accepted, open the match right from the invitations list.'
-    ),
+    ); },
   }),
 ]);
 
 export const ERROR_MESSAGES = Object.freeze({
-  AUTH_REQUIRED: t('Для раздела друзей нужно войти в аккаунт.', 'Sign in to use the Friends section.'),
-  PROFILE_REQUIRED: t(
+  get AUTH_REQUIRED() { return t('Для раздела друзей нужно войти в аккаунт.', 'Sign in to use the Friends section.'); },
+  get PROFILE_REQUIRED() { return t(
     'Сейчас этому аккаунту недоступен раздел друзей. Возможно, нужно завершить настройку профиля или требуется проверка статуса аккаунта.',
     'The Friends section is currently unavailable for this account. Your profile setup or account status review may be required.'
-  ),
-  INVALID_INPUT: t('Некорректные данные запроса. Обнови страницу и попробуй снова.', 'Invalid request data. Reload the page and try again.'),
-  INVALID_USERNAME: t('Нужен точный @username: от 3 до 24 латинских букв, цифр или «_».', 'Enter an exact @username: 3 to 24 Latin letters, digits, or “_”.'),
-  SELF_REQUEST: t('Нельзя отправить заявку в друзья самому себе.', 'You cannot send a friend request to yourself.'),
-  PAIR_EXISTS: t('Вы уже друзья или заявка между вами уже существует.', 'You are already friends or a request already exists.'),
-  INVALID_DECISION: t('Недопустимое решение. Доступны только «Принять» или «Отклонить».', 'Invalid decision. Only Accept or Decline are allowed.'),
-  INVALID_GAME: t('Эта игра сейчас не поддерживается для приглашений.', 'This game is not currently supported for invitations.'),
-  INVITE_PENDING: t(
+  ); },
+  get INVALID_INPUT() { return t('Некорректные данные запроса. Обнови страницу и попробуй снова.', 'Invalid request data. Reload the page and try again.'); },
+  get INVALID_USERNAME() { return t('Нужен точный @username: от 3 до 24 латинских букв, цифр или «_».', 'Enter an exact @username: 3 to 24 Latin letters, digits, or “_”.'); },
+  get SELF_REQUEST() { return t('Нельзя отправить заявку в друзья самому себе.', 'You cannot send a friend request to yourself.'); },
+  get PAIR_EXISTS() { return t('Вы уже друзья или заявка между вами уже существует.', 'You are already friends or a request already exists.'); },
+  get INVALID_DECISION() { return t('Недопустимое решение. Доступны только «Принять» или «Отклонить».', 'Invalid decision. Only Accept or Decline are allowed.'); },
+  get INVALID_GAME() { return t('Эта игра сейчас не поддерживается для приглашений.', 'This game is not currently supported for invitations.'); },
+  get INVITE_PENDING() { return t(
     'Входящее приглашение можно принять или отклонить. Для исходящего дождись ответа. Если партия уже началась, открой её и доиграй перед реваншем.',
     'Accept or decline the incoming challenge, wait for a reply to yours, or finish the active game first.'
-  ),
-  EXPIRED: t('Срок действия приглашения (15 минут) истёк. Отправь новое приглашение.', 'This invitation expired (15 minutes). Send a new one.'),
-  RATE_LIMITED: t(
+  ); },
+  get EXPIRED() { return t('Срок действия приглашения (15 минут) истёк. Отправь новое приглашение.', 'This invitation expired (15 minutes). Send a new one.'); },
+  get RATE_LIMITED() { return t(
     'Сейчас нельзя отправить новую заявку: получатель недавно отклонил запрос или достигнут лимит ожидающих заявок. Попробуй позже.',
     'Cannot send a new request right now: the recipient recently declined a request or the pending limit was reached. Try again later.'
-  ),
-  NOT_FOUND: t('Пользователь, заявка или приглашение не найдены либо устарели. Обнови список.', 'User, request, or invitation not found or expired. Refresh the list.'),
-  REQUEST_FAILED: t('Не удалось выполнить запрос к серверу. Обнови список и попробуй ещё раз.', 'Server request failed. Refresh the list and try again.'),
-  API_UNAVAILABLE: t('Друзья временно недоступны.', 'Friends are temporarily unavailable.'),
+  ); },
+  get NOT_FOUND() { return t('Пользователь, заявка или приглашение не найдены либо устарели. Обнови список.', 'User, request, or invitation not found or expired. Refresh the list.'); },
+  get REQUEST_FAILED() { return t('Не удалось выполнить запрос к серверу. Обнови список и попробуй ещё раз.', 'Server request failed. Refresh the list and try again.'); },
+  get API_UNAVAILABLE() { return t('Друзья временно недоступны.', 'Friends are temporarily unavailable.'); },
 });
 
 const INVITE_STATUS_LABELS = Object.freeze({
-  pending: t('Ожидает ответа', 'Pending'),
-  accepted: t('Согласие подтверждено', 'Accepted'),
-  declined: t('Отклонено', 'Declined'),
-  expired: t('Истекло', 'Expired'),
+  get pending() { return t('Ожидает ответа', 'Pending'); },
+  get accepted() { return t('Согласие подтверждено', 'Accepted'); },
+  get declined() { return t('Отклонено', 'Declined'); },
+  get expired() { return t('Истекло', 'Expired'); },
 });
 
 export class FriendsApiError extends Error {
@@ -333,22 +334,6 @@ function formatExpiryTime(isoString) {
   }
 }
 
-function localizeFriendsDocument(doc) {
-  if (!doc || t('ru', 'en') !== 'en') return;
-  if (doc.documentElement) doc.documentElement.lang = 'en';
-  if (typeof doc.title === 'string') doc.title = 'Friends · DRAGOSVSEGDA';
-  if (typeof doc.querySelectorAll !== 'function') return;
-  for (const el of doc.querySelectorAll('[data-en]')) {
-    if (el.dataset?.en) el.textContent = el.dataset.en;
-  }
-  for (const el of doc.querySelectorAll('[data-en-placeholder]')) {
-    if (el.dataset?.enPlaceholder) el.setAttribute('placeholder', el.dataset.enPlaceholder);
-  }
-  for (const el of doc.querySelectorAll('[data-en-aria-label]')) {
-    if (el.dataset?.enAriaLabel) el.setAttribute('aria-label', el.dataset.enAriaLabel);
-  }
-}
-
 function createEl(doc, tag, opts = {}, ...children) {
   const node = doc.createElement(tag);
   if (opts.className) node.className = opts.className;
@@ -383,7 +368,7 @@ export function initFriendsPage({
   minSyncGapMs = 3000,
 } = {}) {
   if (!root || !doc) return null;
-  localizeFriendsDocument(doc);
+  // Shared bootstrap handles markup; live statuses below retain their own state.
 
   const byId = id => doc.getElementById(id);
   const dom = {
@@ -550,7 +535,8 @@ export function initFriendsPage({
 
   function setStatus(el, text, tone = '') {
     if (!el) return;
-    el.textContent = text;
+    el.removeAttribute?.('data-en');
+    uiLabel(el, text);
     if (tone) el.dataset.tone = tone;
     else delete el.dataset.tone;
   }
@@ -559,8 +545,10 @@ export function initFriendsPage({
     state.bannerMode = mode;
     if (!dom.banner) return;
     dom.banner.dataset.state = mode;
-    if (dom.bannerTitle) dom.bannerTitle.textContent = title;
-    if (dom.bannerText) dom.bannerText.textContent = text;
+    dom.bannerTitle?.removeAttribute?.('data-en');
+    dom.bannerText?.removeAttribute?.('data-en');
+    uiLabel(dom.bannerTitle, title);
+    uiLabel(dom.bannerText, text);
     if (dom.retryBtn) dom.retryBtn.hidden = !showRetry;
     if (dom.accountLink) dom.accountLink.hidden = !showAccount;
   }
@@ -799,7 +787,9 @@ export function initFriendsPage({
 
   function renderEmptyBox(container, text) {
     if (!container) return;
-    container.replaceChildren(createEl(doc, 'li', { className: 'friends-empty-box', text }));
+    const box = createEl(doc, 'li', { className: 'friends-empty-box' });
+    uiLabel(box, text);
+    container.replaceChildren(box);
   }
 
   function renderResumeBar() {
@@ -925,7 +915,7 @@ export function initFriendsPage({
       return;
     }
     if (!win?.DragosFriendRoom) {
-      setStatus(dom.xoCodeStatus, t('Модуль партии не загрузился. Обнови страницу.', 'The match module failed to load. Reload the page.'), 'error');
+      setStatus(dom.xoCodeStatus, () => t('Модуль партии не загрузился. Обнови страницу.', 'The match module failed to load. Reload the page.'), 'error');
       return;
     }
     const clean = {
@@ -997,7 +987,7 @@ export function initFriendsPage({
     }
     if (data.status === 'playing' && isRoomUuid(data.inviteId)) {
       clearXoWaitingState({ clearPointer: false });
-      setStatus(dom.xoCodeStatus, t('Соперник вошёл в комнату. Открываем партию…', 'Opponent joined. Opening match…'), 'ok');
+      setStatus(dom.xoCodeStatus, () => t('Соперник вошёл в комнату. Открываем партию…', 'Opponent joined. Opening match…'), 'ok');
       openCodeXoRoom(
         { roomId: data.roomId, inviteId: data.inviteId, peer: data.peer, via: 'code' },
         actionEpoch
@@ -1017,7 +1007,7 @@ export function initFriendsPage({
     const request = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '';
     state.xoCodeBusy = true;
     renderXoCodeUi();
-    setStatus(dom.xoCodeStatus, t('Создаём комнату…', 'Creating room…'));
+    setStatus(dom.xoCodeStatus, () => t('Создаём комнату…', 'Creating room…'));
     try {
       let res = await callGameRoom(
         state.sessionClient,
@@ -1044,7 +1034,7 @@ export function initFriendsPage({
       if (data.status === 'waiting' && data.code) {
         state.waitingXoCode = { roomId: data.roomId, code: data.code, expiresAt: data.expiresAt };
         saveGameRoomPointer(getRoomStorage(), 'xo', state.currentAuthUserId, { roomId: data.roomId, via: 'code' });
-        setStatus(dom.xoCodeStatus, t('Комната открыта. Ждём второго игрока…', 'Room is open. Waiting for the second player…'), 'ok');
+        setStatus(dom.xoCodeStatus, () => t('Комната открыта. Ждём второго игрока…', 'Room is open. Waiting for the second player…'), 'ok');
         renderXoCodeUi();
         scheduleXoWaitPoll();
       } else if (data.status === 'playing' && isRoomUuid(data.inviteId)) {
@@ -1069,7 +1059,7 @@ export function initFriendsPage({
     const request = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '';
     state.xoCodeBusy = true;
     renderXoCodeUi();
-    setStatus(dom.xoCodeStatus, t('Подключаемся к комнате…', 'Joining room…'));
+    setStatus(dom.xoCodeStatus, () => t('Подключаемся к комнате…', 'Joining room…'));
     try {
       const params = { action: 'join', game: 'xo', code: normalizedCode, request };
       if (roomId) params.room = roomId;
@@ -1090,7 +1080,7 @@ export function initFriendsPage({
       state.pendingXoLinkJoin = null;
       if (dom.xoJoinCodeInput) dom.xoJoinCodeInput.value = '';
       clearXoWaitingState({ clearPointer: false });
-      setStatus(dom.xoCodeStatus, t('Вход выполнен. Открываем партию…', 'Joined room. Opening match…'), 'ok');
+      setStatus(dom.xoCodeStatus, () => t('Вход выполнен. Открываем партию…', 'Joined room. Opening match…'), 'ok');
       openCodeXoRoom({ roomId: data.roomId, inviteId: data.inviteId, peer: data.peer, via: 'code' }, actionEpoch);
     } finally {
       if (!state.destroyed && actionEpoch === state.authEpoch) {
@@ -1124,7 +1114,7 @@ export function initFriendsPage({
         return;
       }
       clearXoWaitingState({ clearPointer: true });
-      setStatus(dom.xoCodeStatus, t('Ожидание комнаты закрыто.', 'Room waiting closed.'));
+      setStatus(dom.xoCodeStatus, () => t('Ожидание комнаты закрыто.', 'Room waiting closed.'));
     } finally {
       if (!state.destroyed && actionEpoch === state.authEpoch) {
         state.xoCodeBusy = false;
@@ -1148,7 +1138,7 @@ export function initFriendsPage({
       state.pendingXoLinkJoin = null;
       setStatus(
         dom.xoCodeStatus,
-        t(
+        () => t(
           'Эта ссылка предназначена для другой игры. Открой её на странице соответствующей игры.',
           'This link is for another game. Open it on that game’s page.'
         ),
@@ -1372,7 +1362,7 @@ export function initFriendsPage({
     resetTransientUiState();
     renderResumeBar();
     renderBattleshipInvites();
-    const authErrText = formatUserError(authFailure);
+    const authErrText = () => formatUserError(authFailure);
     setStatus(dom.friendsListStatus, authErrText, 'error');
     setStatus(dom.incomingStatus, authErrText, 'error');
     setStatus(dom.outgoingStatus, authErrText, 'error');
@@ -1400,19 +1390,19 @@ export function initFriendsPage({
     setControlsEnabled(false);
     setBanner(
       'loading',
-      t('Проверяем вход…', 'Checking sign-in…'),
-      t('Ожидаем подтверждения текущей сессии перед загрузкой данных.', 'Waiting for session confirmation before loading data.')
+      () => t('Проверяем вход…', 'Checking sign-in…'),
+      () => t('Ожидаем подтверждения текущей сессии перед загрузкой данных.', 'Waiting for session confirmation before loading data.')
     );
-    setStatus(dom.searchStatus, t('Ожидаем проверки входа…', 'Waiting for sign-in check…'));
-    setStatus(dom.friendsListStatus, t('Проверяем вход…', 'Checking sign-in…'));
-    setStatus(dom.incomingStatus, t('Проверяем вход…', 'Checking sign-in…'));
-    setStatus(dom.outgoingStatus, t('Проверяем вход…', 'Checking sign-in…'));
-    setStatus(dom.gameInvitesStatus, t('Проверяем вход…', 'Checking sign-in…'));
-    renderEmptyBox(dom.friendsList, t('Проверяем текущую сессию…', 'Checking current session…'));
-    renderEmptyBox(dom.incomingList, t('Проверяем текущую сессию…', 'Checking current session…'));
-    renderEmptyBox(dom.outgoingList, t('Проверяем текущую сессию…', 'Checking current session…'));
-    renderEmptyBox(dom.incomingGameInvites, t('Проверяем текущую сессию…', 'Checking current session…'));
-    renderEmptyBox(dom.outgoingGameInvites, t('Проверяем текущую сессию…', 'Checking current session…'));
+    setStatus(dom.searchStatus, () => t('Ожидаем проверки входа…', 'Waiting for sign-in check…'));
+    setStatus(dom.friendsListStatus, () => t('Проверяем вход…', 'Checking sign-in…'));
+    setStatus(dom.incomingStatus, () => t('Проверяем вход…', 'Checking sign-in…'));
+    setStatus(dom.outgoingStatus, () => t('Проверяем вход…', 'Checking sign-in…'));
+    setStatus(dom.gameInvitesStatus, () => t('Проверяем вход…', 'Checking sign-in…'));
+    renderEmptyBox(dom.friendsList, () => t('Проверяем текущую сессию…', 'Checking current session…'));
+    renderEmptyBox(dom.incomingList, () => t('Проверяем текущую сессию…', 'Checking current session…'));
+    renderEmptyBox(dom.outgoingList, () => t('Проверяем текущую сессию…', 'Checking current session…'));
+    renderEmptyBox(dom.incomingGameInvites, () => t('Проверяем текущую сессию…', 'Checking current session…'));
+    renderEmptyBox(dom.outgoingGameInvites, () => t('Проверяем текущую сессию…', 'Checking current session…'));
     renderResumeBar();
     updateCounters();
     renderFriendSelectOptions();
@@ -1463,57 +1453,57 @@ export function initFriendsPage({
     }
 
     if (reason === 'signed_out') {
-      setBanner('auth', t('Требуется вход в аккаунт', 'Sign-in required'), ERROR_MESSAGES.AUTH_REQUIRED, {
+      setBanner('auth', () => t('Требуется вход в аккаунт', 'Sign-in required'), () => ERROR_MESSAGES.AUTH_REQUIRED, {
         showRetry: true,
         showAccount: true,
       });
-      setStatus(dom.friendsListStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
-      setStatus(dom.incomingStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
-      setStatus(dom.outgoingStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
-      setStatus(dom.gameInvitesStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
-      setStatus(dom.searchStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
-      renderEmptyBox(dom.friendsList, ERROR_MESSAGES.AUTH_REQUIRED);
-      renderEmptyBox(dom.incomingList, ERROR_MESSAGES.AUTH_REQUIRED);
-      renderEmptyBox(dom.outgoingList, ERROR_MESSAGES.AUTH_REQUIRED);
-      renderEmptyBox(dom.incomingGameInvites, ERROR_MESSAGES.AUTH_REQUIRED);
-      renderEmptyBox(dom.outgoingGameInvites, ERROR_MESSAGES.AUTH_REQUIRED);
+      setStatus(dom.friendsListStatus, () => ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.incomingStatus, () => ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.outgoingStatus, () => ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.gameInvitesStatus, () => ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.searchStatus, () => ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      renderEmptyBox(dom.friendsList, () => ERROR_MESSAGES.AUTH_REQUIRED);
+      renderEmptyBox(dom.incomingList, () => ERROR_MESSAGES.AUTH_REQUIRED);
+      renderEmptyBox(dom.outgoingList, () => ERROR_MESSAGES.AUTH_REQUIRED);
+      renderEmptyBox(dom.incomingGameInvites, () => ERROR_MESSAGES.AUTH_REQUIRED);
+      renderEmptyBox(dom.outgoingGameInvites, () => ERROR_MESSAGES.AUTH_REQUIRED);
       return;
     }
 
     setBanner(
       'loading',
-      t('Переключаем аккаунт…', 'Switching account…'),
-      t('Очищаем прежние данные и загружаем раздел друзей для нового аккаунта.', 'Clearing previous data and loading Friends for the new account.')
+      () => t('Переключаем аккаунт…', 'Switching account…'),
+      () => t('Очищаем прежние данные и загружаем раздел друзей для нового аккаунта.', 'Clearing previous data and loading Friends for the new account.')
     );
     setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT());
-    setStatus(dom.friendsListStatus, t('Загружаем список друзей…', 'Loading friends…'));
-    setStatus(dom.incomingStatus, t('Загружаем входящие заявки…', 'Loading incoming requests…'));
-    setStatus(dom.outgoingStatus, t('Загружаем исходящие заявки…', 'Loading outgoing requests…'));
-    setStatus(dom.gameInvitesStatus, t('Загружаем игровые приглашения…', 'Loading game invitations…'));
-    renderEmptyBox(dom.friendsList, t('Загружаем список друзей…', 'Loading friends…'));
-    renderEmptyBox(dom.incomingList, t('Загружаем входящие заявки…', 'Loading incoming requests…'));
-    renderEmptyBox(dom.outgoingList, t('Загружаем исходящие заявки…', 'Loading outgoing requests…'));
-    renderEmptyBox(dom.incomingGameInvites, t('Загружаем входящие приглашения…', 'Loading incoming invitations…'));
-    renderEmptyBox(dom.outgoingGameInvites, t('Загружаем отправленные приглашения…', 'Loading sent invitations…'));
+    setStatus(dom.friendsListStatus, () => t('Загружаем список друзей…', 'Loading friends…'));
+    setStatus(dom.incomingStatus, () => t('Загружаем входящие заявки…', 'Loading incoming requests…'));
+    setStatus(dom.outgoingStatus, () => t('Загружаем исходящие заявки…', 'Loading outgoing requests…'));
+    setStatus(dom.gameInvitesStatus, () => t('Загружаем игровые приглашения…', 'Loading game invitations…'));
+    renderEmptyBox(dom.friendsList, () => t('Загружаем список друзей…', 'Loading friends…'));
+    renderEmptyBox(dom.incomingList, () => t('Загружаем входящие заявки…', 'Loading incoming requests…'));
+    renderEmptyBox(dom.outgoingList, () => t('Загружаем исходящие заявки…', 'Loading outgoing requests…'));
+    renderEmptyBox(dom.incomingGameInvites, () => t('Загружаем входящие приглашения…', 'Loading incoming invitations…'));
+    renderEmptyBox(dom.outgoingGameInvites, () => t('Загружаем отправленные приглашения…', 'Loading sent invitations…'));
   }
 
   function renderFriendsList({ preserveStatus = false } = {}) {
     if (!dom.friendsList) return;
     if (!state.api) {
-      renderEmptyBox(dom.friendsList, t('Список друзей станет доступен после восстановления связи.', 'Your friends list will appear once the connection returns.'));
+      renderEmptyBox(dom.friendsList, () => t('Список друзей станет доступен после восстановления связи.', 'Your friends list will appear once the connection returns.'));
       return;
     }
     if (!state.friends.length) {
       if (!preserveStatus) {
-        setStatus(dom.friendsListStatus, t('Пока друзей нет — найди кого-нибудь через точный поиск по @username справа.', 'No friends yet — find someone by exact @username in Search.'));
+        setStatus(dom.friendsListStatus, () => t('Пока друзей нет — найди кого-нибудь через точный поиск по @username справа.', 'No friends yet — find someone by exact @username in Search.'));
       }
-      renderEmptyBox(dom.friendsList, t('У тебя пока нет добавленных друзей.', 'You have not added any friends yet.'));
+      renderEmptyBox(dom.friendsList, () => t('У тебя пока нет добавленных друзей.', 'You have not added any friends yet.'));
       renderFriendSelectOptions();
       return;
     }
 
     if (!preserveStatus) {
-      setStatus(dom.friendsListStatus, t(`В списке друзей: ${state.friends.length}.`, `Friends in list: ${state.friends.length}.`));
+      setStatus(dom.friendsListStatus, () => t(`В списке друзей: ${state.friends.length}.`, `Friends in list: ${state.friends.length}.`));
     }
 
     const cards = state.friends.map(friend => {
@@ -1566,7 +1556,7 @@ export function initFriendsPage({
             await callFriendsApi(state.api, 'removeFriend', friend.userId);
             if (state.destroyed || actionEpoch !== state.authEpoch) return;
             state.pendingRemovalId = null;
-            setStatus(dom.friendsListStatus, t(`${friend.displayName} удалён(а) из друзей.`, `${friend.displayName} removed from friends.`), 'ok');
+            setStatus(dom.friendsListStatus, () => t(`${friend.displayName} удалён(а) из друзей.`, `${friend.displayName} removed from friends.`), 'ok');
             await refreshAll({ preserveStatuses: true });
           } catch (err) {
             if (state.destroyed || actionEpoch !== state.authEpoch) return;
@@ -1614,7 +1604,7 @@ export function initFriendsPage({
       return;
     }
     if (!state.searchResults.length) {
-      renderEmptyBox(dom.searchResults, t(`Пользователь «@${state.searchQuery}» не найден.`, `User “@${state.searchQuery}” was not found.`));
+      renderEmptyBox(dom.searchResults, () => t(`Пользователь «@${state.searchQuery}» не найден.`, `User “@${state.searchQuery}” was not found.`));
       return;
     }
 
@@ -1649,7 +1639,7 @@ export function initFriendsPage({
         addBtn.addEventListener('click', async () => {
           if (!canUseSocialControls()) return;
           if (!user.username) {
-            setStatus(dom.searchStatus, ERROR_MESSAGES.INVALID_USERNAME, 'error');
+            setStatus(dom.searchStatus, () => ERROR_MESSAGES.INVALID_USERNAME, 'error');
             return;
           }
           const actionEpoch = state.authEpoch;
@@ -1658,7 +1648,7 @@ export function initFriendsPage({
           try {
             await callFriendsApi(state.api, 'sendFriendRequest', user.username);
             if (state.destroyed || actionEpoch !== state.authEpoch) return;
-            setStatus(dom.searchStatus, t(`Заявка пользователю @${user.username} отправлена.`, `Friend request sent to @${user.username}.`), 'ok');
+            setStatus(dom.searchStatus, () => t(`Заявка пользователю @${user.username} отправлена.`, `Friend request sent to @${user.username}.`), 'ok');
             await refreshAll({ preserveStatuses: true });
             if (state.destroyed || actionEpoch !== state.authEpoch || state.accessDeniedCode) return;
             renderSearchResults();
@@ -1691,19 +1681,19 @@ export function initFriendsPage({
   function renderIncomingRequests({ preserveStatus = false } = {}) {
     if (!dom.incomingList) return;
     if (!state.api) {
-      renderEmptyBox(dom.incomingList, t('Входящие заявки станут доступны после восстановления связи.', 'Incoming requests will appear once the connection returns.'));
+      renderEmptyBox(dom.incomingList, () => t('Входящие заявки станут доступны после восстановления связи.', 'Incoming requests will appear once the connection returns.'));
       return;
     }
     if (!state.incomingRequests.length) {
       if (!preserveStatus) {
-        setStatus(dom.incomingStatus, t('Новых входящих заявок нет.', 'No new incoming requests.'));
+        setStatus(dom.incomingStatus, () => t('Новых входящих заявок нет.', 'No new incoming requests.'));
       }
-      renderEmptyBox(dom.incomingList, t('Сейчас никто не ждёт подтверждения дружбы.', 'Nobody is waiting for a friend confirmation right now.'));
+      renderEmptyBox(dom.incomingList, () => t('Сейчас никто не ждёт подтверждения дружбы.', 'Nobody is waiting for a friend confirmation right now.'));
       return;
     }
 
     if (!preserveStatus) {
-      setStatus(dom.incomingStatus, t(`Ожидают решения: ${state.incomingRequests.length}.`, `Awaiting response: ${state.incomingRequests.length}.`));
+      setStatus(dom.incomingStatus, () => t(`Ожидают решения: ${state.incomingRequests.length}.`, `Awaiting response: ${state.incomingRequests.length}.`));
     }
 
     const cards = state.incomingRequests.map(req => {
@@ -1776,19 +1766,19 @@ export function initFriendsPage({
   function renderOutgoingRequests({ preserveStatus = false } = {}) {
     if (!dom.outgoingList) return;
     if (!state.api) {
-      renderEmptyBox(dom.outgoingList, t('Исходящие заявки станут доступны после восстановления связи.', 'Outgoing requests will appear once the connection returns.'));
+      renderEmptyBox(dom.outgoingList, () => t('Исходящие заявки станут доступны после восстановления связи.', 'Outgoing requests will appear once the connection returns.'));
       return;
     }
     if (!state.outgoingRequests.length) {
       if (!preserveStatus) {
-        setStatus(dom.outgoingStatus, t('Отправленных заявок без ответа нет.', 'No pending outgoing requests.'));
+        setStatus(dom.outgoingStatus, () => t('Отправленных заявок без ответа нет.', 'No pending outgoing requests.'));
       }
-      renderEmptyBox(dom.outgoingList, t('У тебя нет ожидающих исходящих заявок.', 'You have no pending outgoing requests.'));
+      renderEmptyBox(dom.outgoingList, () => t('У тебя нет ожидающих исходящих заявок.', 'You have no pending outgoing requests.'));
       return;
     }
 
     if (!preserveStatus) {
-      setStatus(dom.outgoingStatus, t(`Отправлено заявок: ${state.outgoingRequests.length}.`, `Sent requests: ${state.outgoingRequests.length}.`));
+      setStatus(dom.outgoingStatus, () => t(`Отправлено заявок: ${state.outgoingRequests.length}.`, `Sent requests: ${state.outgoingRequests.length}.`));
     }
 
     const cards = state.outgoingRequests.map(req => {
@@ -1896,7 +1886,7 @@ export function initFriendsPage({
       return;
     }
     if (!win?.DragosFriendRoom) {
-      setStatus(dom.gameInvitesStatus, t('Игра не загрузилась. Обнови страницу.', 'The game module failed to load. Reload the page.'), 'error');
+      setStatus(dom.gameInvitesStatus, () => t('Игра не загрузилась. Обнови страницу.', 'The game module failed to load. Reload the page.'), 'error');
       return;
     }
     win.DragosFriendRoom.open(inv.inviteId, inv.user.userId, () => {
@@ -1935,8 +1925,8 @@ export function initFriendsPage({
   function renderGameInvites({ preserveStatus = false } = {}) {
     if (!dom.incomingGameInvites || !dom.outgoingGameInvites) return;
     if (!state.api) {
-      renderEmptyBox(dom.incomingGameInvites, t('Входящие приглашения появятся после восстановления связи.', 'Incoming invitations will appear once the connection returns.'));
-      renderEmptyBox(dom.outgoingGameInvites, t('Отправленные приглашения появятся после восстановления связи.', 'Sent invitations will appear once the connection returns.'));
+      renderEmptyBox(dom.incomingGameInvites, () => t('Входящие приглашения появятся после восстановления связи.', 'Incoming invitations will appear once the connection returns.'));
+      renderEmptyBox(dom.outgoingGameInvites, () => t('Отправленные приглашения появятся после восстановления связи.', 'Sent invitations will appear once the connection returns.'));
       return;
     }
 
@@ -1951,7 +1941,7 @@ export function initFriendsPage({
     }
 
     if (!state.incomingInvites.length) {
-      renderEmptyBox(dom.incomingGameInvites, t('Тебя пока никто не позвал в игру.', 'Nobody has invited you to a game yet.'));
+      renderEmptyBox(dom.incomingGameInvites, () => t('Тебя пока никто не позвал в игру.', 'Nobody has invited you to a game yet.'));
     } else {
       const incomingCards = state.incomingInvites.map(inv => {
         const actions = createEl(doc, 'div', { className: 'friends-card-actions' });
@@ -2028,7 +2018,7 @@ export function initFriendsPage({
     }
 
     if (!state.outgoingInvites.length) {
-      renderEmptyBox(dom.outgoingGameInvites, t('Ты ещё не отправлял приглашения в игру.', 'You have not sent any game invitations yet.'));
+      renderEmptyBox(dom.outgoingGameInvites, () => t('Ты ещё не отправлял приглашения в игру.', 'You have not sent any game invitations yet.'));
     } else {
       const outgoingCards = state.outgoingInvites.map(inv => {
         const actions = createEl(doc, 'div', { className: 'friends-card-actions' });
@@ -2051,7 +2041,7 @@ export function initFriendsPage({
             try {
               await answerXo(inv, 'cancel');
               if (state.destroyed || epoch !== state.authEpoch) return;
-              setStatus(dom.gameInvitesStatus, t('Приглашение отозвано.', 'Invitation cancelled.'), 'ok');
+              setStatus(dom.gameInvitesStatus, () => t('Приглашение отозвано.', 'Invitation cancelled.'), 'ok');
               await refreshGameInvites({preserveStatus:true});
             } catch (error) {
               if (state.destroyed || epoch !== state.authEpoch) return;
@@ -2090,15 +2080,15 @@ export function initFriendsPage({
     setControlsEnabled(false);
     setBanner(
       'unavailable',
-      t('Друзья временно недоступны', 'Friends are temporarily unavailable'),
-      t('Проверь интернет и обнови страницу. Если это не поможет, загляни чуть позже.', 'Check your connection and reload the page. If that does not help, try again later.'),
+      () => t('Друзья временно недоступны', 'Friends are temporarily unavailable'),
+      () => t('Проверь интернет и обнови страницу. Если это не поможет, загляни чуть позже.', 'Check your connection and reload the page. If that does not help, try again later.'),
       { showRetry: true, showAccount: true }
     );
-    setStatus(dom.friendsListStatus, t('Не удалось загрузить друзей.', 'Could not load friends.'), 'error');
-    setStatus(dom.searchStatus, t('Поиск недоступен до восстановления связи.', 'Search is unavailable until the connection returns.'));
-    setStatus(dom.incomingStatus, t('Недоступно до восстановления связи.', 'Unavailable until the connection returns.'));
-    setStatus(dom.outgoingStatus, t('Недоступно до восстановления связи.', 'Unavailable until the connection returns.'));
-    setStatus(dom.gameInvitesStatus, t('Игровые приглашения недоступны до восстановления связи.', 'Game invitations are unavailable until the connection returns.'));
+    setStatus(dom.friendsListStatus, () => t('Не удалось загрузить друзей.', 'Could not load friends.'), 'error');
+    setStatus(dom.searchStatus, () => t('Поиск недоступен до восстановления связи.', 'Search is unavailable until the connection returns.'));
+    setStatus(dom.incomingStatus, () => t('Недоступно до восстановления связи.', 'Unavailable until the connection returns.'));
+    setStatus(dom.outgoingStatus, () => t('Недоступно до восстановления связи.', 'Unavailable until the connection returns.'));
+    setStatus(dom.gameInvitesStatus, () => t('Игровые приглашения недоступны до восстановления связи.', 'Game invitations are unavailable until the connection returns.'));
     renderFriendsList();
     renderFriendSelectOptions();
     renderIncomingRequests();
@@ -2181,8 +2171,8 @@ export function initFriendsPage({
       if (!preserveStatuses && !silent) {
         setBanner(
           'loading',
-          t('Проверяем вход…', 'Checking sign-in…'),
-          t('Ожидаем подтверждения текущей сессии перед загрузкой данных.', 'Waiting for session confirmation before loading data.')
+          () => t('Проверяем вход…', 'Checking sign-in…'),
+          () => t('Ожидаем подтверждения текущей сессии перед загрузкой данных.', 'Waiting for session confirmation before loading data.')
         );
       }
       return false;
@@ -2209,13 +2199,13 @@ export function initFriendsPage({
     if (!preserveStatuses && !silent) {
       setBanner(
         'loading',
-        t('Загружаем раздел друзей…', 'Loading Friends…'),
-        t('Получаем список друзей, заявки и игровые приглашения.', 'Fetching friends, requests, and game invitations.')
+        () => t('Загружаем раздел друзей…', 'Loading Friends…'),
+        () => t('Получаем список друзей, заявки и игровые приглашения.', 'Fetching friends, requests, and game invitations.')
       );
-      setStatus(dom.friendsListStatus, t('Загружаем список друзей…', 'Loading friends…'));
-      setStatus(dom.incomingStatus, t('Загружаем входящие заявки…', 'Loading incoming requests…'));
-      setStatus(dom.outgoingStatus, t('Загружаем исходящие заявки…', 'Loading outgoing requests…'));
-      setStatus(dom.gameInvitesStatus, t('Загружаем игровые приглашения…', 'Loading game invitations…'));
+      setStatus(dom.friendsListStatus, () => t('Загружаем список друзей…', 'Loading friends…'));
+      setStatus(dom.incomingStatus, () => t('Загружаем входящие заявки…', 'Loading incoming requests…'));
+      setStatus(dom.outgoingStatus, () => t('Загружаем исходящие заявки…', 'Loading outgoing requests…'));
+      setStatus(dom.gameInvitesStatus, () => t('Загружаем игровые приглашения…', 'Loading game invitations…'));
     }
 
     const [friendsRes, reqsRes, invitesRes, seaRooms, chessItems] = await Promise.all([
@@ -2325,22 +2315,22 @@ export function initFriendsPage({
       if (failures.length === 3) {
         setBanner(
           'error',
-          t('Не удалось загрузить данные друзей', 'Could not load Friends data'),
+          () => t('Не удалось загрузить данные друзей', 'Could not load Friends data'),
           formatUserError(failures[0], ERROR_MESSAGES.REQUEST_FAILED),
           { showRetry: true, showAccount: false }
         );
       } else if (failures.length > 0) {
         setBanner(
           'error',
-          t('Часть данных не загрузилась', 'Some data failed to load'),
+          () => t('Часть данных не загрузилась', 'Some data failed to load'),
           formatUserError(failures[0], ERROR_MESSAGES.REQUEST_FAILED),
           { showRetry: true, showAccount: false }
         );
       } else {
         setBanner(
           'ready',
-          t('Раздел друзей готов', 'Friends ready'),
-          t(
+          () => t('Раздел друзей готов', 'Friends ready'),
+          () => t(
             'Все списки актуальны. Ищи друзей по точному @username, отвечай на заявки и отправляй приглашения в крестики-нолики.',
             'All lists are up to date. Search friends by exact @username, reply to requests, and send Tic-Tac-Toe invitations.'
           ),
@@ -2436,8 +2426,8 @@ export function initFriendsPage({
       handleAuthStateChange('SIGNED_OUT', null);
       setBanner(
         'error',
-        t('Не удалось проверить вход', 'Could not verify sign-in'),
-        t('Проверь интернет и перезагрузи страницу.', 'Check your internet connection and reload the page.'),
+        () => t('Не удалось проверить вход', 'Could not verify sign-in'),
+        () => t('Проверь интернет и перезагрузи страницу.', 'Check your internet connection and reload the page.'),
         { showAccount: true }
       );
     };
@@ -2493,11 +2483,11 @@ export function initFriendsPage({
   dom.searchForm?.addEventListener('submit', async event => {
     event.preventDefault();
     if (!state.authInitialized) {
-      setStatus(dom.searchStatus, t('Ожидаем проверки входа…', 'Waiting for sign-in check…'));
+      setStatus(dom.searchStatus, () => t('Ожидаем проверки входа…', 'Waiting for sign-in check…'));
       return;
     }
     if (state.authStatus === 'signed_out') {
-      setStatus(dom.searchStatus, ERROR_MESSAGES.AUTH_REQUIRED, 'error');
+      setStatus(dom.searchStatus, () => ERROR_MESSAGES.AUTH_REQUIRED, 'error');
       return;
     }
     if (state.accessDeniedCode) {
@@ -2511,7 +2501,7 @@ export function initFriendsPage({
 
     const query = normalizeSearchQuery(dom.searchInput?.value);
     if (!query) {
-      setStatus(dom.searchStatus, ERROR_MESSAGES.INVALID_USERNAME, 'error');
+      setStatus(dom.searchStatus, () => ERROR_MESSAGES.INVALID_USERNAME, 'error');
       dom.searchInput?.focus();
       return;
     }
@@ -2519,10 +2509,10 @@ export function initFriendsPage({
     const actionEpoch = state.authEpoch;
     const token = ++state.searchToken;
     state.searchQuery = query;
-    setStatus(dom.searchStatus, t(`Ищем «@${query}»…`, `Searching for “@${query}”…`));
+    setStatus(dom.searchStatus, () => t(`Ищем «@${query}»…`, `Searching for “@${query}”…`));
     if (dom.searchSubmit) dom.searchSubmit.disabled = true;
     if (dom.searchResults) {
-      renderEmptyBox(dom.searchResults, t('Выполняем поиск…', 'Searching…'));
+      renderEmptyBox(dom.searchResults, () => t('Выполняем поиск…', 'Searching…'));
     }
 
     try {
@@ -2564,20 +2554,20 @@ export function initFriendsPage({
     const friendUserId = String(dom.inviteFriendSelect?.value || '').trim();
     const gameId = String(dom.inviteGameSelect?.value || '').trim();
     if (!friendUserId) {
-      setStatus(dom.quickInviteStatus, t('Выбери друга из списка.', 'Choose a friend from the list.'), 'error');
+      setStatus(dom.quickInviteStatus, () => t('Выбери друга из списка.', 'Choose a friend from the list.'), 'error');
       return;
     }
     const actionEpoch = state.authEpoch;
     const gameMeta = resolveGameMeta(gameId);
     if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = true;
-    setStatus(dom.quickInviteStatus, t('Отправляем приглашение…', 'Sending invitation…'));
+    setStatus(dom.quickInviteStatus, () => t('Отправляем приглашение…', 'Sending invitation…'));
     try {
       if (gameId === 'chess' || gameId === 'battleship') return await sendRoomInvite(gameId, friendUserId, actionEpoch);
       await createFriendXoInvite(friendUserId, gameId);
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
         dom.quickInviteStatus,
-        t(
+        () => t(
           `Приглашение в «${gameMeta.name}» отправлено (действует 15 минут). Когда друг примет приглашение, открой партию в списке.`,
           `Invitation to “${gameMeta.name}” sent (active for 15 minutes). Once your friend accepts, open the match from the list.`
         ),
@@ -2618,7 +2608,7 @@ export function initFriendsPage({
     const gameMeta = resolveGameMeta(gameId);
 
     if (dom.inviteDialogSubmitBtn) dom.inviteDialogSubmitBtn.disabled = true;
-    setStatus(dom.inviteDialogStatus, t('Отправляем приглашение…', 'Sending invitation…'));
+    setStatus(dom.inviteDialogStatus, () => t('Отправляем приглашение…', 'Sending invitation…'));
 
     try {
       if (gameId === 'chess' || gameId === 'battleship') return await sendRoomInvite(gameId, targetUser.userId, actionEpoch);
@@ -2626,7 +2616,7 @@ export function initFriendsPage({
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
         dom.gameInvitesStatus,
-        t(
+        () => t(
           `Приглашение в «${gameMeta.name}» для @${targetUser.username} отправлено (действует 15 минут). Когда друг примет приглашение, открой партию в списке.`,
           `Invitation to “${gameMeta.name}” for @${targetUser.username} sent (active for 15 minutes). Once accepted, open the match from the list.`
         ),
@@ -2663,13 +2653,13 @@ export function initFriendsPage({
   dom.xoJoinCancelBtn?.addEventListener('click', () => {
     state.pendingXoLinkJoin = null;
     renderXoCodeUi();
-    setStatus(dom.xoCodeStatus, t('Вход по ссылке закрыт.', 'Link join dismissed.'));
+    setStatus(dom.xoCodeStatus, () => t('Вход по ссылке закрыт.', 'Link join dismissed.'));
   });
   dom.xoCopyCodeBtn?.addEventListener('click', async () => {
     const code = state.waitingXoCode?.code;
     if (!code) return;
     if (!await copyRoomText(code, t, win)) return;
-    setStatus(dom.xoCodeStatus, t(`Код скопирован: ${code}`, `Code copied: ${code}`), 'ok');
+    setStatus(dom.xoCodeStatus, () => t(`Код скопирован: ${code}`, `Code copied: ${code}`), 'ok');
   });
   dom.xoCopyLinkBtn?.addEventListener('click', async () => {
     const waiting = state.waitingXoCode;
@@ -2677,7 +2667,7 @@ export function initFriendsPage({
     const link = buildJoinUrl('xo', waiting.roomId, waiting.code, win?.location);
     if (!link) return;
     if (!await copyRoomText(link, t, win)) return;
-    setStatus(dom.xoCodeStatus, t('Ссылка скопирована. Передай её сопернику.', 'Invite link copied. Share it with your opponent.'), 'ok');
+    setStatus(dom.xoCodeStatus, () => t('Ссылка скопирована. Передай её сопернику.', 'Invite link copied. Share it with your opponent.'), 'ok');
   });
   dom.xoCancelCodeBtn?.addEventListener('click', () => {
     void cancelXoWaitingCode();
@@ -2772,12 +2762,33 @@ export function initFriendsPage({
     }
     if (!detail?.open) scheduleBackgroundSync();
   };
+  const onLanguage = () => {
+    // No RPC, automatic acceptance, focus changes or draft resets on language change.
+    if (state.destroyed) return;
+    const previous = dom.inviteGameSelect?.value;
+    const radio = dom.inviteDialogGames?.querySelector?.('input:checked')?.value;
+    renderGameSelectors();
+    if (previous && dom.inviteGameSelect) dom.inviteGameSelect.value = previous;
+    if (radio) for (const el of dom.inviteDialogGames?.querySelectorAll?.('input') || []) el.checked = el.value === radio;
+    for (const node of Object.values(dom)) refreshUiLabel(node);
+    for (const box of root.querySelectorAll('.friends-empty-box')) refreshUiLabel(box);
+    if (canUseSocialControls()) {
+      renderFriendsList({preserveStatus:true});
+      renderIncomingRequests({preserveStatus:true});
+      renderOutgoingRequests({preserveStatus:true});
+      renderGameInvites({preserveStatus:true});
+      renderSearchResults();
+      renderFriendSelectOptions();
+      renderResumeBar();
+    }
+  };
   const uiBridge = Object.freeze({
     getGameInvites: () => [...state.incomingInvites, ...state.outgoingInvites],
   });
   if (win) {
     win.DragosFriendsUI = uiBridge;
     if (typeof win.addEventListener === 'function') {
+      win.addEventListener('dsv:languagechange', onLanguage);
       win.addEventListener('dragos-friends-api-ready', onApiReady);
       win.addEventListener('focus', onWindowFocusOrOnline);
       win.addEventListener('online', onWindowFocusOrOnline);
@@ -2807,6 +2818,7 @@ export function initFriendsPage({
     if (win) {
       if (win.DragosFriendsUI === uiBridge) delete win.DragosFriendsUI;
       if (typeof win.removeEventListener === 'function') {
+        win.removeEventListener('dsv:languagechange', onLanguage);
         win.removeEventListener('dragos-friends-api-ready', onApiReady);
         win.removeEventListener('focus', onWindowFocusOrOnline);
         win.removeEventListener('online', onWindowFocusOrOnline);

@@ -4,6 +4,8 @@ import { defaultLinks, isLinkColor, linkForeground, safeHttps, sortedLinks } fro
 const app=initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'},'cms');
 
 
+import { socialText as t } from './social-locale.js';
+
 const database = getDatabase(app);
 const title = document.getElementById('siteTitle');
 const description = document.getElementById('siteDescription');
@@ -20,6 +22,15 @@ onValue(ref(database, 'site'), snapshot => {
 const links = document.getElementById('publicLinks');
 if (links) {
   const fallback = [...links.children];
+  // Translate only unchanged built-in captions. Custom CMS text belongs to its author.
+  function caption(id, link, field) {
+    const original = Object.hasOwn(defaultLinks, id) && defaultLinks[id];
+    const value = link[field] || '';
+    if (!original || value !== original[field]) return value;
+    const card = fallback.find(item => item.classList.contains(id));
+    const en = card?.querySelector(field === 'title' ? 'b' : 'span')?.dataset.en;
+    return en ? t(value, en) : value;
+  }
   let initialized = false;
   let visibleItems;
 
@@ -51,21 +62,22 @@ if (links) {
       icon.textContent = link.icon || '🔗';
       const text = document.createElement('div');
       const title = document.createElement('b');
-      title.textContent = link.title;
+      title.textContent = caption(id, link, 'title');
       const description = document.createElement('span');
-      description.textContent = link.description || '';
+      description.textContent = caption(id, link, 'description');
       text.append(title, description);
       card.append(icon, text);
       cards.push(card);
     }
     if (!cards.length) {
       const empty = document.createElement('p');
-      empty.textContent = 'Пока нет открытых ссылок.';
+      empty.textContent = t('Пока нет открытых ссылок.', 'No public links yet.');
       cards.push(empty);
     }
     links.replaceChildren(...cards);
   }
 
+  window.addEventListener('dsv:languagechange', renderLinks);
   onValue(ref(database, 'links/initialized'), snapshot => {
     initialized = snapshot.val() === true;
     renderLinks();

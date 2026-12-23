@@ -29,7 +29,9 @@ function chessPiece(piece){
 }
 const edgeLabel=(kind,value)=>{const el=document.createElement('small');el.className='edge-'+kind;el.setAttribute('aria-hidden','true');el.textContent=value;return el;};
 let lastMove=null;
-const labels={p:t('пешка','pawn'),r:t('ладья','rook'),n:t('конь','knight'),b:t('слон','bishop'),q:t('ферзь','queen'),k:t('король','king')};
+let issueLabels;
+function setIssue(format){issueLabels=[format(ru=>ru),format((_,en)=>en)];issue.textContent=t(...issueLabels);}
+const labels=()=>({p:t('пешка','pawn'),r:t('ладья','rook'),n:t('конь','knight'),b:t('слон','bishop'),q:t('ферзь','queen'),k:t('король','king')});
 let client,signedIn=false,requestToConfirm=null,initializing=Boolean(send);
 const promotionField=id('chessPromotionField'),promotion=id('chessPromotion');
 let promotionPawn=null;
@@ -45,7 +47,7 @@ let practice=new Chess(), game=practice, room=null, rating, selected=null, busy=
 const live=()=>room?.status==='playing';
 const active=()=>live()||room?.status==='waiting';
 const color=c=>c==='w'?t('Белые','White'):t('Чёрные','Black');
-const messages={mate:t('мат','checkmate'),draw:t('ничья','draw'),time:t('время истекло','time expired'),resignation:t('сдача','resignation'),agreement:t('ничья по соглашению','draw by agreement')};
+const messages=()=>({mate:t('мат','checkmate'),draw:t('ничья','draw'),time:t('время истекло','time expired'),resignation:t('сдача','resignation'),agreement:t('ничья по соглашению','draw by agreement')});
 function clocks(c){const ms=room.clock[c]-(live()&&room.turn===c?Math.max(0,performance.now()-received):0);const s=Math.ceil(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 function showClock(c){
  const el=id(c==='w'?'chessClockWhite':'chessClockBlack'),row=id('chessClocks');if(!row||!el)return;
@@ -61,7 +63,7 @@ function announce(){
   else if(room.status==='declined')status.textContent=t('Друг отклонил приглашение.','Invitation declined.');
   else if(room.status==='waiting')status.textContent=t('Код комнаты: ','Room code: ')+room.code+t(' · ждём соперника',' · waiting for opponent');
   else if(live()){const next=turn+check+' · '+t('вы: ','you: ')+color(room.seat);if(status.textContent!==next)status.textContent=next;}
-  else if(room.status==='done')status.textContent=room.result+' · '+(messages[room.reason]||t('партия завершена','game over'))+' · '+t('ваш рейтинг: ','your rating: ')+room.rating;
+  else if(room.status==='done')status.textContent=room.result+' · '+(messages()[room.reason]||t('партия завершена','game over'))+' · '+t('ваш рейтинг: ','your rating: ')+room.rating;
   else status.textContent=t('Комната закрыта.','Room closed.');
 }
 function draw(focus=null){
@@ -81,7 +83,7 @@ function draw(focus=null){
   board.setAttribute('aria-label',t('Шахматная доска','Chessboard'));
   for(const {p,i,j,s} of squares){
     const b=document.createElement('button');b.type='button';b.className='chess-square '+((i+j)%2?'chess-dark':'chess-light')+(options.has(s)?' move':'')+(options.has(s)&&p?' can-capture':'')+(s===lastMove?.from||s===lastMove?.to?' last-move':'')+(check&&p?.type==='k'&&p.color===game.turn()?' checked-king':'');
-    b.dataset.square=s;b.setAttribute('aria-pressed',String(s===selected));b.setAttribute('aria-label',s+' '+(p?color(p.color)+' '+labels[p.type]:t('пусто','empty')));
+    b.dataset.square=s;b.setAttribute('aria-pressed',String(s===selected));b.setAttribute('aria-label',s+' '+(p?color(p.color)+' '+labels()[p.type]:t('пусто','empty')));
     if(p){
       b.append(chessPiece(p));
       if(p.color===game.turn() && movable)b.classList.add('draggable-piece');
@@ -136,24 +138,24 @@ function load(data){
 async function watch(){
   pending?.abort();const ctrl=new AbortController();pending=ctrl;
   while(active()&&!ctrl.signal.aborted){
-    try{const v=await send({action:'wait',room:room.id,revision:room.revision},ctrl.signal);if(ctrl.signal.aborted)return;load(v);issue.textContent='';}
+    try{const v=await send({action:'wait',room:room.id,revision:room.revision},ctrl.signal);if(ctrl.signal.aborted)return;load(v);setIssue(tr=>'');}
     catch(error){
       if(ctrl.signal.aborted)return;
       if([400,401,403].includes(error.status)){
         room=null;lastMove=practice.history({verbose:true}).at(-1)||null;game=practice;selected=null;
         history.replaceState(null,'',location.pathname);
-        issue.textContent=t('Комната недоступна.', 'Room unavailable.');
+        setIssue(tr=>tr('Комната недоступна.', 'Room unavailable.'));
         draw();return;
       }
-      issue.textContent=t('Соединение прервано. Переподключаемся…','Connection lost. Reconnecting…');
+      setIssue(tr=>tr('Соединение прервано. Переподключаемся…','Connection lost. Reconnecting…'));
       await new Promise(r=>setTimeout(r,2500));
     }
   }
 }
 async function act(d){
-  if(busy)return;busy=true;issue.textContent='';draw();
+  if(busy)return;busy=true;setIssue(tr=>'');draw();
   try{const v=await send(d);load(v);void watch();}
-  catch{issue.textContent=t('Не удалось выполнить действие. Проверь код, очередь хода или состояние комнаты.','Action failed. Check the code, turn or room status.');
+  catch{setIssue(tr=>tr('Не удалось выполнить действие. Проверь код, очередь хода или состояние комнаты.','Action failed. Check the code, turn or room status.'));
     if(room)try{load(await send({action:'snapshot',room:room.id}));}catch{/* next wait handles reconnect */}
   }finally{busy=false;draw();}
 }
@@ -199,7 +201,7 @@ function choosePromotion(from,to){
   for(const {value} of promotion.options){
     const button=document.createElement('button');
     button.type='button';button.value=value;
-    button.append(chessPiece({type:value,color:game.turn()}),labels[value]);
+    button.append(chessPiece({type:value,color:game.turn()}),labels()[value]);
     button.onclick=()=>finish(value);
     dialog.append(button);
   }
@@ -309,7 +311,7 @@ function pick(s,keyboard=false){
 const admission=params=>callGameRoom(client,{game:'chess',...params},AbortSignal.timeout(12000));
 async function enter(params){
   if(busy || !client)return;
-  busy=true;issue.textContent='';draw();
+  busy=true;setIssue(tr=>'');draw();
   try{
     const request=crypto.randomUUID();
     let result=await admission({...params,request});
@@ -321,7 +323,7 @@ async function enter(params){
         requestToConfirm=null;
         history.replaceState(null,'',location.pathname);
       }
-      issue.textContent=localizeRoomError(result.code,t);
+      setIssue(tr=>localizeRoomError(result.code,tr));
       return;
     }
     const ticket=result.data;
@@ -329,13 +331,13 @@ async function enter(params){
     id('chessCode').value='';
     if(ticket.status==='declined'){
       history.replaceState(null,'',location.pathname);
-      issue.textContent=t('Приглашение отклонено.', 'Invitation declined.');
+      setIssue(tr=>tr('Приглашение отклонено.', 'Invitation declined.'));
       return;
     }
     const snapshot=await send({action:'snapshot',room:ticket.roomId});
     if(snapshot.id!==ticket.roomId)throw Error('unavailable');
     load(snapshot);void watch();
-  }catch{issue.textContent=t('Комната недоступна. Обнови страницу.', 'Room unavailable. Reload the page.');}
+  }catch{setIssue(tr=>tr('Комната недоступна. Обнови страницу.', 'Room unavailable. Reload the page.'));}
   finally{busy=false;draw();}
 }
 for(const [name,action] of [['chessOfferDraw','offer_draw'],['chessAcceptDraw','accept_draw'],['chessDeclineDraw','decline_draw']]){
@@ -359,11 +361,11 @@ id('chessAccept').onclick=()=>{
 };
 id('chessDecline').onclick=()=>{
   if(requestToConfirm?.via==='friend')void enter({action:'decline',room:requestToConfirm.roomId});
-  else {requestToConfirm=null;issue.textContent='';draw();}
+  else {requestToConfirm=null;setIssue(tr=>'');draw();}
 };
 id('chessCopy').onclick=async()=>{
   if(room?.code && await copyRoomText(buildJoinUrl('chess',room.id,room.code),t))
-    issue.textContent=t('Ссылка скопирована.', 'Link copied.');
+    setIssue(tr=>tr('Ссылка скопирована.', 'Link copied.'));
 };
 id('chessReset').onclick=()=>{if(practice.history().length&&!confirm(t('Начать тренировку заново?','Start a new practice game?')))return;pending?.abort();if(send)history.replaceState(null,'',location.pathname);room=null;lastMove=null;practice=new Chess();game=practice;selected=null;draw();};
 id('chessPgn').onclick=()=>{
@@ -373,12 +375,19 @@ id('chessPgn').onclick=()=>{
 };
 window.addEventListener('pagehide',()=>pending?.abort());
 setInterval(()=>{if(live()&&!document.hidden)announce();},1000);
-// The private mobile bundle does not load the optional account/ratings UI translator.
-if(/^en(?:-|$)/i.test(navigator.language||'')){
-  for(const el of document.querySelectorAll('#nativeChess [data-en], [data-board-copy][data-en]'))el.textContent=el.dataset.en;
-  id('nativeChess').lang='en';id('chessMoves').setAttribute('aria-label','Move history');
+function language(){
+  if(issueLabels)issue.textContent=t(...issueLabels);
+  id('nativeChess').lang=t('ru','en');
+  // A settings change is not a move: preserve the active promotion choice and drag.
+  if(chooser){
+    const heading=t('Превратить пешку в','Promote pawn to');chooser.querySelector('strong').textContent=heading;chooser.setAttribute('aria-label',heading);
+    for(const b of chooser.querySelectorAll('button')){if(b.value)b.lastChild.nodeValue=labels()[b.value];else b.textContent=t('Отмена','Cancel');}
+  }
+  if(chooser||gesture){announce();return;}
+  draw();
 }
-draw();
+window.addEventListener('dsv:languagechange',language);
+language();
 function linkFromHash(){
   const link=parseJoinHash(location.hash);
   if(!link)return null;
@@ -435,9 +444,9 @@ if(send){
       if(initializing||busy||active()||requestToConfirm)throw Error('busy');
       history.replaceState(null,'',location.pathname);
       requestToConfirm=link;draw();
-    }catch{issue.textContent=t('Нельзя открыть эту ссылку.', 'Cannot open this link.');}
+    }catch{setIssue(tr=>tr('Нельзя открыть эту ссылку.', 'Cannot open this link.'));}
   });
   try{await startOnline();}
-  catch{issue.textContent=t('Комната или подключение недоступны. Тренировка работает.','Room or connection unavailable. Practice still works.');}
+  catch{setIssue(tr=>tr('Комната или подключение недоступны. Тренировка работает.','Room or connection unavailable. Practice still works.'));}
   finally{initializing=false;draw();}
 }

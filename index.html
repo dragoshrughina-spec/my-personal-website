@@ -2,9 +2,10 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<script type="module" src="js/social-locale.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Личный сайт Драгоша. Играй в крестики-нолики, зови друзей, читай посты и заходи в чаты.">
-<title>Драгош всегда онлайн</title>
+<title data-en="Dragos is always online">Драгош всегда онлайн</title>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -46,8 +47,8 @@
     <div class="dsv-hero-grid">
       <div class="dsv-hero-copy">
         <div class="dsv-hero-stickers">
-          <span class="dsv-sticker dsv-sticker--pink">я тут</span>
-          <span class="dsv-sticker dsv-sticker--stamp">Драгош всегда онлайн</span>
+          <span class="dsv-sticker dsv-sticker--pink" data-en="I'm here">я тут</span>
+          <span class="dsv-sticker dsv-sticker--stamp" data-en="Dragos is always online">Драгош всегда онлайн</span>
         </div>
         <h1 id="heroHeading" class="dsv-hero-title"><span id="siteTitle">Я ДРАГОШ</span><span class="wave" aria-hidden="true">👋</span></h1>
         <p id="siteDescription" class="dsv-hero-bio">Мне просто нечего делать, поэтому я создал этот сайт. Он чисто МОЙ, и здесь я буду делать всё, что душе угодно.
@@ -58,12 +59,12 @@
 
 Короче, добро пожаловать. Мяу.</p>
         <div class="dsv-hero-actions">
-          <a class="dsv-btn dsv-btn--primary" href="games.html">🎮 Сыграть</a>
-          <a class="dsv-btn dsv-btn--secondary" href="chats.html">💬 Заглянуть в чаты</a>
+          <a class="dsv-btn dsv-btn--primary" href="games.html" data-en="🎮 Play">🎮 Сыграть</a>
+          <a class="dsv-btn dsv-btn--secondary" href="chats.html" data-en="💬 Visit chats">💬 Заглянуть в чаты</a>
         </div>
       </div>
 
-      <aside class="dsv-hero-stage" aria-label="Игровая карточка и профиль">
+      <aside class="dsv-hero-stage" aria-label="Игровая карточка и профиль" data-en-aria-label="Game and profile">
         <div class="dsv-stage-tape" aria-hidden="true"></div>
         <div class="dsv-mini-board" aria-hidden="true">
           <span class="dsv-mini-cell dsv-mini-cell--win">✕</span>
@@ -85,8 +86,8 @@
           <span class="dsv-emoji-chip">🚀</span>
         </div>
         <div class="dsv-stage-footer">
-          <p class="dsv-stage-caption">Выбери эмодзи и ник в профиле или сразу зови друзей в игру.</p>
-          <a class="dsv-stage-link" href="account.html">👤 Настроить аккаунт</a>
+          <p class="dsv-stage-caption" data-en="Pick an emoji and a nickname, or invite friends to play right away.">Выбери эмодзи и ник в профиле или сразу зови друзей в игру.</p>
+          <a class="dsv-stage-link" href="account.html" data-en="👤 Set up your account">👤 Настроить аккаунт</a>
         </div>
       </aside>
     </div>
@@ -94,8 +95,8 @@
 
   <section class="dsv-sections" aria-labelledby="sectionsHeading">
     <div class="dsv-section-head">
-      <h2 id="sectionsHeading">Куда пойти дальше</h2>
-      <p class="dsv-section-lead">Все живые разделы сайта</p>
+      <h2 id="sectionsHeading" data-en="Where to next?">Куда пойти дальше</h2>
+      <p class="dsv-section-lead" data-en="Explore the site">Все живые разделы сайта</p>
     </div>
 
     <div class="dsv-cards-grid">
@@ -103,11 +104,11 @@
         <div class="dsv-card-body">
           <div class="dsv-card-top">
             <span class="dsv-card-icon" aria-hidden="true">🎮</span>
-            <span class="dsv-card-tag">Игры</span>
+            <span class="dsv-card-tag" data-en="Games">Игры</span>
           </div>
-          <h3 class="dsv-card-title">Сыграть</h3>
-          <p class="dsv-card-desc">Крестики-нолики против бота или друга и кнопка бессмысленности с рейтингом.</p>
-          <span class="dsv-card-cta">Открыть игры <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+          <h3 class="dsv-card-title" data-en="Play">Сыграть</h3>
+          <p class="dsv-card-desc" data-en="Play Tic-Tac-Toe against a bot or a friend, or climb the Pointless Button leaderboard.">Крестики-нолики против бота или друга и кнопка бессмысленности с рейтингом.</p>
+          <span class="dsv-card-cta"><span data-en="Explore games">Открыть игры</span> <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
         </div>
       </a>
 
@@ -115,11 +116,11 @@
         <div class="dsv-card-body">
           <div class="dsv-card-top">
             <span class="dsv-card-icon" aria-hidden="true">💬</span>
-            <span class="dsv-card-tag">Общение</span>
+            <span class="dsv-card-tag" data-en="Community">Общение</span>
           </div>
-          <h3 class="dsv-card-title">Чаты</h3>
-          <p class="dsv-card-desc">«Мой чатик», открытый для чтения, и подача заявки на участие в переписке.</p>
-          <span class="dsv-card-cta">Перейти в чаты <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+          <h3 class="dsv-card-title" data-en="Chats">Чаты</h3>
+          <p class="dsv-card-desc" data-en="Read the public chat or request permission to join the conversation.">«Мой чатик», открытый для чтения, и подача заявки на участие в переписке.</p>
+          <span class="dsv-card-cta"><span data-en="Open chats">Перейти в чаты</span> <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
         </div>
       </a>
 
@@ -127,11 +128,11 @@
         <div class="dsv-card-body">
           <div class="dsv-card-top">
             <span class="dsv-card-icon" aria-hidden="true">👥</span>
-            <span class="dsv-card-tag">Компания</span>
+            <span class="dsv-card-tag" data-en="People">Компания</span>
           </div>
-          <h3 class="dsv-card-title">Друзья</h3>
-          <p class="dsv-card-desc">Найди друзей по @username, проверь заявки или позови кого-нибудь сыграть.</p>
-          <span class="dsv-card-cta">К друзьям <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+          <h3 class="dsv-card-title" data-en="Friends">Друзья</h3>
+          <p class="dsv-card-desc" data-en="Find friends by @username, review requests or invite someone to play.">Найди друзей по @username, проверь заявки или позови кого-нибудь сыграть.</p>
+          <span class="dsv-card-cta"><span data-en="See friends">К друзьям</span> <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
         </div>
       </a>
 
@@ -139,11 +140,11 @@
         <div class="dsv-card-body">
           <div class="dsv-card-top">
             <span class="dsv-card-icon" aria-hidden="true">📝</span>
-            <span class="dsv-card-tag">Лента</span>
+            <span class="dsv-card-tag" data-en="Feed">Лента</span>
           </div>
-          <h3 class="dsv-card-title">Посты</h3>
-          <p class="dsv-card-desc">Мои заметки, фотографии и ваши комментарии.</p>
-          <span class="dsv-card-cta">Читать посты <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+          <h3 class="dsv-card-title" data-en="Posts">Посты</h3>
+          <p class="dsv-card-desc" data-en="My notes and photos, plus your comments.">Мои заметки, фотографии и ваши комментарии.</p>
+          <span class="dsv-card-cta"><span data-en="Read posts">Читать посты</span> <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
         </div>
       </a>
 
@@ -151,11 +152,11 @@
         <div class="dsv-card-body">
           <div class="dsv-card-top">
             <span class="dsv-card-icon" aria-hidden="true">🔗</span>
-            <span class="dsv-card-tag">Контакты</span>
+            <span class="dsv-card-tag" data-en="Contact">Контакты</span>
           </div>
-          <h3 class="dsv-card-title">Ссылки</h3>
-          <p class="dsv-card-desc">Steam, Telegram, Instagram, TikTok, Chess.com и другие площадки.</p>
-          <span class="dsv-card-cta">Все ссылки <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+          <h3 class="dsv-card-title" data-en="Links">Ссылки</h3>
+          <p class="dsv-card-desc" data-en="Steam, Telegram, Instagram, TikTok, Chess.com and more.">Steam, Telegram, Instagram, TikTok, Chess.com и другие площадки.</p>
+          <span class="dsv-card-cta"><span data-en="All links">Все ссылки</span> <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
         </div>
       </a>
 
@@ -163,20 +164,23 @@
         <div class="dsv-card-body">
           <div class="dsv-card-top">
             <span class="dsv-card-icon" aria-hidden="true">👤</span>
-            <span class="dsv-card-tag">Профиль</span>
+            <span class="dsv-card-tag" data-en="Profile">Профиль</span>
           </div>
-          <h3 class="dsv-card-title">Аккаунт</h3>
-          <p class="dsv-card-desc">Вход, никнейм, уникальный @username и свой эмодзи профиля.</p>
-          <span class="dsv-card-cta">Открыть аккаунт <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
+          <h3 class="dsv-card-title" data-en="Account">Аккаунт</h3>
+          <p class="dsv-card-desc" data-en="Sign in and choose your nickname, unique @username and profile emoji.">Вход, никнейм, уникальный @username и свой эмодзи профиля.</p>
+          <span class="dsv-card-cta"><span data-en="Open account">Открыть аккаунт</span> <span class="dsv-card-arrow" aria-hidden="true">→</span></span>
         </div>
       </a>
     </div>
   </section>
 </main>
 
-<footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
+<footer class="dsv-footer">
+  <p class="dsv-footer-copy" data-en="© 2026 — Dragos. Made out of boredom.">© 2026 — Драгош. Сделано от скуки.</p>
+  <span class="dsv-version" role="group" aria-label="Версия сайта" data-en-aria-label="Site version">v4.2.14 · Beta</span>
+</footer>
 </div>
-<script type="module" src="js/site-settings.js?v=pages-1"></script>
+<script type="module" src="js/site-settings.js?v=4214"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
 </body>
 </html>

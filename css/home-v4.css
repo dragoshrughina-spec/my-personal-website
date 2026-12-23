@@ -522,6 +522,30 @@ body.dsv-home-page::before {
   color: var(--dsv-ink);
 }
 
+.dsv-version {
+  display: inline-flex;
+  align-items: center;
+  gap: .45em;
+  padding: .28em .72em;
+  border: var(--dsv-border-thin) solid var(--dsv-ink);
+  border-radius: var(--dsv-radius-pill);
+  box-shadow: var(--dsv-shadow-xs);
+  background: var(--dsv-surface-tint);
+  color: var(--dsv-ink);
+  font: 700 var(--dsv-text-xs)/1.3 var(--dsv-font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dsv-version::before {
+  content: '';
+  width: .55em;
+  height: .55em;
+  background: var(--dsv-accent-lemon);
+  border: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
 .dsv-footer-note {
   margin: 0;
   font-size: 13px;

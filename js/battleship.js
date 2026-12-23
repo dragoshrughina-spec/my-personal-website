@@ -12,27 +12,21 @@ import { socialText as t } from './social-locale.js';
 const el=id=>document.getElementById(id);
 const show=(id,visible)=>{const node=el(id); if(node) node.hidden=!visible;};
 const say=(id,value)=>{const node=el(id); if(node && node.textContent!==value) node.textContent=value;};
-const notice=value=>say('seaNotice',value);
-const codeStatus=value=>say('seaCodeStatus',value);
+const notices=new Map();
+function remember(id,format){
+  const pair=typeof format==='function'?[format(ru=>ru),format((_,en)=>en)]:[format,format];
+  notices.set(id,pair);say(id,t(...pair));
+}
+const notice=value=>remember('seaNotice',value);
+const codeStatus=value=>remember('seaCodeStatus',value);
 const active=r=>r && ['waiting','placing','playing'].includes(r.status);
 const name=r=>r.peer?'@'+r.username:t('Бот','Bot');
-const letters=t('АБВГДЕЖЗИК','ABCDEFGHIJ');
-const outcome={hit:t('Попадание','Hit'),sunk:t('Потоплен','Sunk'),miss:t('Мимо','Miss')};
-const invalid=t('Оставь зазор между кораблями и проверь границы поля.','Leave a gap between ships and stay inside the board.');
-const coord=(x,y)=>letters[x]+(y+1);
-const notSigned=t('Для игры нужен подтверждённый профиль.','Sign in with a confirmed profile to play.');
+const letters=()=>t('АБВГДЕЖЗИК','ABCDEFGHIJ');
+const outcome=()=>({hit:t('Попадание','Hit'),sunk:t('Потоплен','Sunk'),miss:t('Мимо','Miss')});
+const invalid=(tr=t)=>tr('Оставь зазор между кораблями и проверь границы поля.','Leave a gap between ships and stay inside the board.');
+const coord=(x,y)=>letters()[x]+(y+1);
+const notSigned=(tr=t)=>tr('Для игры нужен подтверждённый профиль.','Sign in with a confirmed profile to play.');
 const draftStorage=(()=>{try{return window.sessionStorage;}catch{return null;}})();
-if(t('ru','en')==='en') {
-  document.documentElement.lang='en';
-  document.title='Battleship · DRAGOSVSEGDA';
-  for(const element of document.querySelectorAll('[data-en]')) element.textContent=element.dataset.en;
-  for(const element of document.querySelectorAll('[data-en-placeholder]')) {
-    element.setAttribute('placeholder',element.dataset.enPlaceholder);
-  }
-  for(const element of document.querySelectorAll('[data-en-aria-label]')) {
-    element.setAttribute('aria-label',element.dataset.enAriaLabel);
-  }
-}
 let client,openStream,actor,room,busy=false,epoch=0,refreshQueued=false,authSeen=false;
 let draft=[],length=4,axis='H',selected=-1;
 let disconnect,checkTimer,streamId,connected=false,pendingRevision=0;
@@ -52,7 +46,8 @@ function board(id) {
   for(let y=-1;y<10;y++) for(let x=-1;x<10;x++) {
     if(y===-1 || x===-1) {
       const label=document.createElement('span');
-      label.textContent=y===-1 ? letters[x] || '' : y+1;
+      if(y===-1 && x>=0)label.dataset.seaColumn=String(x);
+      label.textContent=y===-1 ? letters()[x] || '' : y+1;
       label.setAttribute('aria-hidden','true');
       grid.append(label);
       continue;
@@ -91,7 +86,7 @@ function paint(buttons,ships,shots,enabled) {
   buttons.forEach((button,index)=>{
     const result=fired.get(index);
     const ship=decks.get(index);
-    const label=result?outcome[result]:ship!==undefined?t('Корабль','Ship'):t('Вода','Water');
+    const label=result?outcome()[result]:ship!==undefined?t('Корабль','Ship'):t('Вода','Water');
     button.className='square '+(result || (ship!==undefined?'ship':''))+(ship===selected?' selected':'');
     button.textContent=({hit:'×',miss:'•',sunk:'✹'})[result] || '';
     button.setAttribute('aria-label',coord(index%10,Math.floor(index/10))+' · '+label);
@@ -120,9 +115,9 @@ function place(x,y) {
     }
   } else {
     const ship={x,y,length,axis};
-    if(!length) return notice(t('Выбери корабль для перемещения.','Select a ship to move it.'));
+    if(!length) return notice(tr=>tr('Выбери корабль для перемещения.','Select a ship to move it.'));
     const next=selected===-1 ? (canPlace(draft,ship)?[...draft,ship]:null) : relocate(draft,selected,ship);
-    if(!next) return notice(invalid);
+    if(!next) return notice(tr=>invalid(tr));
     draft=next;
     nextShip();
     persistDraft();
@@ -143,7 +138,7 @@ el('rotate').onclick=()=>{
     if(moved) {
       draft=moved;
       persistDraft();
-    } else notice(t('В этом месте не повернуть. Выбери новую клетку.','No room to rotate here. Choose a new square.'));
+    } else notice(tr=>tr('В этом месте не повернуть. Выбери новую клетку.','No room to rotate here. Choose a new square.'));
   }
   draw();
 };
@@ -171,7 +166,7 @@ function draw() {
   show('room',true);
   show('entry',false);
   say('opponent',name(r));
-  say('phase',phase(r)+(last?' · '+(last.seat===r.seat?t('Ты','You'):name(r))+' '+coord(last.x,last.y)+' — '+outcome[last.outcome]:''));
+  say('phase',phase(r)+(last?' · '+(last.seat===r.seat?t('Ты','You'):name(r))+' '+coord(last.x,last.y)+' — '+outcome()[last.outcome]:''));
   el('phase').dataset.active=String(play && r.turn===r.seat || r.winner===r.seat);
   say('connection',active(r) && r.peer ? (connected?t('На связи','Live'):t('Проверяем связь','Syncing periodically')):'');
   say('deadline',active(r)?t('Без действий игра завершится в ','If idle, this game ends at ')+new Date(r.expiresAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'');
@@ -319,7 +314,7 @@ async function pollWaitingCodeRoom() {
   if(!res.ok) {
     if(['NOT_FOUND','EXPIRED','ROUND_CLOSED','AUTH_REQUIRED','PROFILE_REQUIRED','RPC_UNAVAILABLE'].includes(res.code)) {
       clearWaitingCodeRoom({ clearPointer:true });
-      codeStatus(localizeRoomError(res.code,t));
+      codeStatus(tr=>localizeRoomError(res.code,tr));
       return;
     }
     scheduleWaitPoll();
@@ -342,7 +337,7 @@ async function pollWaitingCodeRoom() {
     return;
   }
   clearWaitingCodeRoom({ clearPointer:true });
-  codeStatus(data.status==='expired'?localizeRoomError('EXPIRED',t):t('Ожидание комнаты завершено.','Room waiting ended.'));
+  codeStatus(tr=>data.status==='expired'?localizeRoomError('EXPIRED',tr):tr('Ожидание комнаты завершено.','Room waiting ended.'));
 }
 function consumeJoinHash() {
   if(location.search && location.hash)return; // Do not replace an ambiguous private route with a code join.
@@ -351,7 +346,7 @@ function consumeJoinHash() {
   clearJoinHash();
   if(!parsed.ok) {
     pendingLinkJoin=null;
-    const msg=localizeRoomError('INVALID_LINK',t);
+    const msg=tr=>localizeRoomError('INVALID_LINK',tr);
     codeStatus(msg);
     notice(msg);
     renderPendingLinkJoin();
@@ -359,7 +354,7 @@ function consumeJoinHash() {
   }
   if(parsed.game!=='battleship') {
     pendingLinkJoin=null;
-    const msg=t(
+    const msg=tr=>tr(
       'Эта ссылка ведёт в Крестики-нолики. Открой её в разделе «Друзья» или «Сыграть».',
       'This link is for Tic-Tac-Toe. Open it on the Friends or Games page.'
     );
@@ -413,12 +408,17 @@ function apply(r) {
   watch();
   draw();
   if(restoredDraft) {
-    notice(t('Черновик расстановки восстановлен. Нажми «Готов», чтобы закрепить флот.','Placement draft restored. Press Ready to lock in your fleet.'));
+    notice(tr=>tr('Черновик расстановки восстановлен. Нажми «Готов», чтобы закрепить флот.','Placement draft restored. Press Ready to lock in your fleet.'));
   }
 }
 function lobby([rooms,friends,record],warning='') {
   clearRoom();
   url();
+  lobbyView={rooms,friends,record};
+  renderLobby(lobbyView,warning);
+}
+let lobbyView;
+function renderLobby({rooms,friends,record},warning=''){
   show('login',false);
   show('lobby',true);
   const previous=el('peer').value;
@@ -457,18 +457,18 @@ async function friends() {
   if(error) throw Error(error.message);
   return data;
 }
-const failures={
-  INVALID_FLEET:invalid,
-  PROFILE_REQUIRED:notSigned,
-  AUTH_REQUIRED:notSigned,
-  RATE_LIMITED:t('Слишком много приглашений. Подожди минуту.','Too many invitations. Wait a minute.'),
-  INVITE_PENDING:t('Уже есть комната. Открой её в списке.','You already have a room. Open it in the list.'),
-  NOT_FOUND:t('Эта комната недоступна.','This room is unavailable.'),
-  ALREADY_SHOT:t('В эту клетку уже стреляли.','That square has already been fired on.'),
-  NOT_YOUR_TURN:t('Сейчас ход соперника.','It’s your opponent’s turn.'),
-  STALE_REVISION:t('Партия обновилась. Проверь поле.','Game updated. Check the board.'),
-  ROUND_CLOSED:t('Этап завершён. Обновляем поле.','That phase has ended. Updating the board.')
-};
+const failures=(tr=t)=>({
+  INVALID_FLEET:invalid(tr),
+  PROFILE_REQUIRED:notSigned(tr),
+  AUTH_REQUIRED:notSigned(tr),
+  RATE_LIMITED:tr('Слишком много приглашений. Подожди минуту.','Too many invitations. Wait a minute.'),
+  INVITE_PENDING:tr('Уже есть комната. Открой её в списке.','You already have a room. Open it in the list.'),
+  NOT_FOUND:tr('Эта комната недоступна.','This room is unavailable.'),
+  ALREADY_SHOT:tr('В эту клетку уже стреляли.','That square has already been fired on.'),
+  NOT_YOUR_TURN:tr('Сейчас ход соперника.','It’s your opponent’s turn.'),
+  STALE_REVISION:tr('Партия обновилась. Проверь поле.','Game updated. Check the board.'),
+  ROUND_CLOSED:tr('Этап завершён. Обновляем поле.','That phase has ended. Updating the board.')
+});
 async function run(task,accept,{keepNotice=false}={}) {
   if(!actor || busy || !navigator.onLine) return;
   const version=epoch;
@@ -492,7 +492,7 @@ async function run(task,accept,{keepNotice=false}={}) {
       else { clearLobby();show('login',true); }
     }
     if(room && ['STALE_REVISION','ROUND_CLOSED','NOT_YOUR_TURN','ALREADY_SHOT'].includes(code)) refreshQueued=true;
-    notice(failures[code] || localizeRoomError(code,t));
+    notice(tr=>failures(tr)[code] || localizeRoomError(code,tr));
   } finally {
     if(version===epoch) {
       busy=false;
@@ -556,7 +556,7 @@ function sync(opts) {
   if(destination.has('room')||destination.has('invite')) {
     if([...destination].length===1&&!location.hash&&isRoomId(rawId))return openRoom(rawId.trim(),options);
     url();
-    const invalidLinkNotice=t(
+    const invalidLinkNotice=tr=>tr(
       'Некорректный ID комнаты в ссылке. Открыт общий список комнат.',
       'Invalid room ID in link. Showing the general room list.'
     );
@@ -637,7 +637,7 @@ async function joinCodeRoom({ roomId, code }) {
   if(busy || !actor) return;
   const normalizedCode=String(code ?? '').trim();
   if(!isRoomCode(normalizedCode)) {
-    const msg=localizeRoomError('INVALID_CODE',t);
+    const msg=tr=>localizeRoomError('INVALID_CODE',tr);
     codeStatus(msg);
     notice(msg);
     return;
@@ -653,7 +653,7 @@ async function joinCodeRoom({ roomId, code }) {
       res=await callGameRoom(client,params,AbortSignal.timeout(15000));
     }
     if(!res.ok) {
-      codeStatus(localizeRoomError(res.code,t));
+      codeStatus(tr=>localizeRoomError(res.code,tr));
       throw Error(res.code);
     }
     const snap=await rpc('snapshot',{p_room:res.data.roomId});
@@ -678,7 +678,7 @@ async function cancelWaitingCodeRoom() {
   await run(async()=>{
     const res=await callGameRoom(client,{ action:'cancel', game:'battleship', room:targetId, request },AbortSignal.timeout(15000));
     if(!res.ok && !['ROUND_CLOSED','NOT_FOUND','EXPIRED'].includes(res.code)) {
-      codeStatus(localizeRoomError(res.code,t));
+      codeStatus(tr=>localizeRoomError(res.code,tr));
       throw Error(res.code);
     }
     return res;
@@ -686,7 +686,7 @@ async function cancelWaitingCodeRoom() {
     if(waitingCodeRoom?.roomId!==targetId) return;
     if(!res.ok && res.code==='ROUND_CLOSED') {recheck=true;return;}
     clearWaitingCodeRoom({ clearPointer:true });
-    codeStatus(t('Ожидание комнаты отменено.','Room waiting cancelled.'));
+    codeStatus(tr=>tr('Ожидание комнаты отменено.','Room waiting cancelled.'));
   });
   // openRoom uses run(), so reconcile only once the cancel releases busy.
   if(recheck && waitingCodeRoom?.roomId===targetId) await pollWaitingCodeRoom();
@@ -752,13 +752,13 @@ if(el('seaJoinCancelBtn')) {
   el('seaJoinCancelBtn').onclick=()=>{
     pendingLinkJoin=null;
     renderPendingLinkJoin();
-    codeStatus(t('Вход по ссылке отменён.','Link join cancelled.'));
+    codeStatus(tr=>tr('Вход по ссылке отменён.','Link join cancelled.'));
   };
 }
 if(el('seaCopyCode')) {
   el('seaCopyCode').onclick=()=>{
     if(!waitingCodeRoom?.code) return;
-    void copyText(waitingCodeRoom.code,t('Код скопирован: ','Code copied: ')+waitingCodeRoom.code);
+    const code=waitingCodeRoom.code;void copyText(code,tr=>tr('Код скопирован: ','Code copied: ')+code);
   };
 }
 if(el('seaCopyLink')) {
@@ -766,7 +766,7 @@ if(el('seaCopyLink')) {
     if(!waitingCodeRoom?.roomId || !waitingCodeRoom?.code) return;
     const link=buildJoinUrl('battleship',waitingCodeRoom.roomId,waitingCodeRoom.code);
     if(!link) return;
-    void copyText(link,t('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.'));
+    void copyText(link,tr=>tr('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.'));
   };
 }
 if(el('seaCancelCode')) el('seaCancelCode').onclick=()=>void cancelWaitingCodeRoom();
@@ -792,7 +792,7 @@ window.addEventListener('offline',()=>{
   stopWatching();
   stopWaitPoll();
   if(room) draw();
-  notice(t('Связь прервалась. Партия ждёт до указанного срока.','Connection lost. Rejoin before the deadline.'));
+  notice(tr=>tr('Связь прервалась. Партия ждёт до указанного срока.','Connection lost. Rejoin before the deadline.'));
 });
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden) {
@@ -804,6 +804,7 @@ document.addEventListener('visibilitychange',()=>{
   }
 });
 function clearLobby() {
+  lobbyView=null;
   stopWaitPoll();
   waitingCodeRoom=null;
   show('lobby',false);
@@ -832,7 +833,7 @@ try {
   show('seaCodeControls',client?.roomAdmission==='game_room');
   if(!client) {
     el('refresh').disabled=true;
-    notice(t('Для игры нужен сервер. Используй Multiplayer Preview.','This game needs a server. Use Multiplayer Preview.'));
+    notice(tr=>tr('Для игры нужен сервер. Используй Multiplayer Preview.','This game needs a server. Use Multiplayer Preview.'));
   } else observeFriendsAuth(client,(_event,session)=>{
     const id=session?.user?.id || null;
     if(authSeen && id===actor) return;
@@ -858,10 +859,17 @@ try {
     reset();
     show('login',!actor);
     el('refresh').disabled=!actor;
-    notice(actor?'':notSigned);
+    notice(tr=>actor?'':notSigned(tr));
     renderPendingLinkJoin();
     if(actor) setTimeout(sync,0);
   });
 } catch {
-  notice(t('Не удалось подключиться. Обнови страницу.','Could not connect. Reload this page.'));
+  notice(tr=>tr('Не удалось подключиться. Обнови страницу.','Could not connect. Reload this page.'));
 }
+
+window.addEventListener('dsv:languagechange',()=>{
+  for(const col of document.querySelectorAll('[data-sea-column]'))col.textContent=letters()[Number(col.dataset.seaColumn)];
+  if(room)draw();else if(lobbyView && !el('lobby').hidden)renderLobby(lobbyView);
+  renderPendingLinkJoin();renderWaitingCodeRoom();
+  for(const [id,pair] of notices)say(id,t(...pair));
+});

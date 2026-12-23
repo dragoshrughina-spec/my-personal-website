@@ -22,7 +22,7 @@ let identity = null, permissions, legendButton;
 let loadVersion = 0;
 let roomVersion = 0;
 let roomWork = new AbortController();
-const captions = { public:t('Мой чатик','Public chat'), legend:t('Чат легенд','Legends chat') };
+const captions = { get public(){return t('Мой чатик','Public chat')}, get legend(){return t('Чат легенд','Legends chat')} };
 const submit = send.querySelector('button[type="submit"]');
 publicButton.textContent = captions.public;
 apply.textContent = t('Подать заявку','Request access');
@@ -106,6 +106,7 @@ const replyLabel = byId('chatReplyLabel');
 const latest = byId('chatLatest');
 let replyTo = null;
 let lastFeed = '';
+let displayedFeed = null, replyEntry = null;
 byId('chatCancelReply').textContent = t('Отменить ответ','Cancel reply');
 byId('chatHint').textContent = t('Упомянуть участника можно через @username.','Mention someone with @username.');
 latest.textContent = t('К новым сообщениям ↓','Latest messages ↓');
@@ -118,6 +119,7 @@ messages.addEventListener('scroll', () => {
   latest.hidden = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 32;
 });
 function chooseReply(item) {
+  replyEntry = item;
   replyTo = item?.id ?? null;
   replyPanel.hidden = !replyTo;
   replyLabel.textContent = item ? t('Ответ для ','Reply to ') + item.author_name + ' · ' + item.body.slice(0,90) : '';
@@ -134,7 +136,8 @@ function messageButton(label, action, className) {
 }
 
 function renderFeed(entries) {
-  const key = JSON.stringify([send.hidden, entries]);
+  displayedFeed = entries;
+  const key = JSON.stringify([t('ru','en'), send.hidden, entries]);
   if (key === lastFeed) return;
   const end = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 32;
   const top = messages.getBoundingClientRect().top;
@@ -159,6 +162,7 @@ function renderFeed(entries) {
 }
 
 function cancelRoom() {
+  displayedFeed = null;
   lastFeed = '';
   chooseReply(null);
   latest.hidden = true;
@@ -187,6 +191,9 @@ async function loadMessages() {
     } catch (error) {
       if (request !== loadVersion || selected !== 'public' || !(error.status === 401 || error.message === 'AUTH_REQUIRED')) throw error;
       // Fall back to the anonymous projection only. No personalized flags survive.
+      displayedFeed = null;
+      lastFeed = '';
+      messages.replaceChildren();
       send.hidden = apply.hidden = true;
       chooseReply(null);
       closeLegend();
@@ -201,6 +208,7 @@ async function loadMessages() {
     if (request !== loadVersion) return;
     if (selected === 'legend') {
       messages.replaceChildren();
+      displayedFeed = null;
       lastFeed = '';
       if ([401,403,404].includes(error.status) || error.message === 'AUTH_REQUIRED') {
         closeLegend();
@@ -312,6 +320,18 @@ async function loadAccess(actor) {
   }
 }
 
+window.addEventListener('dsv:languagechange', () => {
+  publicButton.textContent = captions.public;
+  byId('chatHint').textContent = t('Упомянуть участника можно через @username.','Mention someone with @username.');
+  if (legendButton) legendButton.textContent = captions.legend;
+  // Refresh local presentation only. Never reload the feed or clear the current draft.
+  showRoom(room, false);
+  chooseReply(replyEntry);
+  if (displayedFeed) {
+    renderFeed(displayedFeed);
+    if (!displayedFeed.length) status.textContent = t('Пока нет сообщений.', 'No messages yet.');
+  }
+});
 showRoom('public');
 watchChatIdentity(client, subscribeOwner, ownerId, actor => {
   const initial = !identity;

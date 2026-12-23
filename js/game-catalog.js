@@ -25,8 +25,5 @@ if(typeof document!=='undefined'){
   forward();
   window.addEventListener('hashchange',forward);
   localizeNavigation(document);
-  if(document.documentElement.lang==='en'){
-    document.title='Games · DRAGOSVSEGDA';
-    for(const el of document.querySelectorAll('[data-en]'))el.textContent=el.dataset.en;
-  }
+
 }

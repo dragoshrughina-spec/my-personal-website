@@ -2,8 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<script type="module" src="js/social-locale.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Кнопка бессмысленности — Драгош всегда онлайн</title>
+<title data-en="Pointless Button · DRAGOSVSEGDA">Кнопка бессмысленности — Драгош всегда онлайн</title>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -39,9 +40,9 @@
   </nav>
 </header>
 
-<main id="buttonGame" class="panel on press-game"><a href="games.html">← Все игры</a><h1>Кнопка бессмысленности</h1><p>Зачем? А зачем тебе знать?</p>
-<button id="pointButton" disabled>Жми!</button><p id="accessHint">Проверяем сессию…</p><a href="account.html">Мой аккаунт</a>
-<p>Мои нажатия <strong id="myClicks">—</strong> · Всего <strong id="totalClicks">—</strong> · Моё место <strong id="myPlace">—</strong></p><p id="saveClicks" role="status"></p>
+<main id="buttonGame" class="panel on press-game"><a href="games.html" data-en="← All games">← Все игры</a><h1 data-en="Pointless Button">Кнопка бессмысленности</h1><p data-en="Why? Why do you need to know?">Зачем? А зачем тебе знать?</p>
+<button id="pointButton" disabled data-en="Press!">Жми!</button><p id="accessHint">Проверяем сессию…</p><a href="account.html" data-en="My account">Мой аккаунт</a>
+<p><span data-en="My clicks">Мои нажатия</span> <strong id="myClicks">—</strong> · <span data-en="Total">Всего</span> <strong id="totalClicks">—</strong> · <span data-en="My rank">Моё место</span> <strong id="myPlace">—</strong></p><p id="saveClicks" role="status"></p>
 <p id="rankError" hidden role="status"></p>
 <h2 id="rankTitle">ТОП-3 чемпионов по бессмысленности</h2><ol id="leaders"></ol><button class="again" id="moreRanks" aria-expanded="false" aria-controls="leaders">Показать ТОП-10</button></main>
 <script type="module" src="js/button-game.js?v=42-2"></script><footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>

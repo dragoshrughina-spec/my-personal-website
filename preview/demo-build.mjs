@@ -16,7 +16,7 @@ for(const page of pages) {
     .replace(/<script[^>]+src="(?:js\/site-settings|games\/tic-tac-toe-online)\.js[^"]*"[^>]*><\/script>/g,'')
     .replace('<head>', '<head>\n<meta http-equiv="Content-Security-Policy" content="'+policy+'">\n<meta name="robots" content="noindex">')
     .replace('</head>', '<link rel="stylesheet" href="css/demo.css">\n<script type="module" src="js/offline.js"></script>\n</head>')
-    .replace(/<body[^>]*>/,'$&\n<div data-demo-banner id="demo" role="status">Локальное демо · тестовые данные · без отправки на сервер</div>')
+    .replace(/<body[^>]*>/,'$&\n<div data-demo-banner id="demo" role="status" data-en="Local demo · sample data · nothing is sent to the server">Локальное демо · тестовые данные · без отправки на сервер</div>')
     .replace('Войти через Google','Войти в демо')
     .replace(/<script type="module">([\s\S]*?)<\/script>/g,(_,body)=>{
       if(page!=='friends'|| !body.includes('./js/friends-api.js')) throw Error('Review inline scripts before demo build');
@@ -29,7 +29,7 @@ for(const page of pages) {
 for(const file of ['game-focus','style','bot-game','button-game','pixel','chess','battleship','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
-for(const file of ['game-catalog','game-focus','account-indicator','auth-invite-return','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','battleship','battleship-engine','pixel','game-revision','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
+for(const file of ['game-catalog','game-focus','account-indicator','auth-invite-return','social-locale','social-ui-copy','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','battleship','battleship-engine','pixel','game-revision','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
 // Keep only the local profile form. No third-party URLs, credentials or network code.

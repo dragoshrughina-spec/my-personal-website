@@ -70,3 +70,5 @@ function render() {
   });
 }
 render();
+
+window.addEventListener('dsv:languagechange',render);

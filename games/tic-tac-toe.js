@@ -8,24 +8,19 @@ const options = {
   difficulty: get('botDifficulty'), first: get('botFirst'),
   mode: get('botMode'), rounds: get('botRounds'),
 };
-const labels = {
+const labels = () => ({
   won: t('Твоя победа!', 'You won!'),
   lost: t('Бот победил', 'Bot won'),
   drawn: t('Ничья', 'Draw'),
-};
+});
 const glyph = mark => mark === 'X' ? '✕' : '◯';
 const points = n => String(n).replace('.', t(',', '.'));
 
-const lang = t('ru', 'en');
-panel.lang = lang;
-document.documentElement.lang = lang;
-if (lang === 'en') {
-  document.title = 'Tic-Tac-Toe · DRAGOSVSEGDA';
-  for (const node of document.querySelectorAll('[data-en]')) node.textContent = node.dataset.en;
-  for (const node of document.querySelectorAll('[data-en-placeholder]')) node.setAttribute('placeholder', node.dataset.enPlaceholder);
-  for (const node of document.querySelectorAll('[data-en-aria-label]')) node.setAttribute('aria-label', node.dataset.enAriaLabel);
+function gameLanguage(){
+  panel.lang = t('ru','en');
+  board.setAttribute('aria-label',t('Игровое поле','Board'));
 }
-board.setAttribute('aria-label', t('Игровое поле', 'Board'));
+gameLanguage();
 const cells = Array.from({ length: 9 }, (_, i) => {
   const cell = document.createElement('button');
   cell.type = 'button';
@@ -80,7 +75,7 @@ function syncOptions() {
   options.rounds.disabled = match.limit === 1;
 }
 
-function render() {
+function render(reschedule=true) {
   const { player, limit, round, remaining, outcome, complete } = match;
   get('botRound').hidden = limit === 1;
   get('botRound').textContent = t(
@@ -92,8 +87,8 @@ function render() {
   get('sp').textContent = points(match.points.player);
   get('sd').textContent = match.points.draws;
   get('sb').textContent = points(match.points.bot);
-  let status = labels[outcome] || (match.playerTurn ? t('Твой ход', 'Your move') : t('Бот думает…', 'Bot is thinking…'));
-  if (complete && limit > 1) status += t(' · Итог соревнования — ', ' · Final result — ') + labels[match.champion];
+  let status = labels()[outcome] || (match.playerTurn ? t('Твой ход', 'Your move') : t('Бот думает…', 'Bot is thinking…'));
+  if (complete && limit > 1) status += t(' · Итог соревнования — ', ' · Final result — ') + labels()[match.champion];
   get('status').textContent = status;
   get('again').textContent = complete ? t('Реванш', 'Rematch')
     : outcome ? t('Следующий раунд', 'Next round') : t('Начать заново', 'Restart');
@@ -104,7 +99,7 @@ function render() {
     cell.setAttribute('aria-label', t('Клетка ', 'Cell ') + (i + 1) + ', ' + (mark || t('свободна', 'empty')));
     cell.disabled = !!mark || !match.playerTurn;
   });
-  schedule();
+  if(reschedule) schedule();
 }
 
 function play(i) {
@@ -175,3 +170,5 @@ import('../js/community-session.js').then(({ client }) => {
     switchAccount(event === 'SIGNED_OUT' ? null : session?.user?.id ?? null);
   });
 }).catch(() => { /* The bot also works without the account service. */ });
+
+window.addEventListener('dsv:languagechange',()=>{gameLanguage();if(match){render(false);renderStats();}});

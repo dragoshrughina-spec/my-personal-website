@@ -1,5 +1,6 @@
 import { createUsernameCheck, normalizeUsername, usernameProblem } from './username-availability.js';
 import { client } from './community-session.js';
+import { uiLabel, refreshUiLabel } from './social-ui-copy.js';
 import { connectAvatarPicker, isProfileAvatar } from './avatar-picker.js';
 import { socialText as t } from './social-locale.js';
 import {
@@ -43,20 +44,10 @@ function getInviteStorage() {
   }
 }
 
-function localizeAccountContent(root) {
-  if (!root || t('ru', 'en') !== 'en') return;
-  document.documentElement.lang = 'en';
-  document.title = 'My Profile — DRAGOSVSEGDA';
-  for (const node of root.querySelectorAll('[data-en]')) {
-    node.textContent = node.dataset.en;
-  }
-  for (const node of root.querySelectorAll('[data-en-aria-label]')) {
-    node.setAttribute('aria-label', node.dataset.enAriaLabel);
-  }
-  const googleBtn = document.getElementById('googleSignIn');
-  if (googleBtn) {
-    googleBtn.textContent = document.querySelector('[data-demo-banner]') ? 'Sign in to Demo' : 'Sign in with Google';
-  }
+function localizeAccountContent() {
+  const google = document.getElementById('googleSignIn');
+  if (google) google.textContent = document.querySelector('[data-demo-banner]')
+    ? t('Войти в демо', 'Sign in to Demo') : t('Войти через Google', 'Sign in with Google');
 }
 
 function initAccountPage() {
@@ -176,7 +167,7 @@ function initAccountPage() {
   async function loadProfile(request, user) {
     isOwnerFlag = false;
     syncHeroCard();
-    profileStatus.textContent = t('Загрузка профиля…', 'Loading profile…');
+    uiLabel(profileStatus, () => t('Загрузка профиля…', 'Loading profile…'));
     try {
       const { data, error } = await readProfile(user.id);
       if (request !== accessRequest) return;
@@ -198,7 +189,7 @@ function initAccountPage() {
       profileStatus.textContent = '';
     } catch {
       if (request === accessRequest) {
-        profileStatus.textContent = t('Не удалось загрузить профиль.', 'Could not load profile.');
+        uiLabel(profileStatus, () => t('Не удалось загрузить профиль.', 'Could not load profile.'));
       }
     }
   }
@@ -214,7 +205,7 @@ function initAccountPage() {
       avatar: avatar.value,
     };
     if (!values.display_name) {
-      profileStatus.textContent = t('Введи никнейм.', 'Enter a display name.');
+      uiLabel(profileStatus, () => t('Введи никнейм.', 'Enter a display name.'));
       return;
     }
     const problem = usernameProblem(values.username);
@@ -223,12 +214,12 @@ function initAccountPage() {
       return;
     }
     if (!isProfileAvatar(values.avatar)) {
-      profileStatus.textContent = t('Выбери эмодзи из списка.', 'Choose an emoji from the list.');
+      uiLabel(profileStatus, () => t('Выбери эмодзи из списка.', 'Choose an emoji from the list.'));
       return;
     }
     profileSubmit.disabled = true;
     availability.reset();
-    profileStatus.textContent = t('Сохранение…', 'Saving…');
+    uiLabel(profileStatus, () => t('Сохранение…', 'Saving…'));
     try {
       const table = client.from('community_profiles');
       const operation = existingProfile
@@ -245,14 +236,14 @@ function initAccountPage() {
           if (saved) {
             fillProfile(saved);
             document.dispatchEvent(new Event('community-profile-saved'));
-            profileStatus.textContent = t(
+            uiLabel(profileStatus, () => t(
               'Профиль уже сохранён в другой вкладке. Загружена сохранённая версия.',
               'Profile was already saved in another tab. Loaded the saved version.'
-            );
+            ));
             return;
           }
         }
-        profileStatus.textContent = t('Это имя пользователя уже занято.', 'That username is already taken.');
+        uiLabel(profileStatus, () => t('Это имя пользователя уже занято.', 'That username is already taken.'));
         return;
       }
       if (error || !data) throw error || new Error();
@@ -264,10 +255,10 @@ function initAccountPage() {
       renderAvatar();
       syncHeroCard();
       document.dispatchEvent(new Event('community-profile-saved'));
-      profileStatus.textContent = t('Профиль сохранён.', 'Profile saved.');
+      uiLabel(profileStatus, () => t('Профиль сохранён.', 'Profile saved.'));
     } catch {
       if (request === accessRequest) {
-        profileStatus.textContent = t('Не удалось сохранить профиль.', 'Could not save profile.');
+        uiLabel(profileStatus, () => t('Не удалось сохранить профиль.', 'Could not save profile.'));
       }
     } finally {
       if (request === accessRequest) profileSubmit.disabled = false;
@@ -289,13 +280,13 @@ function initAccountPage() {
       if (error) throw error;
       canChatFlag = data === true;
       syncHeroCard();
-      access.textContent = canChatFlag
+      uiLabel(access, () => canChatFlag
         ? t('Доступ к чатам открыт (проверяется сервером).', 'Chat access is enabled (server-verified).')
         : t('Для участия в чатах потребуется одобрение или подтверждение. SMS пока недоступны.',
-            'Chat participation requires approval or verification. SMS is not available yet.');
+            'Chat participation requires approval or verification. SMS is not available yet.'));
     } catch {
       if (request === accessRequest) {
-        access.textContent = t('Не удалось проверить статус доступа к чатам.', 'Could not verify chat access status.');
+        uiLabel(access, () => t('Не удалось проверить статус доступа к чатам.', 'Could not verify chat access status.'));
       }
     }
   }
@@ -311,7 +302,7 @@ function initAccountPage() {
 
   async function loadSupportRequests(request) {
     supportList.replaceChildren();
-    supportStatus.textContent = t('Загрузка запросов…', 'Loading requests…');
+    uiLabel(supportStatus, () => t('Загрузка запросов…', 'Loading requests…'));
     try {
       const { data, error } = await client.rpc('community_my_support_requests');
       if (request !== accessRequest) return;
@@ -380,7 +371,7 @@ function initAccountPage() {
       }
     } catch {
       if (request === accessRequest) {
-        supportStatus.textContent = t('Не удалось загрузить запросы поддержки.', 'Could not load support requests.');
+        uiLabel(supportStatus, () => t('Не удалось загрузить запросы поддержки.', 'Could not load support requests.'));
       }
     }
   }
@@ -533,9 +524,8 @@ function initAccountPage() {
     }
   }
 
-  function changeAuthMode(nextMode) {
+  function renderAuthModeLabels() {
     if (!emailForm || !emailSubmit || !passwordInput) return;
-    authMode = nextMode;
     const labels = {
       login: [t('Вход по почте', 'Sign in with email'), t('Войти', 'Sign in')],
       register: [t('Регистрация по почте', 'Sign up with email'), t('Зарегистрироваться', 'Sign up')],
@@ -545,6 +535,11 @@ function initAccountPage() {
     const authHeading = document.getElementById('authHeading');
     if (authHeading) authHeading.textContent = headingText;
     emailSubmit.textContent = actionText;
+  }
+  function changeAuthMode(nextMode) {
+    if (!emailForm || !emailSubmit || !passwordInput) return;
+    authMode = nextMode;
+    renderAuthModeLabels();
     const needsPassword = authMode !== 'reset';
     const pwLabel = document.getElementById('emailPasswordLabel');
     if (pwLabel) pwLabel.hidden = !needsPassword;
@@ -586,7 +581,7 @@ function initAccountPage() {
     signOut.hidden = true;
     if (recoveryForm) recoveryForm.hidden = false;
     if (recoveryStatus) {
-      recoveryStatus.textContent = t('Задай новый пароль для аккаунта.', 'Set a new password for your account.');
+      uiLabel(recoveryStatus, () => t('Задай новый пароль для аккаунта.', 'Set a new password for your account.'));
     }
   }
 
@@ -703,7 +698,7 @@ function initAccountPage() {
     signOut.hidden = !session;
     if (session) {
       const emailPart = session.user.email ? ' ' + session.user.email : '';
-      status.textContent = t('Вход выполнен.', 'Signed in.') + emailPart;
+      uiLabel(status, () => t('Вход выполнен.', 'Signed in.') + emailPart);
       if (guestStatus) guestStatus.textContent = '';
       syncHeroCard();
       renderInviteCard();
@@ -723,6 +718,14 @@ function initAccountPage() {
       renderInviteCard();
     }
   }
+
+  window.addEventListener('dsv:languagechange', () => {
+    localizeAccountContent();
+    if (supportsEmailAuth) renderAuthModeLabels();
+    syncHeroCard();
+    if (!inviteCard?.hidden) renderInviteCard();
+    for (const el of [profileStatus, status, access, emailStatus, guestStatus, recoveryStatus, supportStatus]) refreshUiLabel(el);
+  });
 
   let callbackPending = Boolean(callbackCode && !callbackHasError && typeof auth.exchangeCodeForSession === 'function');
 
@@ -843,12 +846,12 @@ function initAccountPage() {
       const newPw = recoveryForm.elements.namedItem('password').value;
       const confirmPw = recoveryForm.elements.namedItem('confirmation').value;
       if (newPw !== confirmPw) {
-        recoveryStatus.textContent = t('Пароли не совпадают.', 'Passwords do not match.');
+        uiLabel(recoveryStatus, () => t('Пароли не совпадают.', 'Passwords do not match.'));
         return;
       }
       recoveryBusy = recoverySubmit.disabled = cancelRecoveryBtn.disabled = true;
       recoveryForm.setAttribute('aria-busy', 'true');
-      recoveryStatus.textContent = t('Сохраняем пароль…', 'Saving password…');
+      uiLabel(recoveryStatus, () => t('Сохраняем пароль…', 'Saving password…'));
       try {
         const { error } = await auth.updateUser({ password: newPw });
         if (error) throw error;
@@ -857,7 +860,7 @@ function initAccountPage() {
         recoveryUserId = null;
         clearInviteState();
         applySessionState('USER_UPDATED', currentSession);
-        status.textContent = t('Пароль обновлён.', 'Password updated.');
+        uiLabel(status, () => t('Пароль обновлён.', 'Password updated.'));
       } catch (error) {
         recoveryStatus.textContent = authMessage(
           error,
@@ -883,7 +886,7 @@ function initAccountPage() {
         recoveryStatus.textContent = '';
         if (supportsEmailAuth) changeAuthMode('login');
       } catch {
-        recoveryStatus.textContent = t('Не удалось выйти. Попробуй ещё раз.', 'Could not sign out. Please try again.');
+        uiLabel(recoveryStatus, () => t('Не удалось выйти. Попробуй ещё раз.', 'Could not sign out. Please try again.'));
       } finally {
         cancelRecoveryBtn.disabled = false;
       }
@@ -914,7 +917,7 @@ function initAccountPage() {
       const { error } = await auth.signOut({ scope: 'local' });
       if (error) throw error;
     } catch {
-      status.textContent = t('Не удалось выйти. Попробуй ещё раз.', 'Could not sign out. Please try again.');
+      uiLabel(status, () => t('Не удалось выйти. Попробуй ещё раз.', 'Could not sign out. Please try again.'));
     } finally {
       signOut.disabled = false;
     }

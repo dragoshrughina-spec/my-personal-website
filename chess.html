@@ -2,8 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<script type="module" src="js/social-locale.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Шахматы — Драгош всегда онлайн</title>
+<title data-en="Chess · DRAGOSVSEGDA">Шахматы — Драгош всегда онлайн</title>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -62,7 +63,7 @@
     <button type="button" id="chessCopy" hidden data-en="Copy room link">Скопировать ссылку</button>
     <div id="chessClocks" hidden><span><i data-en="White">Белые</i> <b id="chessClockWhite"></b></span><span><i data-en="Black">Чёрные</i> <b id="chessClockBlack"></b></span></div>
     <p id="chessGameStatus" role="status"></p><p id="chessIssue" role="alert"></p>
-    <div id="chessBoard" aria-label="Шахматная доска"></div>
+    <div id="chessBoard" data-en-aria-label="Chess board" aria-label="Шахматная доска"></div>
     <div class="chess-actions">
       <label id="chessPromotionField" hidden><span data-en="Promote to">Превратить пешку в</span>
         <select id="chessPromotion" aria-describedby="chessPromotionHint" disabled><option value="q" data-en="Queen">Ферзь</option><option value="r" data-en="Rook">Ладья</option><option value="b" data-en="Bishop">Слон</option><option value="n" data-en="Knight">Конь</option></select>
@@ -77,7 +78,7 @@
       <button id="chessReset" type="button" data-en="New practice game">Новая тренировка</button>
       <button id="chessLeave" type="button" hidden></button>
     </div>
-    <p id="chessMoves" aria-label="История ходов"></p>
+    <p id="chessMoves" data-en-aria-label="Move history" aria-label="История ходов"></p>
   </section>
   <p data-en="Save public usernames for your own reference. They do not verify ownership.">Сохрани публичные имена для себя. Они не подтверждают владение аккаунтами.</p>
   <p id="chessPrivacy"></p>

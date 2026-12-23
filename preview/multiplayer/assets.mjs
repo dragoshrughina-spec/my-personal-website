@@ -41,18 +41,19 @@ export async function assets(live=false) {
         const html=(await readFile(join(path,name),'utf8'))
           .replace(offline,security)
           .replace(/<script[^>]*js\/offline\.js[^>]*><\/script>/g,'')
-          .replace(/(<div data-demo-banner[^>]*>).*?<\/div>/,'$1Multiplayer Preview · Тестовые данные / Test data</div>')
+          .replace(/<div data-demo-banner[^>]*>.*?<\/div>/,
+            '<div data-demo-banner id="demo" role="status" data-en="Multiplayer Preview · Test data">Multiplayer Preview · Тестовые данные</div>')
           .replace(/(<nav class="dsv-nav-links"[^>]*>)[\s\S]*?<\/nav>/,'$1'+navigation+'</nav>')
           // Keep the game center cards for games served by this harness.
           .replace('<script type="module" src="games/tic-tac-toe.js"></script>',
             '$&<script type="module" src="games/tic-tac-toe-online.js"></script>')
           .replace('<body ', '<body data-room-preview="local" ');
         if (!html.includes('Multiplayer Preview') || !html.includes(security) || html.includes('js/offline.js')) throw Error('Wrong preview page: '+name);
-        cache.set(url,name==='pixel.html'?html.replace('Multiplayer Preview ·',live?'Preview · Ably ·':'Preview · Local SSE ·'):html);
+        cache.set(url,name==='pixel.html'?html.replaceAll('Multiplayer Preview ·',live?'Preview · Ably ·':'Preview · Local SSE ·'):html);
       } else if (name==='js/chats.js') {
         const chats=await readFile(join(path,name),'utf8');
         cache.set(url,chats+'\nsetInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);\n');
-      } else if (!name.startsWith('js/') || /^js\/(?:account|auth-invite-return|my-statistics|avatar-picker|username-availability|account-indicator|social-locale|friend[\w-]*|button-game|battleship(?:-engine)?|game-revision|game-focus|game-catalog|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
+      } else if (!name.startsWith('js/') || /^js\/(?:account|auth-invite-return|my-statistics|avatar-picker|username-availability|account-indicator|social-locale|social-ui-copy|friend[\w-]*|button-game|battleship(?:-engine)?|game-revision|game-focus|game-catalog|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
         cache.set(url,await readFile(join(path,name)));
       }
     }

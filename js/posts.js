@@ -1,10 +1,24 @@
 import { photoUrl, requestPosts } from './posts-api.js?v=photos-1';
 import { createCommentSection } from './post-comments.js';
+import { socialText as t } from './social-locale.js';
 
 const status = document.getElementById('postsStatus');
 const list = document.getElementById('postList');
 const more = document.getElementById('morePosts');
 let page = 0;
+let view = 'loading';
+function renderLabels() {
+  status.textContent = view === 'loading' ? t('Загрузка…', 'Loading…')
+    : view === 'empty' ? t('Пока нет опубликованных постов.', 'No posts yet.')
+    : view === 'error' ? t('Не удалось связаться с сервисом постов.', 'Could not load posts.') : '';
+  more.textContent = view === 'error' ? t('Попробовать ещё раз', 'Try again') : t('Показать ещё', 'Show more');
+}
+window.addEventListener('dsv:languagechange', () => {
+  renderLabels();
+  for (const date of list.querySelectorAll('article.post > time')) date.textContent = formatDate(date.dateTime);
+  for (const section of list.querySelectorAll('details.post-comments')) section.dispatchEvent(new Event('comment-language'));
+});
+const formatDate = iso => new Date(iso).toLocaleString(t('ru-RU','en'), { dateStyle:'long', timeStyle:'short' });
 
 function createPost(post) {
   const article = document.createElement('article');
@@ -13,7 +27,7 @@ function createPost(post) {
   title.textContent = post.title;
   const date = document.createElement('time');
   date.dateTime = post.published_at;
-  date.textContent = new Date(post.published_at).toLocaleString('ru-RU', { dateStyle: 'long', timeStyle: 'short' });
+  date.textContent = formatDate(post.published_at);
   const body = document.createElement('p');
   body.className = 'post-body';
   body.textContent = post.body;
@@ -37,20 +51,17 @@ function createPost(post) {
 
 async function loadPosts() {
   more.disabled = true;
-  status.textContent = 'Загрузка…';
+  view = 'loading'; renderLabels();
   try {
     const { posts } = await requestPosts({ page });
     list.append(...posts.map(createPost));
-    status.textContent = page === 0 && !posts.length
-      ? 'Пока нет опубликованных постов.'
-      : '';
+    view = page === 0 && !posts.length ? 'empty' : 'ready';
+    renderLabels();
     more.hidden = posts.length < 20;
-    more.textContent = 'Показать ещё';
     page += 1;
-  } catch (error) {
-    status.textContent = error.message;
+  } catch {
+    view = 'error'; renderLabels();
     more.hidden = false;
-    more.textContent = 'Попробовать ещё раз';
   } finally {
     more.disabled = false;
   }

@@ -1,5 +1,28 @@
 import { client } from './community-session.js';
 import { communityRequest } from './community-api.js';
+import { socialText as t } from './social-locale.js';
+
+// Only translate known application errors. Never put a raw server response in the UI.
+const errors = new Map([
+  ['Проверь введённые данные.', 'Check the information you entered.'],
+  ['Для действия требуется авторизация с нужными правами.', 'Sign in with an account that can do this.'],
+  ['Запись недоступна.', 'This item is unavailable.'],
+  ['Состояние записи изменилось. Обнови список.', 'This item changed. Refresh the list.'],
+  ['Слишком много комментариев. Попробуй через минуту.', 'Too many comments. Try again in a minute.'],
+  ['Сессия изменилась. Проверь профиль.', 'Your session changed. Check your profile.']
+]);
+function commentError(error) {
+  const message = error?.message;
+  return errors.has(message) ? t(message, errors.get(message))
+    : t('Не удалось выполнить запрос. Попробуй ещё раз.', 'Request failed. Try again.');
+}
+
+// Track only interface labels; never match or transform names, comments, or drafts.
+function refreshKnownLabel(node, pairs) {
+  const value = node.textContent;
+  const pair = pairs.find(([ru,en]) => value === ru || value === en);
+  if (pair) node.textContent = t(...pair);
+}
 
 let cachedId, profileRequest;
 function getProfile(id) {
@@ -27,12 +50,12 @@ export function createCommentSection(postId) {
   };
   const details = make('details');
   details.className = 'post-comments';
-  const summary = make('summary', 'Комментарии');
+  const summary = make('summary', t('Комментарии', 'Comments'));
   const status = make('p');
   status.setAttribute('role', 'status');
   const list = make('ul');
   list.className = 'comment-list';
-  const more = make('button', 'Показать ещё');
+  const more = make('button', t('Показать ещё', 'Show more'));
   more.type = 'button';
   more.className = 'again';
   more.hidden = true;
@@ -44,17 +67,17 @@ export function createCommentSection(postId) {
   text.maxLength = 2000;
   text.rows = 3;
   text.required = true;
-  const nameLabel = make('label', 'Имя (необязательно)');
+  const nameLabel = make('label', t('Имя (необязательно)', 'Name (optional)'));
   nameLabel.append(nameInput);
-  const textLabel = make('label', 'Комментарий');
+  const textLabel = make('label', t('Комментарий', 'Comment'));
   textLabel.append(text);
-  const submit = make('button', 'Отправить');
+  const submit = make('button', t('Отправить', 'Send'));
   submit.type = 'submit';
   submit.className = 'again';
   const formStatus = make('p');
   formStatus.setAttribute('role', 'status');
   const identity = make('p');
-  const complete = make('a', 'Завершить регистрацию');
+  const complete = make('a', t('Завершить регистрацию', 'Finish signing up'));
   complete.href = 'account.html';
   nameLabel.hidden = complete.hidden = true;
   submit.disabled = true;
@@ -65,7 +88,7 @@ export function createCommentSection(postId) {
     const current = ++revision;
     submit.disabled = true;
     nameLabel.hidden = complete.hidden = true;
-    identity.textContent = 'Проверяем профиль…';
+    identity.textContent = t('Проверяем профиль…', 'Checking profile…');
     try {
       const {data,error} = await client.auth.getSession();
       if (error) throw error;
@@ -77,9 +100,20 @@ export function createCommentSection(postId) {
       complete.hidden = !session || Boolean(profile?.username);
       identity.textContent = profile?.username ? profile.avatar + ' @' + profile.username : '';
       submit.disabled = sending || !complete.hidden;
-    } catch { if (current === revision) identity.textContent = 'Не удалось проверить профиль.'; }
+    } catch { if (current === revision) identity.textContent = t('Не удалось проверить профиль.', 'Could not check your profile.'); }
   }
   details.addEventListener('comment-session', renderIdentity);
+  details.addEventListener('comment-language', () => {
+    summary.textContent = t('Комментарии', 'Comments');
+    nameLabel.firstChild.nodeValue = t('Имя (необязательно)', 'Name (optional)');
+    textLabel.firstChild.nodeValue = t('Комментарий', 'Comment');
+    submit.textContent = t('Отправить', 'Send');
+    complete.textContent = t('Завершить регистрацию', 'Finish signing up');
+    refreshKnownLabel(more, [['Показать ещё','Show more'],['Повторить','Retry']]);
+    refreshKnownLabel(status, [...errors,['Загрузка…','Loading…'],['Комментариев пока нет.','No comments yet.'],['Не удалось выполнить запрос. Попробуй ещё раз.','Request failed. Try again.']]);
+    refreshKnownLabel(formStatus, [...errors,['Отправка…','Sending…'],['Комментарий отправлен на проверку.','Comment submitted for review.'],['Комментарий опубликован.','Comment published.'],['Не удалось выполнить запрос. Попробуй ещё раз.','Request failed. Try again.']]);
+    for (const badge of list.querySelectorAll('li > small')) refreshKnownLabel(badge, [['👑 Владелец сайта','👑 Site owner'],['Аккаунт','Account'],['Гостевой комментарий','Guest comment']]);
+  });
   form.append(identity, complete, nameLabel, textLabel, submit, formStatus);
   details.append(summary, status, list, more, form);
   let page = 0;
@@ -90,24 +124,24 @@ export function createCommentSection(postId) {
     if (loading) return;
     loading = true;
     more.disabled = true;
-    status.textContent = 'Загрузка…';
+    status.textContent = t('Загрузка…', 'Loading…');
     try {
       const requested = reset ? 0 : page;
       const { comments } = await communityRequest('comments', { id: postId, page: requested });
       if (requested === 0) list.replaceChildren();
       for (const comment of comments) {
         const row = make('li');
-        row.append(make('strong', comment.profile_username ? comment.profile_avatar + ' @' + comment.profile_username : comment.display_name), make('small', comment.site_owner ? '👑 Владелец сайта' : comment.profile_username ? 'Аккаунт' : 'Гостевой комментарий'), make('p', comment.body));
+        row.append(make('strong', comment.profile_username ? comment.profile_avatar + ' @' + comment.profile_username : comment.display_name), make('small', comment.site_owner ? t('👑 Владелец сайта', '👑 Site owner') : comment.profile_username ? t('Аккаунт', 'Account') : t('Гостевой комментарий', 'Guest comment')), make('p', comment.body));
         list.append(row);
       }
-      more.textContent = 'Показать ещё';
+      more.textContent = t('Показать ещё', 'Show more');
       more.hidden = comments.length < 20;
-      status.textContent = requested === 0 && !comments.length ? 'Комментариев пока нет.' : '';
+      status.textContent = requested === 0 && !comments.length ? t('Комментариев пока нет.', 'No comments yet.') : '';
       page = requested + 1;
     } catch (error) {
-      status.textContent = error.message;
+      status.textContent = commentError(error);
       more.hidden = false;
-      more.textContent = 'Повторить';
+      more.textContent = t('Повторить', 'Retry');
     } finally {
       loading = false;
       more.disabled = false;
@@ -122,7 +156,7 @@ export function createCommentSection(postId) {
     if (sending || submit.disabled || !text.value.trim()) return;
     sending = true;
     submit.disabled = true;
-    formStatus.textContent = 'Отправка…';
+    formStatus.textContent = t('Отправка…', 'Sending…');
     try {
       const {data,error} = await client.auth.getSession();
       if (error || (data.session?.user.id ?? null) !== displayedId) throw Error('Сессия изменилась. Проверь профиль.');
@@ -131,14 +165,14 @@ export function createCommentSection(postId) {
       });
       text.value = '';
       formStatus.textContent = result.status === 'pending'
-        ? 'Комментарий отправлен на проверку.' : 'Комментарий опубликован.';
+        ? t('Комментарий отправлен на проверку.', 'Comment submitted for review.') : t('Комментарий опубликован.', 'Comment published.');
       if (result.status === 'approved') {
         // An in-flight initial read can finish before the new comment is visible.
         if (loading) refreshNeeded = true;
         else load(true);
       }
     } catch (error) {
-      formStatus.textContent = error.message;
+      formStatus.textContent = commentError(error);
     } finally {
       sending = false;
       void renderIdentity();

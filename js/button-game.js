@@ -5,6 +5,8 @@ const el = id => document.getElementById(id);
 const button = el('pointButton');
 const status = el('saveClicks');
 const hint = el('accessHint');
+const setLabel=(node,ru,en)=>{node.dataset.ru=ru;node.dataset.en=en;node.textContent=t(ru,en);};
+const clearLabel=node=>{delete node.dataset.ru;delete node.dataset.en;node.textContent='';};
 const prefix = 'dragos:button:v1:';
 let active;
 let leaders = [];
@@ -65,7 +67,7 @@ function load(s) {
 function storageError(s) {
   if (s !== active) return;
   button.disabled = true;
-  status.textContent = t('Не удалось записать нажатия. Проверь доступ к памяти браузера.',
+  setLabel(status,'Не удалось записать нажатия. Проверь доступ к памяти браузера.',
     'Could not store clicks. Check browser storage access.');
   clearTimeout(s.timer);
 }
@@ -111,7 +113,7 @@ async function refresh(s) {
   } catch {
     if (s !== active || s.version !== version) return;
     el('rankError').hidden = false;
-    el('rankError').textContent = t('Счёт и рейтинг временно недоступны.', 'Score and ranking temporarily unavailable.');
+    setLabel(el('rankError'),'Счёт и рейтинг временно недоступны.', 'Score and ranking temporarily unavailable.');
     if (!s.retried) {
       s.retried = true;
       s.refresh = setTimeout(() => refresh(s), 5000);
@@ -143,7 +145,7 @@ async function flush(s) {
     if (s !== active) return;
     if (error?.message === 'profile_required') {
       button.disabled = true;
-      status.textContent = t('Нет доступа. Нажатия остались в этом браузере.', 'Access denied. Clicks remain in this browser.');
+      setLabel(status,'Нет доступа. Нажатия остались в этом браузере.', 'Access denied. Clicks remain in this browser.');
       return;
     }
     if (error && !['expired_batch','invalid_batch'].includes(error.message)) {
@@ -161,7 +163,7 @@ async function flush(s) {
       }
     });
     if (s !== active) return;
-    if (error) hint.textContent = t('Сервер отклонил пакет. Проверь счёт и часы устройства.',
+    if (error) setLabel(hint,'Сервер отклонил пакет. Проверь счёт и часы устройства.',
       'Batch rejected. Check the score and your device clock.');
     void refresh(s);
   } catch { storageError(s); }
@@ -204,10 +206,10 @@ async function start(s) {
     if (s !== active) return;
     if (error) throw error;
     if (!data?.display_name?.trim() || !data.username) {
-      hint.textContent = t('Заверши регистрацию в аккаунте.', 'Complete your profile first.');
+      setLabel(hint,'Заверши регистрацию в аккаунте.', 'Complete your profile first.');
       return;
     }
-    hint.textContent = '';
+    clearLabel(hint);
     if (!globalThis.indexedDB || !crypto.randomUUID) return storageError(s);
     try { await edit(s, () => {}); } catch { return storageError(s); }
     if (s !== active) return;
@@ -217,7 +219,7 @@ async function start(s) {
   } catch {
     if (s !== active) return;
     s.failed = true;
-    hint.textContent = t('Не удалось загрузить профиль. Обнови страницу.', 'Could not load profile. Reload the page.');
+    setLabel(hint,'Не удалось загрузить профиль. Обнови страницу.', 'Could not load profile. Reload the page.');
   }
 }
 client.auth.onAuthStateChange((event, session) => {
@@ -227,12 +229,12 @@ client.auth.onAuthStateChange((event, session) => {
   clearTimeout(active?.refresh);
   const s = active = {id, key:prefix + id, version:0, writing:0};
   button.disabled = true;
-  status.textContent = '';
+  clearLabel(status);
   for (const id of ['myClicks','myPlace','totalClicks']) el(id).textContent = '—';
   leaders = [];
   expanded = false;
   ranking();
-  hint.textContent = id ? t('Проверяем профиль…','Checking profile…') : t('Для игры войди в аккаунт.', 'Sign in to play.');
+  if(id)setLabel(hint,'Проверяем профиль…','Checking profile…');else setLabel(hint,'Для игры войди в аккаунт.','Sign in to play.');
   setTimeout(() => start(s), 0);
 });
 window.addEventListener('beforeunload', event => {
@@ -268,3 +270,5 @@ window.addEventListener('offline', () => { if (active) draw(active); });
 window.addEventListener('online', resume);
 window.addEventListener('pageshow', event => { if (event.persisted) resume(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
+
+window.addEventListener('dsv:languagechange',()=>{ranking();if(active)draw(active);});

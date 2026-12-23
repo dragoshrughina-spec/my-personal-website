@@ -107,15 +107,17 @@ function button(label) {
   return b;
 }
 
-page.lang = t('ru','en');
-for (const node of page.querySelectorAll('[data-en]')) node.textContent = t(node.textContent, node.dataset.en);
+function renderPrivacy(){
+page.lang=t('ru','en');
 byId('chessPrivacy').textContent = offline
   ? t('Демо. Имена сохраняются в этой вкладке. Внешние запросы и игры отключены.',
     'Demo. Names are saved in this tab. External lookups and games are disabled.')
   : t('Имена хранятся локально в этом браузере. По кнопке «Показать» браузер отправит имя выбранной платформе. Результаты кешируются на 10 минут.',
     'Names are saved in this browser. Show sends the username to the selected platform. Results are cached for 10 minutes.');
 
-const formats = new Map([
+}
+renderPrivacy();
+const formats = () => new Map([
   ['rapid', t('Рапид','Rapid')], ['blitz', t('Блиц','Blitz')],
   ['daily', t('Заочные','Daily')], ['bullet', t('Пуля','Bullet')],
   ['ultraBullet', t('Ультрапуля','UltraBullet')], ['puzzle', t('Задачи','Puzzles')],
@@ -137,7 +139,7 @@ function showProfile(target, data) {
   const list = element('ul');
   for (const row of data.rows) {
     const key = row.key.replace(/^chess_/, '');
-    const label = formats.get(key) || key.replaceAll('_', ' ');
+    const label = formats().get(key) || key.replaceAll('_', ' ');
     const item = element('li');
     item.append(element('b', label + ' · ' + (row.rating ?? '—') + (row.provisional ? '?' : '')));
     if (row.games !== null) item.append(t('Партий ', 'Games ') + row.games);
@@ -147,19 +149,20 @@ function showProfile(target, data) {
   target.append(list);
 }
 
-function externalError(error) {
+function externalError(error,tr=t) {
   switch (error.message) {
-    case 'LIMIT': return t('Лимит запросов. Подожди хотя бы минуту.', 'Rate limit. Wait at least one minute.');
-    case 'MISSING': return t('Профиль недоступен. Проверь имя.', 'Profile unavailable. Check the username.');
-    case 'DENIED': return t('Платформа ограничила доступ.', 'Access restricted by the platform.');
-    case 'BUSY': return t('Дождись ответа платформы.', 'A request is already in progress.');
-    default: return t('Нет ответа от платформы. Попробуй позже.', 'Platform unavailable. Try again later.');
+    case 'LIMIT': return tr('Лимит запросов. Подожди хотя бы минуту.', 'Rate limit. Wait at least one minute.');
+    case 'MISSING': return tr('Профиль недоступен. Проверь имя.', 'Profile unavailable. Check the username.');
+    case 'DENIED': return tr('Платформа ограничила доступ.', 'Access restricted by the platform.');
+    case 'BUSY': return tr('Дождись ответа платформы.', 'A request is already in progress.');
+    default: return tr('Нет ответа от платформы. Попробуй позже.', 'Platform unavailable. Try again later.');
   }
 }
 
 let account, saved = {};
 let lifetime = new AbortController();
 const controls = [];
+const note=(node,ru,en)=>{node.dataset.ru=ru;node.dataset.en=en;node.textContent=t(ru,en);};
 
 function renderControls() {
   for (const c of controls) {
@@ -189,10 +192,9 @@ function profiles(action, platform, username) {
       if (action === 'list') c.input.value = saved[c.platform] || '';
       if (action === 'remove' && platform === c.platform) c.clear();
     }
-    status.textContent = action === 'list' ? '' : action === 'save'
-      ? t('Имя сохранено.', 'Username saved.') : t('Имя удалено.', 'Username removed.');
+    if(action==='list')note(status,'','');else if(action==='save')note(status,'Имя сохранено.','Username saved.');else note(status,'Имя удалено.','Username removed.');
   } catch {
-    status.textContent = t('Локальное хранилище недоступно.', 'Browser storage is unavailable.');
+    note(status,'Локальное хранилище недоступно.', 'Browser storage is unavailable.');
   }
   renderControls();
 }
@@ -221,15 +223,17 @@ for (const [platform, name] of Object.entries(platforms)) {
   const status = element('p');
   status.setAttribute('role', 'status');
   const target = element('div', null, 'chess-results');
+  let displayed=null;
   const reset = () => {
-    status.textContent = '';
+    displayed=null;
+    note(status,'','');
     target.replaceChildren();
   };
   const clear = () => { input.value = ''; show.disabled = false; reset(); };
   const readName = () => {
     const handle = input.value.trim();
     if (valid(handle)) return handle;
-    status.textContent = t('Используй латиницу, цифры, дефис и подчёркивание.',
+    note(status,'Используй латиницу, цифры, дефис и подчёркивание.',
       'Use Latin letters, digits, a hyphen or an underscore.');
     input.focus();
   };
@@ -249,14 +253,14 @@ for (const [platform, name] of Object.entries(platforms)) {
     const { signal } = lifetime;
     show.disabled = true;
     reset();
-    status.textContent = t('Загрузка…', 'Loading…');
+    note(status,'Загрузка…', 'Loading…');
     try {
       const data = await publicProfile(platform, handle, signal);
       if (signal.aborted || input.value.trim() !== handle) return;
-      status.textContent = '';
-      showProfile(target, data);
+      note(status,'','');
+      displayed=data;showProfile(target, data);
     } catch (error) {
-      if (!signal.aborted && input.value.trim() === handle) status.textContent = externalError(error);
+      if (!signal.aborted && input.value.trim() === handle) note(status,externalError(error,ru=>ru),externalError(error,(_,en)=>en));
     } finally {
       if (!signal.aborted) show.disabled = false;
     }
@@ -266,7 +270,12 @@ for (const [platform, name] of Object.entries(platforms)) {
   card.append(title, form, target);
   if (!offline) card.append(link(playLinks[platform], t('Играть на ', 'Play on ') + name + ' ↗'));
   byId('chessProfiles').append(card);
-  controls.push({ platform, label, save, remove, clear, input });
+  controls.push({ platform, label, save, remove, clear, input,translate(){
+    field.firstChild.nodeValue=t('Имя на ', 'Username on ')+name;
+    show.textContent=t('Показать','Show');save.textContent=t('Сохранить','Save');remove.textContent=t('Удалить','Remove');
+    const play=card.querySelector(':scope > a');if(play)play.textContent=t('Играть на ','Play on ')+name+' ↗';
+    if(displayed)showProfile(target,displayed);
+  }});
 }
 
 byId('chessInvite').hidden = offline;
@@ -282,7 +291,7 @@ function identity(id) {
   for (const c of controls) c.clear();
   renderControls();
   const status = byId('chessAccount');
-  status.textContent = '';
+  note(status,'','');
   if (!id) {
     const signIn = element('a', t('Войди, чтобы сохранить имя в профиле.', 'Sign in to save names in your profile.'));
     signIn.href = 'account.html';
@@ -298,3 +307,8 @@ import('./community-session.js').then(({ client }) => {
     identity(event === 'SIGNED_OUT' ? null : session?.user?.id || null);
   });
 }).catch(() => identity(null));
+
+window.addEventListener('dsv:languagechange',()=>{
+  renderPrivacy();renderControls();for(const c of controls)c.translate();
+  const signIn=byId('chessAccount').querySelector('a');if(signIn)signIn.textContent=t('Войди, чтобы сохранить имя в профиле.','Sign in to save names in your profile.');
+});

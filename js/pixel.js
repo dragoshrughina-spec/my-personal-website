@@ -4,15 +4,14 @@ import { friendsRpc, observeFriendsAuth } from './friend-session.js';
 import { socialText as t } from './social-locale.js';
 
 const $ = id => document.getElementById('pixel'+id);
-for (const node of document.querySelectorAll('[data-en]')) node.textContent=t(node.textContent,node.dataset.en);
-for (const node of document.querySelectorAll('[data-label]')) node.setAttribute('aria-label',t(node.getAttribute('aria-label'),node.dataset.label));
 const board = $('Board'), ctx = board.getContext('2d');
 const bitmap = document.createElement('canvas'), pixels = bitmap.getContext('2d');
 const clamp = (n,lo,hi) => Math.min(hi,Math.max(lo,n));
 const pointers = new Map();
 let event, account, loaded=false, online=false, color=0, selected, pending, writing=false;
 let scale=1, left=0, top=0, gesture, timer, next=0, failures=0, sequence=0, ranking=0, expanded=false;
-const say = message => { $('Result').textContent=message; };
+let result=()=>'';
+const say = message => {result=typeof message==='function'?message:()=>message;$('Result').textContent=result();};
 
 function draw() {
   const w=board.width;
@@ -130,6 +129,7 @@ function resetBoard(data) {
   scale=1; left=top=0;
   bitmap.width=bitmap.height=data?.size||1;
   for (const id of ['X','Y']) { $(id).value=''; $(id).max=data?.size||1; }
+  lastStats=null;
   $('Stats').textContent=$('Hex').textContent='';
   $('Leaders').replaceChildren(); $('Palette').replaceChildren();
   if (!data) return;
@@ -176,7 +176,16 @@ async function read(name,args,extra=[]) {
   if (error) throw error;
   return data;
 }
-let scoredAt=0, rankedRevision=-1, rankingRead, rankKey;
+function renderStats(data){
+    $('Stats').textContent=t('Ходов ','Moves ')+data.total+t(' · Участников ',' · Players ')+data.players+
+      (account.id?t(' · Мои ',' · Mine ')+data.mine+t(' · Место ',' · Rank ')+(data.place||'—'):'');
+    $('Leaders').replaceChildren(...data.leaders.map(row=>{
+      const el=document.createElement('li');
+      el.textContent='#'+row.place+' '+(row.username?(row.avatar||'')+' @'+row.username:t('Участник','Player'))+' · '+row.score;
+      return el;
+    }));
+}
+let lastStats=null,scoredAt=0, rankedRevision=-1, rankingRead, rankKey;
 async function stats(){
   if (!event || !visible() || navigator.onLine===false) return;
   const key=[event.eventId,event.revision,expanded].join(':');
@@ -192,15 +201,11 @@ async function stats(){
     if (ticket!==ranking || event?.eventId!==id) return;
     rankedRevision=revision;
     scoredAt=performance.now();
-    $('Stats').textContent=t('Ходов ','Moves ')+data.total+t(' · Участников ',' · Players ')+data.players+
-      (account.id?t(' · Мои ',' · Mine ')+data.mine+t(' · Место ',' · Rank ')+(data.place||'—'):'');
-    $('Leaders').replaceChildren(...data.leaders.map(row=>{
-      const el=document.createElement('li');
-      el.textContent='#'+row.place+' '+(row.username?(row.avatar||'')+' @'+row.username:t('Участник','Player'))+' · '+row.score;
-      return el;
-    }));
+    lastStats=data;
+    renderStats(data);
   } catch {
     if (ticket===ranking) {
+      lastStats=false;
       $('Stats').textContent=t('Рейтинг временно недоступен.','Rankings unavailable.');
       $('Leaders').replaceChildren();
       rankedRevision=-1;
@@ -345,7 +350,7 @@ async function sync(force=false) {
     if (ticket!==sequence) return;
     if(find) discover=true;
     failures++; online=false;
-    if(!event) $('Event').textContent=t('Не удалось получить поле.','Board unavailable.');
+    if(!event){$('Event').dataset.ru='Не удалось получить поле.';$('Event').dataset.en='Board unavailable.';$('Event').textContent=t($('Event').dataset.ru,$('Event').dataset.en);}
   } finally {
     if(ticket===sequence){
       checking=false;loaded=true;update();resume();
@@ -356,7 +361,7 @@ async function sync(force=false) {
   }
 }
 $('Refresh').onclick=()=>sync(true);
-const errors={
+const errors=()=>({
   EVENT_PAUSED:t('Событие приостановлено.','Event paused.'),
   EVENT_CLOSED:t('Событие завершено.','Event finished.'),
   EVENT_FULL:t('Достигнут предел ходов.','Move limit reached.'),
@@ -365,7 +370,7 @@ const errors={
   INVALID_COLOR:t('Выбери цвет из палитры.','Choose a palette color.'),
   INVALID_CELL:t('Выбери клетку на поле.','Choose a cell on the board.'),
   REQUEST_CONFLICT:t('Ход уже учтён с другими параметрами.','This request already recorded a different move.'),
-};
+});
 $('Place').onclick=async()=>{
   if ($('Place').disabled || !account?.id || !selected || !event?.canPlay || !online || writing) return;
   if(checking || !visible()) return;
@@ -382,13 +387,14 @@ $('Place').onclick=async()=>{
     if (error || !Number.isInteger(data?.revision)) throw error;
     next=performance.now()+event.cooldown*1000;
     pending=null;
-    say(t('Пиксель сохранён.','Pixel saved.'));
+    say(()=>t('Пиксель сохранён.','Pixel saved.'));
   } catch (error) {
     if (who!==account) return;
-    const msg=Object.hasOwn(errors,error?.message)?errors[error.message]:null;
-    if (msg) pending=null;
+    const code=error?.message;
+    const known=Object.hasOwn(errors(),code);
+    if (known) pending=null;
     else online=false;
-    say(msg || t('Нет подтверждения. Проверь поле и повтори тот же ход.','Unconfirmed. Check the board and retry the same move.'));
+    say(()=>known?errors()[code]:t('Нет подтверждения. Проверь поле и повтори тот же ход.','Unconfirmed. Check the board and retry the same move.'));
   } finally {
     if (who===account) {
       writing=false;
@@ -419,3 +425,11 @@ window.addEventListener('pagehide',()=>{detached=true;suspend();});
 window.addEventListener('pageshow',e=>{if(e.persisted){detached=false;wake();}});
 window.addEventListener('offline',suspend);
 window.addEventListener('online',wake);
+
+window.addEventListener('dsv:languagechange',()=>{
+  update(); if(event||loaded)title();
+  $('Result').textContent=result();
+  $('More').textContent=expanded?t('Свернуть','Show top 3'):t('Показать ТОП-10','Show top 10');
+  if(lastStats)renderStats(lastStats);else if(lastStats===false)$('Stats').textContent=t('Рейтинг временно недоступен.','Rankings unavailable.');
+  [...$('Palette').children].forEach((b,i)=>b.setAttribute('aria-label',t('Цвет ','Color ')+(i+1)+' '+b.title));
+});

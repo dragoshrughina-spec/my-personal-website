@@ -41,12 +41,12 @@ export function installGameFocus(doc,win){
   const registered=new Map(),off=[];let current=null;
   const listen=(el,type,fn)=>{el.addEventListener(type,fn);off.push(()=>el.removeEventListener(type,fn));};
   const fs=()=>doc.fullscreenElement||doc.webkitFullscreenElement||null;
-  const text=()=>/^en(?:-|$)/i.test(win.navigator.language||'')?['Full screen','Exit full screen']:['Во весь экран','Выйти из полного экрана'];
+  const text=()=>/^en(?:-|$)/i.test(doc.documentElement.lang||win.navigator.language||'')?['Full screen','Exit full screen']:['Во весь экран','Выйти из полного экрана'];
   const visible=el=>!!el?.isConnected&&!el.closest('[hidden],[inert]')&&el.getClientRects().length>0&&win.getComputedStyle(el).visibility!=='hidden';
   const focus=el=>{if(visible(el)&&typeof el.focus==='function')el.focus({preventScroll:true});};
   const paint=(g,on)=>{
     const label=text()[on?1:0];g.b.setAttribute('aria-label',label);g.b.title=label+' (F'+(on?' / Esc':'')+')';
-    if(on&&g.el.dataset.gameFocusMode==='viewport')g.b.title+=/^en(?:-|$)/i.test(win.navigator.language||'')?' · Browser viewport':' · В окне браузера';
+    if(on&&g.el.dataset.gameFocusMode==='viewport')g.b.title+=/^en(?:-|$)/i.test(doc.documentElement.lang||win.navigator.language||'')?' · Browser viewport':' · В окне браузера';
     g.b.setAttribute('aria-pressed',String(on));g.label.textContent=label;
   };
   const finish=(s,restore=true)=>{
@@ -125,6 +125,7 @@ export function installGameFocus(doc,win){
     e.preventDefault();if(k==='exit')exit();else toggle(g);
   });
   listen(doc,'fullscreenchange',nativeChange);listen(doc,'webkitfullscreenchange',nativeChange);
+  listen(win,'dsv:languagechange',()=>{for(const g of registered.values())paint(g,current?.g===g);});
   listen(win,'pagehide',()=>{if(current)finish(current,false);});
   const api={destroy(){if(current){const s=current;if(fs()===s.g.el)try{Promise.resolve(exitNative()).catch(()=>{});}catch{}finish(s);}
     for(const fn of off)fn();for(const g of registered.values())g.b.hidden=true;installations.delete(doc);}};

@@ -57,10 +57,12 @@ export function connectAvatarPicker(nickname, avatar, options = {}) {
   body.className = 'avatar-dialog-body';
 
   const choiceButtons = [];
+  const groupHeaders = [];
   for (const [titleRu, titleEn, emojiList] of AVATAR_CATEGORIES) {
     const group = document.createElement('section');
     group.className = 'avatar-group';
     const heading = document.createElement('h3');
+    groupHeaders.push([heading,titleRu,titleEn]);
     heading.textContent = t(titleRu, titleEn);
     const grid = document.createElement('div');
     grid.className = 'avatar-grid';
@@ -205,6 +207,15 @@ export function connectAvatarPicker(nickname, avatar, options = {}) {
     }
   });
 
+  window.addEventListener('dsv:languagechange', () => {
+    title.textContent = t('Выбери эмодзи профиля', 'Choose profile emoji');
+    closeTop.setAttribute('aria-label', t('Закрыть выбор эмодзи', 'Close emoji picker'));
+    for (const [heading,ru,en] of groupHeaders) heading.textContent = t(ru,en);
+    for (const btn of choiceButtons) btn.setAttribute('aria-label', t('Эмодзи ', 'Emoji ') + btn.value);
+    if (inlineTrigger) inlineTrigger.textContent = t('Выбрать эмодзи','Choose emoji');
+    doneBtn.textContent = t('Готово','Done');
+    render();
+  });
   nickname?.addEventListener('input', render);
   render();
 

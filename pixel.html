@@ -2,8 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<script type="module" src="js/social-locale.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Пиксель Батл — Драгош всегда онлайн</title>
+<title data-en="Pixel Battle · DRAGOSVSEGDA">Пиксель Батл — Драгош всегда онлайн</title>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -46,17 +47,17 @@
   <div class="pixel-layout">
     <div>
       <div class="pixel-tools">
-        <button id="pixelOut" aria-label="Уменьшить" data-label="Zoom out">−</button>
+        <button id="pixelOut" aria-label="Уменьшить" data-en-aria-label="Zoom out">−</button>
         <button id="pixelFit" data-en="Fit">Всё поле</button>
-        <button id="pixelIn" aria-label="Увеличить" data-label="Zoom in">+</button>
+        <button id="pixelIn" aria-label="Увеличить" data-en-aria-label="Zoom in">+</button>
         <button id="pixelRefresh" data-en="Sync">Обновить</button>
       </div>
-      <canvas id="pixelBoard" width="600" height="600" tabindex="0" aria-label="Игровое поле" data-label="Pixel board" aria-describedby="pixelHelp"></canvas>
+      <canvas id="pixelBoard" width="600" height="600" tabindex="0" aria-label="Игровое поле" data-en-aria-label="Pixel board" aria-describedby="pixelHelp"></canvas>
       <p id="pixelHelp" data-en="Tap or use arrow keys to pick a cell. Drag to pan. Pinch or scroll to zoom. Only the button paints.">Выбери клетку касанием или стрелками. Двигай поле пальцем или мышью. Меняй масштаб двумя пальцами или колёсиком. Рисует только кнопка.</p>
     </div>
     <section aria-labelledby="pixelChoose">
       <h2 id="pixelChoose" data-en="Your move">Твой ход</h2>
-      <div id="pixelPalette" role="group" aria-label="Палитра" data-label="Palette"></div>
+      <div id="pixelPalette" role="group" aria-label="Палитра" data-en-aria-label="Palette"></div>
       <div class="pixel-tools">
         <label>X <input id="pixelX" type="number" inputmode="numeric" min="1" step="1"></label>
         <label>Y <input id="pixelY" type="number" inputmode="numeric" min="1" step="1"></label>

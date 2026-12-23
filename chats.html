@@ -2,8 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<script type="module" src="js/social-locale.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Чаты — Драгош всегда онлайн</title>
+<title data-en="Chats · DRAGOSVSEGDA">Чаты — Драгош всегда онлайн</title>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -39,24 +40,24 @@
 </header>
 
 <main id="chats" class="panel on">
-  <h1 id="chatHeading">Чаты</h1>
+  <h1 id="chatHeading" data-en="Chats">Чаты</h1>
   <div class="chat-rooms" id="chatRooms">
-    <button type="button" class="again" id="publicRoom" aria-pressed="true">Мой чатик</button>
+    <button type="button" class="again" id="publicRoom" aria-pressed="true" data-en="Public chat">Мой чатик</button>
   </div>
   <h2 id="chatTitle">Мой чатик</h2>
   <p id="chatAccess" role="status"></p>
-  <button class="again" id="applyForChat" type="button" hidden>Подать заявку</button>
+  <button class="again" id="applyForChat" type="button" hidden data-en="Request access">Подать заявку</button>
   <ol class="chat-messages" id="chatMessages" tabindex="0" aria-labelledby="chatTitle"></ol>
-  <button type="button" class="again" id="chatLatest" hidden>К новым сообщениям ↓</button>
+  <button type="button" class="again" id="chatLatest" hidden data-en="Latest messages ↓">К новым сообщениям ↓</button>
   <p id="chatStatus" role="status"></p>
   <form id="chatSend" hidden>
     <div id="chatReply" hidden>
       <span id="chatReplyLabel" role="status"></span>
-      <button type="button" id="chatCancelReply">Отменить ответ</button>
+      <button type="button" id="chatCancelReply" data-en="Cancel reply">Отменить ответ</button>
     </div>
     <small id="chatHint"></small>
-    <label><span id="chatLabel">Сообщение</span><textarea name="message" aria-describedby="chatReplyLabel chatHint" rows="3" maxlength="2000" required></textarea></label>
-    <button class="again" type="submit">Отправить</button>
+    <label><span id="chatLabel" data-en="Message">Сообщение</span><textarea name="message" aria-describedby="chatReplyLabel chatHint" rows="3" maxlength="2000" required></textarea></label>
+    <button class="again" type="submit" data-en="Send">Отправить</button>
   </form>
 </main>
 

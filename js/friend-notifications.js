@@ -9,11 +9,11 @@ const isUuid = value => typeof value === 'string' && UUID_RE.test(value.trim());
 const normalizeName = value => String(value || '').trim().replace(/^@+/, '').toLowerCase();
 
 const targets = new Map([
-  ['friend_request', [t('Заявка в друзья','Friend request'), 'requests', 'incomingRequestsSection']],
-  ['friend_accepted', [t('Теперь вы друзья','You are now friends'), 'friends', 'friendsListSection']],
-  ['game_invite', [t('Приглашение в игру','Game invitation'), 'invites', 'gameInvitesSection']],
-  ['game_accepted', [t('Приглашение принято','Invitation accepted'), 'invites', 'gameInvitesSection']],
-  ['game_declined', [t('Приглашение отклонено','Invitation declined'), 'invites', 'gameInvitesSection']],
+  ['friend_request', [() => t('Заявка в друзья','Friend request'), 'requests', 'incomingRequestsSection']],
+  ['friend_accepted', [() => t('Теперь вы друзья','You are now friends'), 'friends', 'friendsListSection']],
+  ['game_invite', [() => t('Приглашение в игру','Game invitation'), 'invites', 'gameInvitesSection']],
+  ['game_accepted', [() => t('Приглашение принято','Invitation accepted'), 'invites', 'gameInvitesSection']],
+  ['game_declined', [() => t('Приглашение отклонено','Invitation declined'), 'invites', 'gameInvitesSection']],
 ]);
 const byId = id => document.getElementById(id);
 const button = byId('friendAlerts');
@@ -22,7 +22,7 @@ const dialog = byId('friendInbox');
 const status = byId('friendInboxStatus');
 const list = byId('friendInboxList');
 const all = byId('friendReadAll');
-const dates = new Intl.DateTimeFormat(t('ru','en'), { dateStyle: 'medium', timeStyle: 'short' });
+const dates = { format: value => new Intl.DateTimeFormat(t('ru','en'), { dateStyle: 'medium', timeStyle: 'short' }).format(value) };
 let generation = 0;
 let sequence = 0;
 let pending = null;
@@ -36,6 +36,8 @@ const save = byId('friendPreferenceSave');
 const friends = byId('notifyFriends');
 const games = byId('notifyGames');
 let settingsTask = null;
+let shownNotices = [];
+function renderNotificationLabels() {
 byId('friendInboxTitle').textContent = byId('friendAlertsText').textContent = t('Уведомления','Notifications');
 byId('friendInboxClose').textContent = t('Закрыть','Close');
 all.textContent = t('Прочитать все','Mark all as read');
@@ -46,6 +48,13 @@ byId('friendPreferenceHint').textContent = t(
   'Настройки влияют только на новые уведомления. Сами заявки и приглашения останутся в своих разделах.',
   'Only new alerts are affected. Requests and invitations will still arrive in their tabs.');
 save.textContent = t('Сохранить','Save');
+}
+renderNotificationLabels();
+window.addEventListener('dsv:languagechange', () => {
+  renderNotificationLabels();
+  if (shownNotices.length) list.replaceChildren(...shownNotices.map(entry));
+  if (!button.hidden) button.setAttribute('aria-label', t('Уведомления. Непрочитанных ','Notifications. Unread: ') + (count.textContent || '0'));
+});
 
 function hasBattleshipSupport() {
   return Boolean(byId('battleshipInvites')) && !client?.simulatedOpponent;
@@ -185,12 +194,14 @@ function reset() {
   button.hidden = true;
   button.removeAttribute('aria-label');
   count.textContent = status.textContent = '';
+  shownNotices = [];
   list.replaceChildren();
   all.disabled = true;
 }
 
 function entry(item) {
-  const [baseTitle, filter, section] = targets.get(item.kind);
+  const [makeTitle, filter, section] = targets.get(item.kind);
+  const baseTitle = makeTitle();
   const xoInvites = window.DragosFriendsUI?.getGameInvites?.() || [];
   const resolution = resolveNotificationAction(item, {
     battleshipRooms: cachedSeaRooms,
@@ -379,6 +390,7 @@ async function request(action = 'list', id, { userOpened = false } = {}) {
         cachedSeaRooms = [];
       }
     }
+    shownNotices = visibleItems;
     list.replaceChildren(...visibleItems.map(entry));
     count.textContent = data.unread ? String(data.unread) : '';
     button.setAttribute('aria-label', t('Уведомления. Непрочитанных ','Notifications. Unread: ') + data.unread);
@@ -392,6 +404,7 @@ async function request(action = 'list', id, { userOpened = false } = {}) {
     return true;
   } catch (error) {
     if (ticket !== sequence) return false;
+    shownNotices = [];
     list.replaceChildren();
     count.textContent = '';
     all.disabled = true;

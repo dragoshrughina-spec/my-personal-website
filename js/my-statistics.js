@@ -175,8 +175,11 @@ function initProfileStatistics() {
   }
 
   let version = 0;
+  let renderCurrent = null;
+  window.addEventListener('dsv:languagechange', () => renderCurrent?.());
   observeFriendsAuth(client, (event, session) => {
     const current = ++version;
+    renderCurrent = null;
     const userId = session?.user?.id || null;
     panel.hidden = !userId || event === 'SIGNED_OUT';
     if (legacyLine) legacyLine.textContent = '';
@@ -212,7 +215,8 @@ function initProfileStatistics() {
       return;
     }
 
-    renderLoadingCards();
+    renderCurrent = renderLoadingCards;
+    renderCurrent();
     setTimeout(async () => {
       if (current !== version) return;
 
@@ -229,6 +233,7 @@ function initProfileStatistics() {
       if (current !== version) return;
 
 
+      renderCurrent = () => {
       if (cardNodes.chess) {
         const handles = readLocalChessHandles(userId, getChessStorage());
         const rating = ratingRes?.error ? undefined : ratingRes?.data?.rating;
@@ -362,6 +367,8 @@ function initProfileStatistics() {
           });
         }
       }
+      };
+      renderCurrent();
     }, 0);
   });
 }

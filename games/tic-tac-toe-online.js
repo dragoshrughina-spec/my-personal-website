@@ -7,6 +7,12 @@ import {
 } from '../js/friend-session.js';
 
 const $=id=>document.getElementById(id);
+let infoLabels;
+function setInfo(format){
+  // Capture only rendered UI strings, not room/account objects. Changing language never reruns room actions.
+  infoLabels=[format((ru)=>ru),format((_,en)=>en)];
+  $('netInfo').textContent=t(...infoLabels);
+}
 const storage=(()=>{try{return window.sessionStorage;}catch{return null;}})();
 let api,uid,room,unsubscribe,current,busy=false;
 let previewClient=null,previewActor=null,previewRoom=null,previewPoll=null,pendingLink=null;
@@ -130,7 +136,7 @@ async function syncPreviewBoard(){
   }catch(err){
     if(previewRoom!==target) return;
     const code=err?.code==='P0001'?err.message:(err?.code||err?.message||'UNAVAILABLE');
-    $('netInfo').textContent=localizeRoomError(code,t);
+    setInfo(tr=>localizeRoomError(code,tr));
     if(['NOT_FOUND','EXPIRED','AUTH_REQUIRED','PROFILE_REQUIRED','FORBIDDEN','BLOCKED'].includes(code)){
       await leavePreview({cancelServer:false,keepInfo:true});
     }else schedulePreviewPoll();
@@ -144,7 +150,7 @@ async function pollPreviewRoom(){
   if(previewRoom!==target) return;
   if(!res.ok){
     if(['NOT_FOUND','EXPIRED','ROUND_CLOSED','AUTH_REQUIRED','PROFILE_REQUIRED'].includes(res.code)){
-      $('netInfo').textContent=localizeRoomError(res.code,t);
+      setInfo(tr=>localizeRoomError(res.code,tr));
       leavePreview({cancelServer:false,keepInfo:true});
       return;
     }
@@ -162,12 +168,12 @@ async function pollPreviewRoom(){
     target.status=data.status;
     target.inviteId=data.inviteId.toLowerCase();
     target.code=null;
-    $('netInfo').textContent=t('Соперник вошёл в комнату.','Opponent joined the room.');
+    setInfo(tr=>tr('Соперник вошёл в комнату.','Opponent joined the room.'));
     saveGameRoomPointer(storage,'xo',previewActor,{roomId:target.roomId,inviteId:target.inviteId,via:target.via||'code'});
     await syncPreviewBoard();
     return;
   }
-  $('netInfo').textContent=data.status==='expired'?localizeRoomError('EXPIRED',t):t('Ожидание комнаты завершено.','Room waiting ended.');
+  setInfo(tr=>data.status==='expired'?localizeRoomError('EXPIRED',tr):tr('Ожидание комнаты завершено.','Room waiting ended.'));
   leavePreview({cancelServer:false,keepInfo:true});
 }
 
@@ -177,37 +183,37 @@ async function enterPreview({create=false,code='',roomId=null}){
   try{
     const client=await ensurePreviewClient();
     if(!client||!previewActor){
-      $('netInfo').textContent=localizeRoomError('AUTH_REQUIRED',t);
+      setInfo(tr=>localizeRoomError('AUTH_REQUIRED',tr));
       return;
     }
     const request=crypto.randomUUID();
     if(create){
       const res=await callGameRoom(client,{action:'create',game:'xo',request},AbortSignal.timeout(15000));
-      if(!res.ok){$('netInfo').textContent=localizeRoomError(res.code,t);return;}
+      if(!res.ok){setInfo(tr=>localizeRoomError(res.code,tr));return;}
       const data=res.data;
       previewRoom={roomId:data.roomId.toLowerCase(),code:data.code||null,inviteId:data.inviteId||null,status:data.status,state:null};
       saveGameRoomPointer(storage,'xo',previewActor,{roomId:previewRoom.roomId,inviteId:previewRoom.inviteId,via:'code'});
-      $('netInfo').textContent=t('Код комнаты: ','Room code: ')+previewRoom.code+t(' — отправь другу или скопируй ссылку',' — share with a friend or copy the link');
+      setInfo(tr=>tr('Код комнаты: ','Room code: ')+previewRoom.code+tr(' — отправь другу или скопируй ссылку',' — share with a friend or copy the link'));
       renderPreview();
       schedulePreviewPoll();
     }else{
       const normalized=String(code||'').trim();
-      if(!isRoomCode(normalized)){$('netInfo').textContent=localizeRoomError('INVALID_CODE',t);return;}
+      if(!isRoomCode(normalized)){setInfo(tr=>localizeRoomError('INVALID_CODE',tr));return;}
       const params={action:'join',game:'xo',code:normalized,request};
       if(roomId) params.room=roomId;
       const res=await callGameRoom(client,params,AbortSignal.timeout(15000));
-      if(!res.ok){$('netInfo').textContent=localizeRoomError(res.code,t);return;}
+      if(!res.ok){setInfo(tr=>localizeRoomError(res.code,tr));return;}
       const data=res.data;
       pendingLink=null;renderJoinConfirm();
       $('roomInput').value='';
       previewRoom={roomId:data.roomId.toLowerCase(),code:null,inviteId:data.inviteId.toLowerCase(),status:'playing',state:null};
       saveGameRoomPointer(storage,'xo',previewActor,{roomId:previewRoom.roomId,inviteId:previewRoom.inviteId,via:'code'});
-      $('netInfo').textContent=t('Вход в серверную комнату выполнен.','Joined server room.');
+      setInfo(tr=>tr('Вход в серверную комнату выполнен.','Joined server room.'));
       await syncPreviewBoard();
     }
   }catch{
     // Never silently fall back to legacy Firebase in Preview or #join mode.
-    $('netInfo').textContent=localizeRoomError('UNAVAILABLE',t);
+    setInfo(tr=>localizeRoomError('UNAVAILABLE',tr));
   }finally{busy=false;renderPreview();}
 }
 
@@ -229,7 +235,7 @@ async function movePreview(i){
     schedulePreviewPoll();
   }catch(err){
     const code=err?.code==='P0001'?err.message:(err?.code||err?.message||'UNAVAILABLE');
-    $('netInfo').textContent=localizeRoomError(code,t);
+    setInfo(tr=>localizeRoomError(code,tr));
   }finally{busy=false;renderPreview();}
 }
 
@@ -243,7 +249,7 @@ async function leavePreview({cancelServer=true,keepInfo=false}={}){
       const res=await callGameRoom(previewClient,{action:'cancel',game:'xo',room:prev.roomId,request:crypto.randomUUID()},AbortSignal.timeout(12000));
       if(previewRoom!==prev || prev.status!=='waiting') return;
       if(!res.ok && !['NOT_FOUND','EXPIRED'].includes(res.code)){
-        $('netInfo').textContent=localizeRoomError(res.code,t);
+        setInfo(tr=>localizeRoomError(res.code,tr));
         await pollPreviewRoom();
         return;
       }
@@ -251,7 +257,7 @@ async function leavePreview({cancelServer=true,keepInfo=false}={}){
   }
   previewRoom=null;clearDirect();
   clearGameRoomPointer(storage,'xo');
-  if(!keepInfo) $('netInfo').textContent='';
+  if(!keepInfo) setInfo(tr=>'');
   renderPreview();
 }
 
@@ -264,12 +270,12 @@ function consumeJoinHash(){
   showNetPanel();
   if(!parsed.ok){
     pendingLink=null;renderJoinConfirm();
-    $('netInfo').textContent=localizeRoomError('INVALID_LINK',t);
+    setInfo(tr=>localizeRoomError('INVALID_LINK',tr));
     return;
   }
   if(parsed.game!=='xo'){
     pendingLink=null;renderJoinConfirm();
-    $('netInfo').textContent=t('Эта ссылка для Морского боя. Открой её на странице Морского боя.','This link is for Battleship. Open it on the Battleship page.');
+    setInfo(tr=>tr('Эта ссылка для Морского боя. Открой её на странице Морского боя.','This link is for Battleship. Open it on the Battleship page.'));
     return;
   }
   // A second invitation can change only the fragment of this very page.
@@ -278,19 +284,19 @@ function consumeJoinHash(){
   if(busy||previewRoom){
     pendingLink=null;
     renderJoinConfirm();
-    $('netInfo').textContent=t('Сначала выйди из текущей комнаты и открой ссылку снова.','Leave the current room first, then open the link again.');
+    setInfo(tr=>tr('Сначала выйди из текущей комнаты и открой ссылку снова.','Leave the current room first, then open the link again.'));
     return;
   }
   pendingLink={roomId:parsed.roomId,code:parsed.code};
-  $('netInfo').textContent='';
+  setInfo(tr=>'');
   renderJoinConfirm();
 }
 
 async function readDirectRoom(client,route,actor){
   showNetPanel();friendPrompt=null;renderJoinConfirm();
-  const unavailable=()=>{$('netInfo').textContent=localizeRoomError('NOT_FOUND',t);renderPreview();};
+  const unavailable=()=>{setInfo(tr=>localizeRoomError('NOT_FOUND',tr));renderPreview();};
   if(route.invalid){unavailable();return;}
-  if(!actor){$('netInfo').textContent=t('Войди в аккаунт, которому адресовано приглашение.','Sign in to the account that received this invitation.');return;}
+  if(!actor){setInfo(tr=>tr('Войди в аккаунт, которому адресовано приглашение.','Sign in to the account that received this invitation.'));return;}
   if(client?.roomAdmission!=='game_room'){unavailable();return;}
   const res=await callGameRoom(client,{action:'get',game:'xo',room:route.room},AbortSignal.timeout(10000));
   if(route!==directRoute||actor!==previewActor)return;
@@ -299,12 +305,12 @@ async function readDirectRoom(client,route,actor){
      (route.invite?(d.via!=='friend'||d.inviteId!==route.invite):d.via!=='code')||
      !['playing','waiting','finished'].includes(d.status)){unavailable();return;}
   if(d.status==='waiting'&&d.via==='friend'&&d.seat===2){
-    friendPrompt={route,actor};$('netInfo').textContent='';renderJoinConfirm();return;
+    friendPrompt={route,actor};setInfo(tr=>'');renderJoinConfirm();return;
   }
   previewRoom={roomId:d.roomId,inviteId:d.inviteId||null,code:d.code||null,status:d.status,via:d.via,peer:d.peer||null,state:null};
   saveGameRoomPointer(storage,'xo',actor,previewRoom);
   if(d.status==='waiting'){
-    $('netInfo').textContent=d.via==='friend'?t('Личное приглашение другу.','Private invitation to your friend.'):t('Код комнаты: ','Room code: ')+(d.code||'');
+    setInfo(tr=>d.via==='friend'?tr('Личное приглашение другу.','Private invitation to your friend.'):tr('Код комнаты: ','Room code: ')+(d.code||''));
     renderPreview();schedulePreviewPoll();return;
   }
   await syncPreviewBoard();
@@ -315,8 +321,8 @@ async function answerDirect(action){
   try{
     const res=await callGameRoom(previewClient,{action,game:'xo',room:p.route.room,request:crypto.randomUUID()},AbortSignal.timeout(10000));
     if(p!==friendPrompt||p.actor!==previewActor)return;
-    if(!res.ok){friendPrompt=null;renderJoinConfirm();$('netInfo').textContent=localizeRoomError(res.code,t);return;}
-    if(action==='decline'){clearDirect();renderJoinConfirm();$('netInfo').textContent=t('Приглашение отклонено.','Invitation declined.');return;}
+    if(!res.ok){friendPrompt=null;renderJoinConfirm();setInfo(tr=>localizeRoomError(res.code,tr));return;}
+    if(action==='decline'){clearDirect();renderJoinConfirm();setInfo(tr=>tr('Приглашение отклонено.','Invitation declined.'));return;}
     await readDirectRoom(previewClient,p.route,p.actor);
   }finally{busy=false;$('netJoinConfirmBtn').disabled=$('netJoinCancelBtn').disabled=false;renderPreview();}
 }
@@ -345,7 +351,7 @@ async function restorePreviewIfAny(){
     if(data.status==='waiting'&&data.code){
       if($('localPanel').hidden) showNetPanel();
       previewRoom={roomId:data.roomId.toLowerCase(),code:data.code,inviteId:null,status:'waiting',state:null};
-      $('netInfo').textContent=t('Код комнаты: ','Room code: ')+data.code+t(' — отправь другу или скопируй ссылку',' — share with a friend or copy the link');
+      setInfo(tr=>tr('Код комнаты: ','Room code: ')+data.code+tr(' — отправь другу или скопируй ссылку',' — share with a friend or copy the link'));
       renderPreview();schedulePreviewPoll();
     }else if(data.status==='playing'&&isRoomUuid(data.inviteId)){
       if($('localPanel').hidden) showNetPanel();
@@ -359,8 +365,8 @@ async function restorePreviewIfAny(){
 
 // Legacy public Firebase 6-digit X/O rooms (with anonymous guest mode) — untouched on public site.
 async function connect(){if(api)return;const [a,d,h]=await Promise.all(['app','database','auth'].map(x=>import('https://www.gstatic.com/firebasejs/11.10.0/firebase-'+x+'.js')));const app=a.initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'});const auth=h.getAuth(app);await auth.authStateReady();if(!auth.currentUser)await h.signInAnonymously(auth);uid=auth.currentUser.uid;api={...d,db:d.getDatabase(app)};}
-function leave(){if(useServerRooms()) return void leavePreview({cancelServer:true});unsubscribe?.();unsubscribe=null;room=null;current=null;$('netInfo').textContent='';$('leaveRoom').hidden=true;$('createRoom').disabled=false;$('joinRoom').disabled=false;render()}
-function watch(code){room=code;$('netInfo').textContent=t('Код комнаты: ','Room code: ')+code+t(' — отправь другу',' — share with a friend');$('leaveRoom').hidden=false;$('createRoom').disabled=true;$('joinRoom').disabled=true;unsubscribe=api.onValue(api.ref(api.db,'rooms/'+code),s=>{current=s.val();render()},e=>{$('netStatus').textContent=e.message})}
+function leave(){if(useServerRooms()) return void leavePreview({cancelServer:true});unsubscribe?.();unsubscribe=null;room=null;current=null;setInfo(tr=>'');$('leaveRoom').hidden=true;$('createRoom').disabled=false;$('joinRoom').disabled=false;render()}
+function watch(code){room=code;setInfo(tr=>tr('Код комнаты: ','Room code: ')+code+tr(' — отправь другу',' — share with a friend'));$('leaveRoom').hidden=false;$('createRoom').disabled=true;$('joinRoom').disabled=true;unsubscribe=api.onValue(api.ref(api.db,'rooms/'+code),s=>{current=s.val();render()},e=>{$('netStatus').textContent=e.message})}
 async function enter(create){
  if(useServerRooms()) return enterPreview({create,code:$('roomInput').value});
  if(busy||room)return;busy=true;
@@ -381,9 +387,9 @@ async function enter(create){
    }
   }
   watch(code);
- }catch(e){$('netInfo').textContent=t('Ошибка: ','Error: ')+e.message}finally{busy=false;render()}
+ }catch(e){setInfo(tr=>tr('Ошибка: ','Error: ')+e.message)}finally{busy=false;render()}
 }
-async function act(i){if(busy||!room||!current)return;busy=true;render();try{await api.runTransaction(api.ref(api.db,'rooms/'+room),r=>{if(!r?.o)return;const b=unpack(r),me=symbol(r,uid),turn=b.split('X').length===b.split('O').length?'X':'O';if(!me)return;if(i===null)return ended(b)?{...r,board:pack(empty),round:r.round+1}:undefined;if(ended(b)||turn!==me||b[i]!=='-')return;return {...r,board:pack(b.slice(0,i)+me+b.slice(i+1))}},{applyLocally:false})}catch(e){$('netInfo').textContent=t('Ошибка: ','Error: ')+e.message}finally{busy=false;render()}}
+async function act(i){if(busy||!room||!current)return;busy=true;render();try{await api.runTransaction(api.ref(api.db,'rooms/'+room),r=>{if(!r?.o)return;const b=unpack(r),me=symbol(r,uid),turn=b.split('X').length===b.split('O').length?'X':'O';if(!me)return;if(i===null)return ended(b)?{...r,board:pack(empty),round:r.round+1}:undefined;if(ended(b)||turn!==me||b[i]!=='-')return;return {...r,board:pack(b.slice(0,i)+me+b.slice(i+1))}},{applyLocally:false})}catch(e){setInfo(tr=>tr('Ошибка: ','Error: ')+e.message)}finally{busy=false;render()}}
 function handleCellClick(i){if(useServerRooms()) return void movePreview(i);return void act(i);}
 
 document.addEventListener('xo-viewchange',()=>{
@@ -403,13 +409,13 @@ $('netAgain').onclick=async()=>{
   try{
     const res=await callGameRoom(previewClient,{action:'invite',game:'xo',peer:previous.peer,request:crypto.randomUUID()},AbortSignal.timeout(10000));
     if(previewRoom!==previous||previewActor!==actor)return;
-    if(!res.ok||!isRoomUuid(res.data?.roomId)||!isRoomUuid(res.data?.inviteId)){$('netInfo').textContent=localizeRoomError(res.code||'NOT_FOUND',t);return;}
+    if(!res.ok||!isRoomUuid(res.data?.roomId)||!isRoomUuid(res.data?.inviteId)){setInfo(tr=>localizeRoomError(res.code||'NOT_FOUND',tr));return;}
     location.assign('tic-tac-toe.html?room='+res.data.roomId+'&invite='+res.data.inviteId);
   }finally{busy=false;renderPreview();}
 };
-if($('copyRoomLink')){$('copyRoomLink').onclick=async()=>{if(!previewRoom?.roomId||!previewRoom.code)return;const link=buildJoinUrl('xo',previewRoom.roomId,previewRoom.code);if(!await copyRoomText(link,t))return; $('netInfo').textContent=t('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.');};}
+if($('copyRoomLink')){$('copyRoomLink').onclick=async()=>{if(!previewRoom?.roomId||!previewRoom.code)return;const link=buildJoinUrl('xo',previewRoom.roomId,previewRoom.code);if(!await copyRoomText(link,t))return; setInfo(tr=>tr('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.'));};}
 if($('netJoinConfirmBtn')){$('netJoinConfirmBtn').onclick=()=>{if(friendPrompt)return void answerDirect('accept');if(!pendingLink)return;void enterPreview({create:false,roomId:pendingLink.roomId,code:pendingLink.code});};}
-if($('netJoinCancelBtn')){$('netJoinCancelBtn').onclick=()=>{if(friendPrompt)return void answerDirect('decline');pendingLink=null;renderJoinConfirm();$('netInfo').textContent=t('Вход по ссылке отменён.','Link join cancelled.');};}
+if($('netJoinCancelBtn')){$('netJoinCancelBtn').onclick=()=>{if(friendPrompt)return void answerDirect('decline');pendingLink=null;renderJoinConfirm();setInfo(tr=>tr('Вход по ссылке отменён.','Link join cancelled.'));};}
 window.addEventListener('hashchange',consumeJoinHash);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreviewPoll();else if(previewRoom)schedulePreviewPoll();});
 window.addEventListener('pagehide',stopPreviewPoll);
@@ -420,3 +426,5 @@ window.addEventListener('online',()=>{
 });
 consumeJoinHash();
 void restorePreviewIfAny();
+
+window.addEventListener('dsv:languagechange',()=>{if(infoLabels)$('netInfo').textContent=t(...infoLabels);renderJoinConfirm();render();});

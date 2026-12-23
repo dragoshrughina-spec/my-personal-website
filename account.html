@@ -2,8 +2,9 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<script type="module" src="js/social-locale.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Мой профиль — Драгош всегда онлайн</title>
+<title data-en="My Profile · DRAGOSVSEGDA">Мой профиль — Драгош всегда онлайн</title>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -44,7 +45,7 @@
 
   <section class="auth-invite-card" id="authInviteConfirm" hidden aria-labelledby="authInviteHeading">
     <div class="auth-invite-head">
-      <h2 id="authInviteHeading" data-en="Room invitation">Приглашение в комнату</h2>
+      <h2 id="authInviteHeading">Приглашение в комнату</h2>
       <span class="auth-invite-pill" id="authInviteGamePill"></span>
     </div>
     <p class="auth-invite-meta" id="authInviteMeta"></p>
@@ -69,7 +70,7 @@
         <button class="again" type="button" data-auth-mode="register" aria-pressed="false" data-en="Sign up">Регистрация</button>
         <button class="again" type="button" data-auth-mode="reset" aria-pressed="false" data-en="Forgot password?">Забыли пароль?</button>
       </div>
-      <h3 id="authHeading" data-en="Sign in with email">Вход по почте</h3>
+      <h3 id="authHeading">Вход по почте</h3>
       <form class="account-form" id="emailAuth" method="post">
         <label><span data-en="Email">Электронная почта</span><input type="email" name="email" autocomplete="username" maxlength="254" required></label>
         <label id="emailPasswordLabel"><span data-en="Password">Пароль</span><input type="password" name="password" autocomplete="current-password" required></label>
@@ -104,7 +105,7 @@
       </button>
       <div class="player-hero-identity">
         <div class="player-name-row">
-          <h2 id="playerDisplayName" data-en="Player">Игрок</h2>
+          <h2 id="playerDisplayName">Игрок</h2>
           <span class="player-handle-pill" id="playerHandle">@username</span>
         </div>
         <ul class="player-badges" id="playerBadges" aria-label="Подтверждённые статусы" data-en-aria-label="Verified statuses">
@@ -147,7 +148,7 @@
     </div>
 
     <div class="player-private-box">
-      <p id="accountStatus" role="status" data-en="Checking sign-in…">Проверяем вход…</p>
+      <p id="accountStatus" role="status">Проверяем вход…</p>
       <p id="accountAccess" role="status" hidden></p>
     </div>
 
