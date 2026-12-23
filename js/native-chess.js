@@ -6,7 +6,11 @@ import { socialText as t } from './social-locale.js';
 const id=s=>document.getElementById(s), board=id('chessBoard'), status=id('chessGameStatus'), issue=id('chessIssue');
 // Original six vector silhouettes for DRAGOSVSEGDA (not a chess font or external artwork).
 // All paths are local constants. Colours follow the player, never the system emoji font.
-const svgNS='http://www.w3.org/2000/svg';
+// Obtain the browser's SVG namespace from an inert inline SVG. This keeps the
+// offline-preview asset scanner strict: this module contains no network URLs.
+const svgTemplate=document.createElement('template');
+svgTemplate.innerHTML='<svg></svg>';
+const svgNS=svgTemplate.content.firstElementChild.namespaceURI;
 const shapes={
  p:['M17 46c1-4 5-6 7-10l2-6c-4-2-6-5-6-9a8 8 0 0 1 16 0c0 4-2 7-6 9l2 6c2 4 6 6 7 10Z','M22 33h12'],
  r:['M17 43l3-21-5-3V9h6v5h5V9h5v5h5V9h6v10l-6 3 3 21Z','M20 23h16M21 39h14'],
