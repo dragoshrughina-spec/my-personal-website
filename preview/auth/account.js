@@ -213,7 +213,7 @@ function renderInviteCard() {
     const shortRoom = formatShortRoomId(pendingInvite.roomId);
     const ttl = formatRemainingMinutes(pendingInvite.expiresAt);
     inviteMeta.textContent = signedIn
-      ? `${pendingInvite.path} · #${shortRoom} · ${t('код', 'code')} ${pendingInvite.code} · ${ttl}`
+      ? `${pendingInvite.path} · #${shortRoom} · ${pendingInvite.kind==='direct' ? t('личное приглашение','private invitation') : t('код', 'code')+' '+pendingInvite.code} · ${ttl}`
       : `${pendingInvite.path} · #${shortRoom} · ${ttl}`;
   }
   if (inviteCopy) {

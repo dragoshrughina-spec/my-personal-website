@@ -2,7 +2,7 @@
 // These same-origin, non-redirecting requests send only the origin, never the page path.
 // Served only by the multiplayer harness. No SDK credentials or browser-provided actor.
 import {bindGamesTo} from './game-storage.js';
-import {tabKey} from './join-return.js';
+import {tabKey,directDestination} from './join-return.js';
 let profile,session,loginJoin;
 function signOut(){
   loginJoin=null;
@@ -39,6 +39,12 @@ async function initialize(){
   once=null;
   loginJoin=profile.loginJoin;
   delete profile.loginJoin;
+  if(loginJoin?.kind==='direct'){
+    const destination=directDestination(loginJoin);
+    if(destination&&loginJoin.path===location.pathname&&!location.search&&!location.hash)
+      history.replaceState(null,'',destination);
+    loginJoin=null; // existing game controller checks membership and explicitly confirms; never a code join
+  }
   bindGamesTo(profile.id);
   session={user:{id:profile.id,email_confirmed_at:profile.email_confirmed_at}};
   const banner=document.querySelector('[data-demo-banner]');

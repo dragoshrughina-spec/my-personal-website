@@ -191,6 +191,14 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
   // A single read for a just-authenticated login, never exposed as a lookup RPC.
   // No game snapshot, peer data or seat reservation. Join repeats all checks.
   async function canResume(player,link) {
+    if(link.kind==='direct'){
+      // Actor is the authenticated cookie holder. Use the same admission
+      // projection the game reads; never claim a seat or translate an ID into a code.
+      const {data:r,error}=await rpc(player,'game_room',{p_action:'get',p_game:link.game,p_room:link.roomId});
+      return !error && r?.via==='friend' && r.roomId===link.roomId && (r.seat===1 || r.seat===2) &&
+        (link.game==='battleship' ? link.inviteId===null : r.inviteId===link.inviteId) &&
+        ['waiting','placing','playing'].includes(r.status);
+    }
     return db.transaction(async tx=>{
       await tx.query("select set_config('test.uid',$1,true)",[player.id]);
       if(link.game==='chess'){

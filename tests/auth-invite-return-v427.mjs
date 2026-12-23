@@ -351,6 +351,24 @@ try {
     assert.deepEqual(state,[null,null]); // consumed once; actual game still requires an explicit click
     console.log('PASS real guest '+tag+' link → sign in → explicit Continue → game confirmation; no join writes.');
   }
+  for(const tag of ['games','battleship','chess']){
+    const other='abcde123-0000-4000-8000-000000000def';
+    const query='?room='+ROOM_ID+(tag==='battleship'?'':'&invite='+other);
+    await pPage.goto(prevSrv.origin+'/index.html');await pPage.evaluate(()=>sessionStorage.clear());
+    await pPage.goto(prevSrv.origin+'/'+tag+'.html'+query);
+    const sign=pPage.locator('a[href^="account.html?from='+tag+'#direct="]:visible').first();
+    await sign.click();
+    await pPage.waitForSelector('#authInviteConfirm:not([hidden])');
+    assert.equal(new URL(pPage.url()).hash,'');
+    await pPage.reload();
+    await pPage.fill('#emailAuth input[name="email"]','alice@example.test');
+    await pPage.fill('#emailAuth input[name="password"]','password123');
+    await pPage.click('#emailAuth button[type="submit"]');await pPage.waitForSelector('#authInviteContinue:visible');
+    assert.ok(!(await pPage.locator('#authInviteConfirm').innerText()).includes('undefined'));
+    await Promise.all([pPage.waitForURL(u=>u.pathname==='/'+tag+'.html'&&u.search===query),pPage.click('#authInviteContinue')]);
+    assert.equal(await pPage.evaluate(()=>sessionStorage.getItem('fixture.join.count')),null);
+    console.log('PASS hosted guest+email+reload+explicit Continue: exact direct '+tag+' URI, no automatic join');
+  }
   assert.deepEqual(pErrors, []);
   await pCtx.close();
 

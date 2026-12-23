@@ -20,6 +20,34 @@ const FORBIDDEN_REDIRECT_PARAMS = new Set([
   'url', 'target', 'dest', 'destination', 'goto', 'continue', 'callback',
 ]);
 
+// Direct friend invitations contain no join code. Battleship has exactly one
+// private room ID; the other games issue an independent invitation ID as well.
+const exactId = id => typeof id === 'string' && id.length === 36 && isRoomUuid(id);
+export function directRoomQuery(tag, roomId, inviteId = null) {
+  if (!exactId(roomId) || !['games','chess','battleship'].includes(tag)) return null;
+  if (tag === 'battleship' ? inviteId !== null : !exactId(inviteId)) return null;
+  return '?room='+roomId.toLowerCase()+(inviteId?'&invite='+inviteId.toLowerCase():'');
+}
+export function readDirectRoom(tag, search, hash) {
+  if (hash || typeof search !== 'string' || search.length > 90) return null;
+  const [roomPart,invitePart,...extra]=search.split('&');
+  if (extra.length || !roomPart.startsWith('?room=') || (invitePart!==undefined&&!invitePart.startsWith('invite='))) return null;
+  const roomId=roomPart.slice(6).toLowerCase(), inviteId=invitePart===undefined?null:invitePart.slice(7).toLowerCase();
+  const canonical=directRoomQuery(tag,roomId,inviteId);
+  return canonical && canonical===search.toLowerCase() ? {kind:'direct',roomId,inviteId} : null;
+}
+export function directFragment(link) {
+  return '#direct='+link.roomId+(link.inviteId?'.'+link.inviteId:'');
+}
+export function gameAccountHref(tag,search,hash) {
+  const direct=readDirectRoom(tag,search,hash);
+  const fragment=direct ? directFragment(direct) : hash;
+  if (!direct && search && search!=='?from='+tag) return null;
+  if (!direct && !fragment?.startsWith('#join=')) return null;
+  const checked=parseAccountInvite('?from='+tag,fragment);
+  return checked?.status==='ok' ? 'account.html?from='+tag+fragment : null;
+}
+
 export function withinInviteLifetime(createdAt, expiresAt, now = Date.now()) {
   if (!Number.isFinite(createdAt) || !Number.isFinite(expiresAt) || !Number.isFinite(now)) return false;
   if (expiresAt <= createdAt || (expiresAt - createdAt) > INVITE_RETURN_TTL_MS) return false;
@@ -73,7 +101,7 @@ export function parseAccountInvite(search, hash, now = Date.now()) {
   if (hasForbiddenRedirect) {
     return { status: 'invalid', reason: 'FORBIDDEN_REDIRECT' };
   }
-  if (!hasFrom && !hasJoinHash) {
+  if (!hasFrom && !hasJoinHash && !rawHash.startsWith('#direct=')) {
     return null;
   }
   // Exact canonical ?from=<tag> without duplicates, encodings or extra params.
@@ -84,6 +112,14 @@ export function parseAccountInvite(search, hash, now = Date.now()) {
   const route = ROUTE_BY_TAG.get(tagValues[0]);
   if (!route || rawSearch !== '?from=' + route.tag) {
     return { status: 'invalid', reason: 'INVALID_ROUTE' };
+  }
+  if (rawHash.startsWith('#direct=')) {
+    const parts=rawHash.slice(8).split('.');
+    const roomId=parts[0],inviteId=parts.length===2?parts[1]:null;
+    if (parts.length>2 || !directRoomQuery(route.tag,roomId,inviteId)) return {status:'invalid',reason:'INVALID_LINK'};
+    return {status:'ok',invite:{v:1,tag:route.tag,path:route.path,game:route.game,kind:'direct',
+      roomId:roomId.toLowerCase(),inviteId:inviteId?.toLowerCase()??null,
+      createdAt:now,expiresAt:now+INVITE_RETURN_TTL_MS,boundUserId:null}};
   }
   if (!hasJoinHash || rawHash.length > 64) {
     return { status: 'invalid', reason: 'INVALID_LINK' };
@@ -123,7 +159,9 @@ export function validateStoredInvite(raw, now = Date.now(), expectedUserId = und
   if (typeof raw.roomId !== 'string' || raw.roomId.length !== 36 || !isRoomUuid(raw.roomId)) {
     return { ok: false, reason: 'INVALID' };
   }
-  if (typeof raw.code !== 'string' || !isRoomCode(raw.code)) {
+  const direct = raw.kind === 'direct';
+  if (direct ? ('code' in raw || !('inviteId' in raw) || !directRoomQuery(raw.tag,raw.roomId,raw.inviteId))
+             : ('kind' in raw || 'inviteId' in raw || typeof raw.code !== 'string' || !isRoomCode(raw.code))) {
     return { ok: false, reason: 'INVALID' };
   }
   if (raw.boundUserId !== null && (typeof raw.boundUserId !== 'string' || !raw.boundUserId.trim())) {
@@ -143,7 +181,7 @@ export function validateStoredInvite(raw, now = Date.now(), expectedUserId = und
       path: route.path,
       game: route.game,
       roomId: raw.roomId.toLowerCase(),
-      code: raw.code,
+      ...(direct ? {kind:'direct',inviteId:raw.inviteId?.toLowerCase()??null} : {code:raw.code}),
       createdAt: raw.createdAt,
       expiresAt: raw.expiresAt,
       boundUserId: raw.boundUserId,
@@ -157,6 +195,7 @@ export function buildSafeInviteDestination(invite, now = Date.now(), expectedUse
   const { path, game, roomId, code } = checked.invite;
   // Relative allowlisted path only — guaranteed same-origin, zero open-redirect surface.
   if (!/^(?:games|friends|battleship|chess)\.html$/.test(path)) return null;
+  if (checked.invite.kind==='direct') return path+directRoomQuery(checked.invite.tag,roomId,checked.invite.inviteId);
   return `${path}#join=${game}.${roomId}.${code}`;
 }
 
@@ -225,7 +264,7 @@ export function scrubInviteParamsFromUrl(win = globalThis.window) {
       changed = true;
     }
   }
-  if (url.hash.startsWith('#join=')) {
+  if (url.hash.startsWith('#join=') || url.hash.startsWith('#direct=')) {
     url.hash = '';
     changed = true;
   }

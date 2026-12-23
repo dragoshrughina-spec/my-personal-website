@@ -1,17 +1,24 @@
 // WebKit otherwise sends Origin:null on POST with the Preview's document-wide no-referrer policy.
 // These same-origin, non-redirecting requests send only the origin, never the page path.
 import {bindGamesTo} from './js/game-storage.js';
-import {invitation,loginLifetime,tabKey,withinLifetime} from './js/join-return.js';
+import {invitation,validateReturn,loginLifetime,tabKey,withinLifetime} from './js/join-return.js';
 
 bindGamesTo(null);
 try { sessionStorage.removeItem(tabKey); } catch { /* storage disabled */ }
-const started=Date.now();
+let started=Date.now();
 const tick=performance.now();
 let pending=invitation(location.search,location.hash);
-history.replaceState(null,'','/login');
-const discard=()=>{pending=null;};
-setTimeout(discard,loginLifetime);
-window.addEventListener('pagehide',discard);
+const prior=history.state;
+if(!pending&&!location.search&&!location.hash && withinLifetime(prior?.started,Date.now(),loginLifetime)){
+  const restored=validateReturn(prior?.link);
+  if(restored?.kind==='direct'){pending=restored;started=prior.started;}
+}
+// Only this history entry may restore the direct invitation on F5; code
+// handoffs remain ephemeral. Never store auth credentials or join codes here.
+history.replaceState(pending?.kind==='direct'?{started,link:pending}:null,'','/login');
+const discard=()=>{pending=null;history.replaceState(null,'','/login');};
+setTimeout(discard,Math.max(0,loginLifetime-(Date.now()-started)));
+window.addEventListener('pagehide',()=>{pending=null;});
 const fresh=()=>withinLifetime(started,Date.now(),loginLifetime) &&
   withinLifetime(tick,performance.now(),loginLifetime);
 

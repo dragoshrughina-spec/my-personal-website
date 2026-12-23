@@ -4,6 +4,14 @@ localizeNavigation(document);
 const entry = document.querySelector('.account-entry');
 let request = 0;
 let userId;
+const originalHref=entry.getAttribute('href');
+let incomingDirect=null;
+if(location.search.startsWith('?room=')){
+  const {INVITE_RETURN_ROUTES,gameAccountHref}=await import('./auth-invite-return.js');
+  const route=INVITE_RETURN_ROUTES.find(r=>r.path===location.pathname.split('/').at(-1));
+  incomingDirect=route&&gameAccountHref(route.tag,location.search,location.hash);
+  if(incomingDirect)entry.setAttribute('href',incomingDirect);
+}
 
 function show(state, label) {
   entry.dataset.accountState = state;
@@ -39,6 +47,7 @@ try {
   client.auth.onAuthStateChange((_event, session) => {
     const id = session?.user?.id ?? null;
     if (id === userId) return;
+    if(incomingDirect)entry.setAttribute('href', id || userId ? originalHref : incomingDirect);
     userId = id;
     const revision = ++request;
     if (!id) {

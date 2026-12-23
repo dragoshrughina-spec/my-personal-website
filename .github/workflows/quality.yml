@@ -103,6 +103,7 @@ jobs:
           browser="$(command -v google-chrome)"
           node tests/navigation-v425.mjs "$browser"
           node tests/login-return-v425.mjs "$tools/@electric-sql/pglite/dist/index.js" "$browser"
+          node tests/direct-room-login.mjs "$tools/@electric-sql/pglite/dist/index.js" "$browser"
       - name: 4.2.5 | independent guest and locale acceptance
         run: PLAYWRIGHT_PATH="$RUNNER_TEMP/qa/node_modules/playwright/index.js" node tests/v425-guest-locale-acceptance.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js" "$(command -v google-chrome)"
       - name: 4.2.5 | profile, native chess admission and Friends
