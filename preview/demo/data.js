@@ -3,7 +3,8 @@ import { demoProfile } from './community-session.js';
 const date = new Date().toISOString();
 const comments = [{profile_username:'luna',profile_avatar:'🦊',body:'Я за крестики!'}];
 const chats = {
-  public:[{id:crypto.randomUUID(),author_name:'Луна',author_username:'luna',author_avatar:'🦊',created_at:date,body:'Кто сыграет партию?'}],
+  public:[{id:crypto.randomUUID(),author_name:'Орион',author_username:'orion',author_avatar:'🐻',created_at:date,body:'@demo, сыграем вместе?',mentions_me:true},
+    {id:crypto.randomUUID(),author_name:'Луна',author_username:'luna',author_avatar:'🦊',created_at:date,body:'Кто сыграет партию?'}],
   legend:[{id:crypto.randomUUID(),author_name:'Орион',author_username:'orion',author_avatar:'🐻',created_at:date,body:'Тестовая комната легенд'}]
 };
 export async function requestPosts(){
@@ -23,9 +24,12 @@ export async function chatRequest(room,body){
   const replyId=body?.reply_to ?? null;
   const parent=replyId ? chats[room].find(item=>item.id===replyId) : null;
   if (replyId && !parent) throw Object.assign(Error('Reply unavailable'),{status:409});
-  if(body && p) chats[room].unshift({id:crypto.randomUUID(),author_name:p.display_name,author_username:p.username,
+  if(body && p) chats[room].unshift({demoAuthor:true,id:crypto.randomUUID(),author_name:p.display_name,author_username:p.username,
     author_avatar:p.avatar,created_at:new Date().toISOString(),body:body.text,reply_to:replyId,
-    reply_name:parent?.author_name,reply_for_me:parent?.author_username===p.username,
+    reply_name:parent?.author_name,reply_for_me:parent?.demoAuthor===true,
     mentions_me:body.text.toLowerCase().split(/[^a-z0-9_@]+/).includes('@'+p.username)});
-  return body ? {sent:!!p} : {messages:chats[room]};
+  // The static demo has one stable synthetic identity, independent of its editable handle.
+  return body ? {sent:!!p} : {messages:chats[room].map(({demoAuthor,reply_for_me,mentions_me,...row})=>({
+    ...row,is_mine:!!p && demoAuthor===true,reply_for_me:!!p && reply_for_me===true,mentions_me:!!p && mentions_me===true
+  }))};
 }

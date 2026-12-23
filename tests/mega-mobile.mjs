@@ -37,6 +37,17 @@ try {
         selector+' '+JSON.stringify(rect));
     }
     await viewport(390,844);
+    await page.goto(base+'chats.html');
+    const rowColor=text=>page.locator('#chatMessages li').filter({has:page.locator('p').filter({hasText:text})})
+      .evaluate(li=>getComputedStyle(li).backgroundColor);
+    await page.locator('#chatSend textarea:visible').waitFor();
+    await page.fill('#chatSend textarea','@demo самому себе');
+    await page.click('#chatSend [type=submit]');
+    await page.locator('#chatMessages p').filter({hasText:'@demo самому себе'}).waitFor();
+    assert.equal(await rowColor('Кто сыграет партию?'),'rgb(237, 240, 242)');
+    assert.equal(await rowColor('@demo, сыграем вместе?'),'rgb(255, 241, 172)');
+    assert.equal(await rowColor('@demo самому себе'),'rgb(220, 236, 255)');
+    console.log('PASS offline demo, three viewer-relative colors including own self-mention');
     await page.goto(base+'friends.html');
     await page.waitForSelector('#friendsList button');
     await page.locator('#friendsList button').filter({hasText:/Профиль|Profile/}).first().tap();

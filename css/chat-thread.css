@@ -6,6 +6,7 @@
   scroll-padding-block: 8px;
 }
 #chatMessages li:focus { outline: 3px solid var(--dsv-ink); outline-offset: 1px; }
+#chatMessages li.chat-mine { background: #dcecff; color: #231732; }
 #chatMessages li.for-me { background: #fff1ac; color: #231732; }
 #chatMessages .chat-personal { display: block; margin-top: .4rem; font-size: .92em; }
 #chatMessages button, #chatCancelReply {

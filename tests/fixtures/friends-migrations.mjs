@@ -16,4 +16,5 @@ export const migrations = [
   '20261215030000_friend_notification_settings.sql',
   '20261215040000_chat_replies_and_mentions.sql',
   '20261215050000_friend_blocks.sql',
+  '20261223103611_chat_feed_message_ownership.sql',
 ];

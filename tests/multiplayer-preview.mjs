@@ -148,6 +148,21 @@ try {
   await see(b,'#chatMessages','Привет в ответ!');
   await a.click('#publicRoom');
   await see(a,'#chatMessages','Ответ тебе');
+  const chatColor=async(page,text)=>page.locator('#chatMessages li').filter({has:page.locator('p').filter({hasText:text})})
+    .evaluate(row=>getComputedStyle(row).backgroundColor);
+  const blue='rgb(220, 236, 255)',yellow='rgb(255, 241, 172)',gray='rgb(237, 240, 242)';
+  assert.equal(await chatColor(a,'Привет, @bobby!'),blue);
+  assert.equal(await chatColor(b,'Привет, @bobby!'),yellow);
+  assert.equal(await chatColor(a,'Привет в ответ!'),yellow);
+  assert.equal(await chatColor(b,'Привет в ответ!'),blue);
+  await a.fill('#chatSend [name=message]','Просто сообщение');
+  await a.click('#chatSend [type=submit]');
+  await see(a,'#chatMessages','Просто сообщение');
+  await b.click('#publicRoom');
+  await see(b,'#chatMessages','Просто сообщение');
+  assert.equal(await chatColor(a,'Просто сообщение'),blue);
+  assert.equal(await chatColor(b,'Просто сообщение'),gray);
+  console.log('PASS HTTP + PostgreSQL: 1280/390, own blue, other gray, incoming mention and reply yellow');
   await click(a,'#chatRooms','Чат легенд');
   await a.fill('#chatSend [name=message]','Только для участников');
   await a.click('#chatSend [type=submit]');

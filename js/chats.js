@@ -61,11 +61,17 @@ function createMessage(entry) {
   row.tabIndex = -1;
   row.dataset.message = entry.id;
   row.append(name, time);
+  const mine = entry.is_mine === true;
+  if (mine) {
+    row.classList.add('chat-mine');
+    name.append(t(' · Ты',' · You'));
+  }
   const flags = [];
   if (entry.reply_for_me === true) flags.push(t('Ответ тебе','Reply to you'));
   if (entry.mentions_me === true) flags.push(t('Тебя упомянули','Mentioned you'));
   if (flags.length) {
-    row.classList.add('for-me');
+    // Own posts stay blue, even when replying to or mentioning yourself.
+    if (!mine) row.classList.add('for-me');
     const tag = document.createElement('strong');
     tag.className = 'chat-personal';
     tag.textContent = flags.join(' · ');
