@@ -11,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { previewRelay } from './multiplayer/pixel-relay.mjs';
 import { assets, pagePolicy } from './multiplayer/assets.mjs';
+import { handoffLifetime, validateReturn, loginLocation, withinLifetime } from './multiplayer/join-return.js';
 import { createDatabase } from './multiplayer/database.mjs';
 
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -56,6 +57,11 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
   };
   const codes=new Map(db.players.map(player=>[token(),player]));
   const sessions=new Map();
+  const returns=new Map();
+  function discardReturn(sid) {
+    clearTimeout(returns.get(sid)?.timer);
+    returns.delete(sid);
+  }
   const expires=Date.now()+lifetime;
   const cookie='dragos_preview';
   const attributes='; HttpOnly; SameSite=Strict; Path=/'+(lan?'; Secure':'');
@@ -89,10 +95,29 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
         const session=token();
         sessions.set(session,invited);
         res.setHeader('Set-Cookie',cookie+'='+session+attributes);
+        const link=validateReturn(data.link);
+        if(link){
+          const once=token();
+          const timer=setTimeout(()=>discardReturn(session),handoffLifetime);
+          returns.set(session,{link,once,timer,started:Date.now()});
+          return json({ok:true,once});
+        }
         return json({ok:true});
       }
       if (!player) return finish(401);
-      if (path==='/api/me') return json(player);
+      if (path==='/api/me') {
+        const pending=returns.get(sid);
+        if(pending && pending.once===data.once){
+          discardReturn(sid); // consume before any await, including concurrent requests
+          const {link,started}=pending;
+          if(data.path===link.path && withinLifetime(started,Date.now(),handoffLifetime)
+              && await db.canResume(player,link) && sessions.get(sid)===player
+              && withinLifetime(started,Date.now(),handoffLifetime)) {
+            return json({...player,loginJoin:link});
+          }
+        }
+        return json(player);
+      }
       // Prevent a stale page in a different tab from acting on a new cookie.
       if (req.headers['x-preview-player']!==player.id) return finish(401);
       if(path==='/api/pixel-ticket') return json(await pixels.ticket());
@@ -109,6 +134,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       if (path==='/api/logout') {
         revokeBattle(sid);
         pixels.revoke(sid);
+        discardReturn(sid);
         sessions.delete(sid);
         res.setHeader('Set-Cookie',cookie+'=; Max-Age=0'+attributes);
         return json({ok:true});
@@ -143,7 +169,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
     }
     if (!['GET','HEAD'].includes(req.method)) return finish(405);
     if (path==='/' || (path.endsWith('.html') && !player) || (player && path==='/login')) {
-      return res.writeHead(303,{Location:player?'/friends.html':'/login'}).end();
+      return res.writeHead(303,{Location:player?'/friends.html#':loginLocation(req.url)}).end();
     }
     const file=cache.get(path);
     if (!file) return finish(404);
@@ -172,6 +198,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
     clearInterval(heartbeat);
     for(const res of battles.keys()) res.end();
     codes.clear();
+    for(const sid of returns.keys()) discardReturn(sid);
     sessions.clear();
     const stopped=once(server,'close');
     server.close();

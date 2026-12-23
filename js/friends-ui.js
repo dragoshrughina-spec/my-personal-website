@@ -2317,6 +2317,11 @@ export function initFriendsPage({
       state.authInitialized = true;
       state.authStatus = 'authenticated';
       state.currentAuthUserId = nextUserId;
+      const link = state.sessionClient?.takeLoginJoin?.('xo', nextUserId);
+      if (link && !state.pendingXoLinkJoin) {
+        state.pendingXoLinkJoin = link;
+        applyFilter('invites');
+      }
       state.accessDeniedCode = null;
       setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT());
       scheduleDeferredRefresh(nextUserId);

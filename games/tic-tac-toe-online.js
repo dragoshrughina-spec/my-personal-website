@@ -274,6 +274,13 @@ async function restorePreviewIfAny(){
   try{
     const client=await ensurePreviewClient();
     if(!client||!previewActor) return;
+    const link=client.takeLoginJoin?.('xo',previewActor);
+    if(link && !pendingLink){
+      pendingLink=link;
+      showNetPanel();
+      renderJoinConfirm();
+      return;
+    }
     const saved=loadGameRoomPointer(storage,'xo',previewActor);
     if(!saved?.roomId) return;
     const res=await callGameRoom(client,{action:'get',game:'xo',room:saved.roomId},AbortSignal.timeout(12000));

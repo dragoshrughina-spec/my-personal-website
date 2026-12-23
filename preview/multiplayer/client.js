@@ -1,7 +1,9 @@
 // Served only by the multiplayer harness. No SDK credentials or browser-provided actor.
 import {bindGamesTo} from './game-storage.js';
-let profile;
+import {tabKey} from './join-return.js';
+let profile,loginJoin;
 function signOut(){
+  loginJoin=null;
   bindGamesTo(null);
   location.replace('/login');
 }
@@ -18,7 +20,15 @@ export async function stream(signal,room) {
   if(res.status===401) signOut();
   return res;
 }
-profile=await request('me');
+let once;
+try {
+  once=sessionStorage.getItem(tabKey);
+  sessionStorage.removeItem(tabKey);
+} catch { /* storage disabled */ }
+profile=await request('me',once && !location.search && !location.hash ? {once,path:location.pathname} : {});
+once=null;
+loginJoin=profile.loginJoin;
+delete profile.loginJoin;
 bindGamesTo(profile.id);
 const session={user:{id:profile.id}};
 const banner=document.querySelector('[data-demo-banner]');
@@ -34,6 +44,11 @@ window.addEventListener('pageshow',event=>{ if(event.persisted) location.reload(
 
 export const client={
   roomAdmission:'game_room',
+  takeLoginJoin(game,userId) {
+    const link=loginJoin;
+    loginJoin=null;
+    return link?.game===game && profile.id===userId && link.path===location.pathname ? link : null;
+  },
   auth:{
     async getSession(){ return {data:{session}}; },
     onAuthStateChange(fn){
