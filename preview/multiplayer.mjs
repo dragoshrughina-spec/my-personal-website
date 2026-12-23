@@ -10,10 +10,11 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { previewRelay } from './multiplayer/pixel-relay.mjs';
+import { chessRooms } from './multiplayer/chess-rooms.mjs';
 import { assets, pagePolicy } from './multiplayer/assets.mjs';
 import { createDatabase } from './multiplayer/database.mjs';
 
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
+const types={'.mjs':'text/javascript; charset=utf-8','.txt':'text/plain; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.ico':'image/x-icon','.png':'image/png','.json':'application/manifest+json'};
 const token=()=>randomBytes(24).toString('base64url');
 const lifetime=2*60*60*1000;
@@ -44,6 +45,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
   const pixels=previewRelay(db,ablyKey,viewerTtl);
   // Synthetic sessions receive only a revision hint. The database is the
   // sole source of room membership, stream ids and participant projections.
+  const chess=chessRooms();
   const battles=new Map();
   const heartbeat=setInterval(()=>{
     for(const [res,entry] of battles) {
@@ -95,6 +97,16 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       if (path==='/api/me') return json(player);
       // Prevent a stale page in a different tab from acting on a new cookie.
       if (req.headers['x-preview-player']!==player.id) return finish(401);
+      if (path==='/api/chess') {
+        try {
+          if(data.action!=='wait')return json(chess.command(player,data));
+          const abort=new AbortController();res.once('close',()=>abort.abort());
+          const room=await chess.wait(player,data,abort.signal);
+          if(res.destroyed)return;
+          if(sessions.get(sid)!==player)return finish(401);
+          return json(room);
+        }catch(error){return finish(error.message==='rate'?429:error.message==='stale'?409:400);}
+      }
       if(path==='/api/pixel-ticket') return json(await pixels.ticket());
       if(path==='/api/pixel-stream') return pixels.attach(res,sid,()=>sessions.has(sid));
       if(path==='/api/battleship-stream') {
@@ -168,6 +180,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       return result;
     },
     async close(){
+    chess.close();
     pixels.close();
     clearInterval(heartbeat);
     for(const res of battles.keys()) res.end();
