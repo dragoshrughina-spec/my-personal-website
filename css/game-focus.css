@@ -1,0 +1,26 @@
+/* No mutation of the board or mobile viewport metadata. Page zoom/pinch always remain available. */
+[data-game-focus-toggle][hidden]{display:none!important}
+[data-game-focus] [data-game-focus-toggle]{
+  --gf-ink:#332b42;--gf-paper:#f7f1ff;
+  position:relative;display:flex;align-items:center;justify-content:center;gap:.45rem;
+  min-height:44px;min-width:44px;max-width:100%;margin-inline-start:auto;
+  padding:.45rem .75rem;border:1px solid #81718f;border-radius:.7rem;color:var(--gf-ink);
+  background:var(--gf-paper);font:650 .84rem/1.2 system-ui,sans-serif;cursor:pointer;
+}
+[data-game-focus-toggle] svg{display:block;flex:none;width:1.1rem;height:1.1rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+[data-game-focus-toggle][aria-pressed="false"] .gf-close,[data-game-focus-toggle][aria-pressed="true"] .gf-open{display:none}
+[data-game-focus] [data-game-focus-toggle]:focus-visible{outline:3px solid #523783;outline-offset:2px}
+html.game-focus-open,html.game-focus-open body{overflow:hidden}
+[data-game-focus][data-game-focus-mode]{
+  position:fixed!important;inset:0!important;z-index:2147483000!important;box-sizing:border-box!important;
+  width:100%!important;max-width:none!important;min-width:0!important;
+  height:100%!important;height:100dvh!important;max-height:none!important;min-height:0!important;
+  margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  padding: max(.5rem,env(safe-area-inset-top)) max(.65rem,env(safe-area-inset-right)) max(.8rem,env(safe-area-inset-bottom)) max(.65rem,env(safe-area-inset-left))!important;
+  background:#faf7fc!important;color:#30283a;overflow:auto!important;overscroll-behavior:contain;
+}
+[data-game-focus][data-game-focus-mode] [data-game-focus-toggle]{
+  position:sticky;top:0;z-index:12;background:#45365b;color:#fff;border-color:#45365b;
+  margin-block:0 .4rem;box-shadow:0 2px 6px #25162c25;
+}
+[data-game-focus]:fullscreen::backdrop{background:#faf7fc}
