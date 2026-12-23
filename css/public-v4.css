@@ -76,7 +76,7 @@
   border: var(--dsv-border-thin) solid var(--dsv-ink);
   border-radius: 4px 18px 18px;
   margin-block: 10px;
-  background: var(--dsv-surface-tint);
+  background: var(--dsv-surface-alt);
 }
 .dsv-public .game-card {
   display: flex;
