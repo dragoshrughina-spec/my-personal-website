@@ -1,3 +1,5 @@
+// WebKit otherwise sends Origin:null on POST with the Preview's document-wide no-referrer policy.
+// These same-origin, non-redirecting requests send only the origin, never the page path.
 import {bindGamesTo} from './js/game-storage.js';
 import {invitation,loginLifetime,tabKey,withinLifetime} from './js/join-return.js';
 
@@ -24,7 +26,7 @@ form.onsubmit=async event=>{
   input.value='';
   const link=fresh()?pending:null;
   try {
-    const result=await fetch('/api/login',{method:'POST',mode:'same-origin',redirect:'error',
+    const result=await fetch('/api/login',{method:'POST',mode:'same-origin',redirect:'error',referrerPolicy:'origin',
       headers:{'Content-Type':'application/json'},body:JSON.stringify({code,link})});
     if(result.ok){
       const {once}=await result.json();

@@ -1,3 +1,5 @@
+// WebKit otherwise sends Origin:null on POST with the Preview's document-wide no-referrer policy.
+// These same-origin, non-redirecting requests send only the origin, never the page path.
 // Served only by the multiplayer harness. No SDK credentials or browser-provided actor.
 import {bindGamesTo} from './game-storage.js';
 import {tabKey} from './join-return.js';
@@ -8,14 +10,14 @@ function signOut(){
   location.replace('/login');
 }
 export async function request(path,body={},signal) {
-  const res=await fetch('/api/'+path,{signal,method:'POST',cache:'no-store',mode:'same-origin',
+  const res=await fetch('/api/'+path,{signal,method:'POST',cache:'no-store',mode:'same-origin',redirect:'error',referrerPolicy:'origin',
     headers:{'Content-Type':'application/json','X-Preview-Player':profile?.id || ''},body:JSON.stringify(body)});
   if (res.status===401) signOut();
   if (!res.ok) throw Object.assign(Error('Unavailable'),{status:res.status});
   return res.json();
 }
 export async function stream(signal,room) {
-  const res=await fetch(room?'/api/battleship-stream':'/api/pixel-stream',{method:'POST',cache:'no-store',mode:'same-origin',signal,
+  const res=await fetch(room?'/api/battleship-stream':'/api/pixel-stream',{method:'POST',cache:'no-store',mode:'same-origin',redirect:'error',referrerPolicy:'origin',signal,
     headers:{'Content-Type':'application/json','X-Preview-Player':profile.id},body:JSON.stringify(room?{room}:{})});
   if(res.status===401) signOut();
   return res;
