@@ -13,8 +13,9 @@ export const originalUI='4bcbf6c1fe2e6f62607f2212a0e657e110c97624';
 export const promotionUI='be3e27b59593ed15301fb75ca44c1b3d4587f690';
 export const boardUI='3e4026d5363f18e38a4fe1c9cd46b95f2eb0de23';
 export const focusUI='1f01025b5ef28b8b89a3c29379f18614b1e17e6f';
-export async function serve(sdkPath,reviewed=focusUI){
-  assert.ok([originalUI,promotionUI,boardUI,focusUI].includes(reviewed));
+export const hotseatUI='4fc0b3652843c7b619c964bc564f6aa074e9ae8d';
+export async function serve(sdkPath,reviewed=hotseatUI){
+  assert.ok([originalUI,promotionUI,boardUI,focusUI,hotseatUI].includes(reviewed));
   const sdk=await readFile(sdkPath);
   assert.equal(createHash('sha256').update(sdk).digest('hex'),'59d39487c3589843b410322d8a3d562ce022aba1e5ccb16898ef3fb2a0da2ecd','Supabase 2.117.2 UMD mismatch');
   execFileSync('git',['diff','--quiet',reviewed,'--','preview','js','games','css','*.html'],{cwd:root});

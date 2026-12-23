@@ -18,7 +18,7 @@ await isolatedBrowser(process.argv[2],async page=>{
       return route.fulfill({contentType:'text/javascript',body:''});
     if(!process.argv[3]&&p==='/js/community-session.js')
       return route.fulfill({contentType:'text/javascript',body:'export const client={auth:{onAuthStateChange(fn){fn("INITIAL_SESSION",null)}}}'});
-    if(!/^\/(games\.html|(?:games|js|css)\/[\w.-]+|[\w.-]+\.(?:ico|png|json))$/.test(p))return route.abort();
+    if(!/^\/(games\.html|(?:games|js|css)\/[\w.-]+|play\/(?:js|css)\/game-focus-v429-[a-f0-9]{12}\.(?:js|css)|[\w.-]+\.(?:ico|png|json))$/.test(p))return route.abort();
     const path=resolve(root,'.'+p);
     const type=p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.html')?'text/html; charset=utf-8':'application/octet-stream';
     return route.fulfill({contentType:type,body:await readFile(path)}).catch(()=>{});
@@ -39,9 +39,15 @@ await isolatedBrowser(process.argv[2],async page=>{
     assert.equal(await status(),ru?'Ход: X':'Turn: X');
     assert.equal(await page.locator('#localBoard button:enabled').count(),9);
     assert.ok(await page.evaluate(()=>Array.from(document.querySelectorAll('#localBoard .cell')).every(c=>c.offsetHeight>=44&&c.offsetWidth>=44)&&document.documentElement.scrollWidth<=innerWidth));
+    // Enter while focus is on a real board square. No game tree, score or network may be recreated.
+    const fullscreen=page.locator('#game > [data-game-focus-toggle]');
+    await fullscreen.waitFor();await cell(0).focus();await page.keyboard.press('f');
+    await page.waitForFunction(()=>document.querySelector('[data-game-focus-toggle]').getAttribute('aria-pressed')==='true');
     await cell(0).focus();await page.keyboard.press('Enter');
     assert.ok(await cell(1).evaluate(e=>e===document.activeElement));
     await page.keyboard.press('Space');assert.equal(await status(),ru?'Ход: X':'Turn: X');
+    await page.keyboard.press('Escape');await page.waitForFunction(()=>document.querySelector('[data-game-focus-toggle]').getAttribute('aria-pressed')==='false');
+    assert.equal(await page.locator('#localBoard button:disabled').count(),2);
     // Switching away pauses local input and preserves the two played squares.
     await page.locator('#onlineMode').tap();assert.ok(await page.locator('#netPanel').isVisible());assert.ok(await page.locator('#localPanel').isHidden());
     if(process.argv[3])assert.ok(await page.locator('#createRoom').isDisabled());
