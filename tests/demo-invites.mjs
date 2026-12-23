@@ -24,6 +24,11 @@ try {
     await page.goto(base+'friends.html');
     const challenge = title => page.locator('#incomingGameInvites button').filter({hasText:title}).click();
     const read = () => page.evaluate(k=>JSON.parse(sessionStorage[k]),key);
+    await page.waitForSelector('#quickGameInviteSubmit:enabled');
+    assert.deepEqual(await page.locator('#inviteGameSelect option').evaluateAll(els=>els.map(el=>[el.value,el.disabled])),
+      [['games/tic-tac-toe-online.js',false],['battleship',true],['chess',true]]);
+    assert.match(await page.locator('#quickGameInviteForm .friends-notice-box').innerText(),/тестовым соперником|simulated opponent/i);
+    assert.equal(await page.locator('#quickGameInviteForm .friends-notice-box a').getAttribute('href'),'chess.html');
     const original = await read();
     const restore = async value => {
       await page.evaluate(([k,v])=>{sessionStorage[k]=JSON.stringify(v)},[key,value]);

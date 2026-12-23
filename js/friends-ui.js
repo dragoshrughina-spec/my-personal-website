@@ -594,20 +594,32 @@ export function initFriendsPage({
   }
 
   function renderGameSelectors() {
-    const games = [...IMPLEMENTED_GAMES];
-    if (state.sessionClient?.nativeChess) {
-      games.push({id:'chess', icon:'♟', name:t('Шахматы', 'Chess'),
-        description:t('5 минут на игрока. Приглашение на 10 минут.', '5 minutes per player. Invitation lasts 10 minutes.')});
-      const hint = dom.quickInviteForm?.querySelector('.friends-hint');
-      const notice = dom.quickInviteForm?.querySelector('.friends-notice-box');
-      if (hint) hint.textContent = t('Выбери друга и игру.', 'Select a friend and game.');
-      if (notice) notice.textContent = t('Срок приглашения в X/O — 15 минут, в шахматы — 10 минут (5+0).',
-        'Invitations last 15 minutes for Tic-Tac-Toe and 10 minutes for chess (5+0).');
+    const demo = Boolean(state.sessionClient?.simulatedOpponent);
+    const rooms = hasServerRoomsSupport();
+    const games = [
+      {...IMPLEMENTED_GAMES[0], disabled:false,
+        name:demo ? t('Крестики-нолики (демо)', 'Tic-Tac-Toe (demo)') : IMPLEMENTED_GAMES[0].name},
+      {id:'battleship', icon:'⚓', name:t('Морской бой', 'Battleship'), disabled:!rooms,
+        description:t('Прими приглашение и расставь флот.', 'Accept the invitation and place your fleet.')},
+      {id:'chess', icon:'♟', name:t('Шахматы', 'Chess'), disabled:!rooms || !state.sessionClient?.nativeChess,
+        description:t('По 5 минут на игрока.', '5 minutes per player.')},
+    ];
+    const unavailable = t('нужен игровой сервер', 'game server required');
+    const notice = t('Это локальное демо: X/O с тестовым соперником. Реальные приглашения для всех трёх игр доступны на многопользовательском стенде.',
+          'Local demo: Tic-Tac-Toe uses a simulated opponent. Live invitations for all three games are available in Multiplayer Preview.');
+    for (const form of [dom.quickInviteForm, dom.inviteDialogForm]) {
+      const note = form?.querySelector?.('.friends-notice-box');
+      if (demo && note) {
+        note.textContent = notice + ' ';
+        note.append(createEl(doc, 'a', {
+          href:'chess.html', text:t('Попробовать шахматы на одном экране', 'Try chess on one screen'),
+        }));
+      }
     }
     if (dom.inviteGameSelect) {
       dom.inviteGameSelect.replaceChildren(
         ...games.map(game =>
-          createEl(doc, 'option', { attrs: { value: game.id }, text: `${game.icon} ${game.name}` })
+          createEl(doc, 'option', { attrs: { value: game.id, disabled:game.disabled }, text: `${game.icon} ${game.name}${game.disabled ? " · "+unavailable : ""}` })
         )
       );
     }
@@ -617,14 +629,14 @@ export function initFriendsPage({
         ...games.map((game, index) => {
           const input = createEl(doc, 'input', {
             type: 'radio',
-            attrs: { name: 'gameId', value: game.id, checked: index === 0 },
+            attrs: { name: 'gameId', value: game.id, checked: index === 0, disabled:game.disabled },
           });
           const copy = createEl(
             doc,
             'span',
             { className: 'friends-game-option-copy' },
             createEl(doc, 'strong', { text: `${game.icon} ${game.name}` }),
-            createEl(doc, 'span', { text: game.description })
+            createEl(doc, 'span', { text: game.disabled ? unavailable : game.description })
           );
           return createEl(doc, 'label', { className: 'friends-game-option' }, input, copy);
         })
@@ -1196,12 +1208,16 @@ export function initFriendsPage({
     return callFriendsApi(state.api, 'createGameInvite', friendUserId, gameId);
   }
 
-  async function sendChessInvite(peer, epoch) {
-    if (!state.sessionClient?.nativeChess) throw new FriendsApiError('INVALID_GAME');
-    const result = await callGameRoom(state.sessionClient, {action:'invite', game:'chess', peer, control:'5+0'}, AbortSignal.timeout(12000));
+  async function sendRoomInvite(game, peer, epoch) {
+    if (!hasServerRoomsSupport() || !['chess','battleship'].includes(game) ||
+        (game === 'chess' && !state.sessionClient?.nativeChess)) throw new FriendsApiError('INVALID_GAME');
+    const params = {action:'invite', game, peer};
+    if (game === 'chess') params.control = '5+0';
+    const result = await callGameRoom(state.sessionClient, params, AbortSignal.timeout(12000));
     if (state.destroyed || epoch !== state.authEpoch) return;
     if (!result.ok) throw new FriendsApiError(result.code, localizeRoomError(result.code, t));
-    win.location.assign('chess.html?room=' + result.data.roomId);
+    const path = game === 'chess' ? 'chess.html' : 'battleship.html';
+    win.location.assign(path + '?room=' + encodeURIComponent(result.data.roomId));
   }
 
   function showChessInvites(items = []) {
@@ -2389,7 +2405,7 @@ export function initFriendsPage({
       return false;
     }
     state.sessionClient = client;
-    if (client.nativeChess) renderGameSelectors();
+    renderGameSelectors();
     state.authSubscription = observeFriendsAuth(client, handleAuthStateChange);
     return true;
   }
@@ -2536,7 +2552,7 @@ export function initFriendsPage({
     if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = true;
     setStatus(dom.quickInviteStatus, t('Отправляем приглашение…', 'Sending invitation…'));
     try {
-      if (gameId === 'chess') return await sendChessInvite(friendUserId, actionEpoch);
+      if (gameId === 'chess' || gameId === 'battleship') return await sendRoomInvite(gameId, friendUserId, actionEpoch);
       await createFriendXoInvite(friendUserId, gameId);
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
@@ -2585,7 +2601,7 @@ export function initFriendsPage({
     setStatus(dom.inviteDialogStatus, t('Отправляем приглашение…', 'Sending invitation…'));
 
     try {
-      if (gameId === 'chess') return await sendChessInvite(targetUser.userId, actionEpoch);
+      if (gameId === 'chess' || gameId === 'battleship') return await sendRoomInvite(gameId, targetUser.userId, actionEpoch);
       await createFriendXoInvite(targetUser.userId, gameId);
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(

@@ -70,15 +70,20 @@ async function admissions(){
   await a.locator('#gameInvitesStatus').filter({hasText:'Invitation cancelled'}).waitFor();
   assert.equal((await rpc(b,'game_room',{p_action:'get',p_game:'xo',p_room:pending.roomId})).status,'expired');
   console.log('PASS X/O exact roomId + inviteId, outgoing cancel after F5');
-  await lobby(a);
-  await click(a,'#invite');
+  await a.setViewportSize({width:390,height:844});
+  assert.deepEqual(await a.locator('#inviteGameSelect option:enabled').evaluateAll(els=>els.map(el=>el.value)),
+    ['games/tic-tac-toe-online.js','battleship','chess']);
+  await a.selectOption('#inviteGameSelect','battleship');
+  await a.click('#quickGameInviteSubmit:enabled');
   await phase(a,'Invitation sent');
   const first=id(a);
   assert.ok(first);
   await click(a,'#cancel');
   await phase(a,'Game cancelled');
-  await click(a,'#leave');
-  await click(a,'#invite');
+  await a.goto(origin+'/friends.html');
+  await a.locator('#friendsList button').filter({hasText:'Invite to play'}).click();
+  await a.check('#gameInviteDialog input[value=battleship]');
+  await a.click('#inviteDialogSubmitBtn');
   await phase(a,'Invitation sent');
   assert.notEqual(id(a),first);
   await b.click('#friendAlerts');
@@ -95,6 +100,21 @@ async function admissions(){
   assert.equal(id(b),null);
   await b.locator('#seaNotice').filter({hasText:'Invalid room ID'}).waitFor();
   console.log('PASS SQL: cancel, second invitation, exact inbox target, decline via SSE and invalid URL');
+
+  // Reverse direction: open the exact incoming room from Friends (not the latest lobby room).
+  await b.goto(origin+'/friends.html');
+  await b.selectOption('#inviteGameSelect','battleship');
+  await b.click('#quickGameInviteSubmit:enabled');
+  await phase(b,'Invitation sent');
+  const incoming=id(b);
+  await a.goto(origin+'/friends.html');
+  await a.locator('#battleshipInvites a[href="battleship.html?room='+incoming+'"]').click();
+  assert.equal(id(a),incoming);
+  await click(a,'#accept');
+  await Promise.all([phase(a,'Deployment'),phase(b,'Deployment')]);
+  await click(a,'#cancel');
+  await phase(b,'Game cancelled');
+  console.log('PASS 390px: three games, quick and friend-card invite, reversed sender, exact room acceptance and fleet placement');
 
   // Faults are limited to the new admission request, all other calls hit PGlite.
   const calls=[];
