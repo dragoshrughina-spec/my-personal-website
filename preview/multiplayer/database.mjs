@@ -1,5 +1,7 @@
 // Local, transient PostgreSQL only. No endpoint, connection string or cloud key.
-import { readFile } from 'node:fs/promises';
+import { persistentChess } from './chess-storage.mjs';
+import { openPreviewDirectory } from './chess-directory.mjs';
+import { readFile,writeFile,readdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { migrations } from '../../tests/fixtures/friends-migrations.mjs';
@@ -24,13 +26,21 @@ const allowed = new Map([
   ['save_button_batch',['batch_id','clicks','expected_player']]
 ]);
 
-export async function createDatabase(engine,prepareFixture) {
+export async function createDatabase(engine,prepareFixture,chessDir) {
   const { PGlite } = await import(pathToFileURL(engine));
-  const db = new PGlite();
-  const players = ['alice','bobby','carol'].map((username,i) => ({
+  if(chessDir&&prepareFixture)throw Error('Do not persist fixtures supplied by the caller');
+  const disk=chessDir?await openPreviewDirectory(chessDir):null;
+  const db = new PGlite(disk?.path);
+  let players = ['alice','bobby','carol'].map((username,i) => ({
     id:randomUUID(),username,display_name:['Alice','Bobby','Carol'][i],avatar:['🐾','🦊','🦉'][i]
   }));
   try {
+    const reopening=disk&&(await readdir(chessDir)).includes('ready');
+    if(reopening){
+      players=(await db.query("select user_id as id,username,display_name,avatar from public.community_profiles where username in ('alice','bobby','carol') order by username")).rows;
+      if(players.length!==3)throw Error('Incomplete synthetic identities');
+    }else{
+    if(disk&&(await readdir(chessDir)).includes('postgres')&&(await db.query("select to_regclass('public.community_profiles') as base")).rows[0].base)throw Error('Unfinished fixture bootstrap; choose a new empty folder');
     for (const path of ['tests/fixtures/friends-auth.sql','preview/schema.sql','tests/fixtures/friends-schema.sql']) {
       await db.exec(await fixture(path));
     }
@@ -45,7 +55,9 @@ export async function createDatabase(engine,prepareFixture) {
       if (p !== players[2]) await db.query('insert into private_community.legend_members(user_id) values($1)',[p.id]);
     }
     await prepareFixture?.(db);
-  } catch (error) { await db.close(); throw error; }
+    if(disk)await writeFile(disk.ready,'ready\n',{flag:'wx',mode:0o600});
+    }
+  } catch (error) { await db.close();await disk?.unlock(); throw error; }
 
   // Only server-owned allowlists supply SQL identifiers. Actor comes exclusively
   // from the authenticated session, never from a request field or URL parameter.
@@ -120,5 +132,7 @@ export async function createDatabase(engine,prepareFixture) {
   const control=(action,args)=>action==='cooldown'?
     service("select public.admin_pixel_cooldown('fixture',$1) as value",[JSON.stringify(args)]):
     service("select public.admin_pixel($1,'fixture',$2) as value",[action,JSON.stringify(args)]);
-  return {players,rpc,chat,relay,control,close:()=>db.close()};
+  let chess;
+  try{chess=await persistentChess(db);}catch(e){await db.close();await disk?.unlock();throw e;}
+  return {players,rpc,chat,relay,control,chess,async close(){await chess.close();await db.close();await disk?.unlock();}};
 }
