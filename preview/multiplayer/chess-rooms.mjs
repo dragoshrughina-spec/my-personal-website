@@ -1,12 +1,17 @@
-// Ephemeral, account-bound chess for the isolated Multiplayer Preview; not a cloud API.
+// Account-bound native chess engine. Storage and authenticated transport are separate.
 import { randomInt, randomUUID } from 'node:crypto';
 import { Chess } from '../../js/vendor/chess-1.4.0.mjs';
 const controls = { '3+2': [180000,2000], '5+0': [300000,0], '10+0':[600000,0] };
 const deny = message => { throw new Error(message); };
-export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).padStart(6,'0') }={}) {
+export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).padStart(6,'0'),initialRooms=[],initialScores=[],changed=()=>{} }={}) {
   const rooms=new Map(), scores=new Map(), attempts=new Map();
+  for(const saved of initialRooms){
+    const {pgn,...fields}=saved;const game=new Chess();game.loadPgn(pgn);
+    rooms.set(fields.id,{...fields,game,listeners:new Set()});
+  }
+  for(const [user,score] of initialScores)scores.set(user,score);
   const rating=id=>scores.get(id)??1200;
-  function notify(r){r.rev++;for(const fire of [...r.listeners])fire();}
+  function notify(r){r.rev++;changed(r.id);for(const fire of [...r.listeners])fire();}
   function finish(r,result,reason){
     if(r.status!=='playing')return;
     r.result=result; r.status='done'; r.reason=reason;
@@ -42,18 +47,18 @@ export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).p
     if(d.action==='create'||d.action==='join'){
       const t=now(); const bucket=(attempts.get(uid)||[]).filter(n=>t-n<60000);
       if(bucket.length>=12) deny('rate');bucket.push(t);attempts.set(uid,bucket);
-      for(const r of rooms.values()){tick(r);if((r.w===uid||r.b===uid)&&['playing','waiting'].includes(r.status))deny('already');}
+      for(const r of rooms.values()){if(r.w===uid||r.b===uid||r.status==='waiting')tick(r);if((r.w===uid||r.b===uid)&&['playing','waiting'].includes(r.status))deny('already');}
       if(d.action==='create'){
         if(!Object.hasOwn(controls,d.control)||rooms.size>=256)deny('unavailable');
         let c;for(let i=0;i<32;i++){const x=code();if(![...rooms.values()].some(r=>r.code===x&&r.status==='waiting')){c=x;break;}}
         if(!c)deny('unavailable');
         const [ms,inc]=controls[d.control], game=new Chess();game.setHeader('White',user.username);game.setHeader('Event','DRAGOSVSEGDA Preview');game.setHeader('TimeControl',ms/1000+'+'+inc/1000);
         const r={id:randomUUID(),w:uid,b:null,code:c,rev:1,status:'waiting',control:d.control,clock:{w:ms,b:ms},inc,created:t,since:t,game,listeners:new Set(),result:'*',reason:null};
-        rooms.set(r.id,r);return view(r,uid);
+        rooms.set(r.id,r);changed(r.id);return view(r,uid);
       }
       if(typeof d.code!=='string'||!/^\d{6}$/.test(d.code))deny('unavailable');
       const r=[...rooms.values()].find(r=>r.code===d.code&&r.status==='waiting');if(!r)deny('unavailable');
-      r.b=uid;r.game.setHeader('Black',user.username);r.since=t;r.status='playing';notify(r);return view(r,uid);
+      r.b=uid;r.game.setHeader('Black',user.username);r.since=t;r.joined=t;r.status='playing';notify(r);return view(r,uid);
     }
     const r=get(d.room,uid);
     if(d.action==='snapshot')return view(r,uid);
@@ -82,5 +87,15 @@ export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).p
     });
     tick(r);return view(r,user.id);
   }
-  return {command,wait,close(){for(const r of rooms.values())for(const fn of [...r.listeners])fn();rooms.clear();}};
+  return {command,wait, saved(id){
+    const {game,listeners,...entry}=rooms.get(id);return {...entry,pgn:game.pgn()};
+  },rating, admission(user,d){
+    let r;const mine=[...rooms.values()].find(r=>(r.w===user.id||r.b===user.id)&&r.status==='playing');
+    if(d.action==='join'){r=[...rooms.values()].find(r=>r.status==='waiting'&&r.code===d.code);
+      if(r&&r.w!==user.id)return {id:r.id,a:r.w,b:user.id,joining:true,created:r.created};}
+    r=d.room?rooms.get(d.room):mine;
+    if(r&&r.status==='playing'&&(r.w===user.id||r.b===user.id))return {id:r.id,a:r.w,b:r.b,created:r.joined??r.created};
+    return null;
+  },block(id){const r=rooms.get(id);if(r?.status==='playing'){r.status='cancelled';r.reason='block';notify(r);}},
+  close(){for(const r of rooms.values())for(const fn of [...r.listeners])fn();rooms.clear();}};
 }

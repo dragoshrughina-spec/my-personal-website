@@ -123,5 +123,7 @@ jobs:
           node tests/button-integration.mjs "$pg" "$browser"
           node tests/bot-browser.mjs "$browser"
           node tests/chess-browser.mjs "$browser"
+          node tests/native-chess-browser.mjs "$pg" "$browser"
+          node tests/native-chess-restart.mjs "$pg"
           node tests/game-center-mobile.mjs . "$browser"
           node tests/game-admin-release.mjs . HEAD "$browser"

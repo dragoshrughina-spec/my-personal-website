@@ -10,7 +10,6 @@ import { readFile, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { previewRelay } from './multiplayer/pixel-relay.mjs';
-import { chessRooms } from './multiplayer/chess-rooms.mjs';
 import { assets, pagePolicy } from './multiplayer/assets.mjs';
 import { handoffLifetime, validateReturn, loginLocation, withinLifetime } from './multiplayer/join-return.js';
 import { createDatabase } from './multiplayer/database.mjs';
@@ -32,21 +31,22 @@ async function payload(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { return; }
 }
 
-export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewerTtl,prepareFixture}={}) {
+export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewerTtl,prepareFixture,chessDir}={}) {
   // In-process test setup only. Never exposed through requests or CLI flags.
   if(prepareFixture && (port!==0 || lan || ablyKey)) throw Error('Fixture requires an ephemeral loopback server');
   if (!engine || !Number.isInteger(port) || port<0 || port>65535 || (port && port<1024)) throw Error('Invalid engine or port');
   if (lan!==undefined && (!isIPv4(lan) || !/^(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\./.test(lan) || !cert || !key)) {
     throw Error('LAN requires a private IPv4 address and a trusted certificate with its private key');
   }
+  if(chessDir&&(lan||ablyKey||prepareFixture||cert||key))throw Error('Persistent test data requires isolated loopback');
   const host=lan || '127.0.0.1';
   const server=lan ? https({cert:await readFile(cert),key:await readFile(key),minVersion:'TLSv1.2'}) : http();
   const cache=await assets(Boolean(ablyKey));
-  const db=await createDatabase(engine,prepareFixture);
+  const db=await createDatabase(engine,prepareFixture,chessDir);
   const pixels=previewRelay(db,ablyKey,viewerTtl);
   // Synthetic sessions receive only a revision hint. The database is the
   // sole source of room membership, stream ids and participant projections.
-  const chess=chessRooms();
+  const chess=db.chess;
   const battles=new Map();
   const heartbeat=setInterval(()=>{
     for(const [res,entry] of battles) {
@@ -124,7 +124,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       if (req.headers['x-preview-player']!==player.id) return finish(401);
       if (path==='/api/chess') {
         try {
-          if(data.action!=='wait')return json(chess.command(player,data));
+          if(data.action!=='wait')return json(await chess.command(player,data));
           const abort=new AbortController();res.once('close',()=>abort.abort());
           const room=await chess.wait(player,data,abort.signal);
           if(res.destroyed)return;
@@ -206,7 +206,6 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       return result;
     },
     async close(){
-    chess.close();
     pixels.close();
     clearInterval(heartbeat);
     for(const res of battles.keys()) res.end();
@@ -226,7 +225,7 @@ async function launch() {
   const options={engine};
   for (let i=0;i<flags.length;i+=2) {
     const flag=flags[i],value=flags[i+1];
-    if (!['--port','--lan','--cert','--key'].includes(flag) || !value) throw Error('Invalid options');
+    if (!['--port','--lan','--cert','--key','--chessDir'].includes(flag) || !value) throw Error('Invalid options');
     options[flag.slice(2)]=flag==='--port'?Number(value):value;
   }
   if (Boolean(options.lan)!==Boolean(options.cert || options.key)) throw Error('Invalid LAN configuration');
