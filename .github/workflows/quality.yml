@@ -131,6 +131,7 @@ jobs:
           node tests/multiplayer-preview.mjs "$pg" "$browser"
           node tests/battleship-browser.mjs "$pg" "$browser"
           node tests/preview-auth.mjs "$browser"
+          node tests/auth-invite-return-v427.mjs "$browser"
           node tests/chat-session.mjs "$browser"
           node tests/chat-replies.mjs "$pg" "$browser"
           node tests/button-integration.mjs "$pg" "$browser"
