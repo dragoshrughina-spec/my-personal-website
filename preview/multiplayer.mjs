@@ -11,9 +11,10 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { previewRelay } from './multiplayer/pixel-relay.mjs';
 import { assets, pagePolicy } from './multiplayer/assets.mjs';
+import { handoffLifetime, validateReturn, loginLocation, withinLifetime } from './multiplayer/join-return.js';
 import { createDatabase } from './multiplayer/database.mjs';
 
-const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
+const types={'.mjs':'text/javascript; charset=utf-8','.txt':'text/plain; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.ico':'image/x-icon','.png':'image/png','.json':'application/manifest+json'};
 const token=()=>randomBytes(24).toString('base64url');
 const lifetime=2*60*60*1000;
@@ -30,20 +31,22 @@ async function payload(req) {
   try { return JSON.parse(Buffer.concat(chunks).toString()); } catch { return; }
 }
 
-export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewerTtl,prepareFixture}={}) {
+export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewerTtl,prepareFixture,chessDir}={}) {
   // In-process test setup only. Never exposed through requests or CLI flags.
   if(prepareFixture && (port!==0 || lan || ablyKey)) throw Error('Fixture requires an ephemeral loopback server');
   if (!engine || !Number.isInteger(port) || port<0 || port>65535 || (port && port<1024)) throw Error('Invalid engine or port');
   if (lan!==undefined && (!isIPv4(lan) || !/^(?:192\.168|10\.\d+|172\.(?:1[6-9]|2\d|3[01]))\./.test(lan) || !cert || !key)) {
     throw Error('LAN requires a private IPv4 address and a trusted certificate with its private key');
   }
+  if(chessDir&&(lan||ablyKey||prepareFixture||cert||key))throw Error('Persistent test data requires isolated loopback');
   const host=lan || '127.0.0.1';
   const server=lan ? https({cert:await readFile(cert),key:await readFile(key),minVersion:'TLSv1.2'}) : http();
   const cache=await assets(Boolean(ablyKey));
-  const db=await createDatabase(engine,prepareFixture);
+  const db=await createDatabase(engine,prepareFixture,chessDir);
   const pixels=previewRelay(db,ablyKey,viewerTtl);
   // Synthetic sessions receive only a revision hint. The database is the
   // sole source of room membership, stream ids and participant projections.
+  const chess=db.chess;
   const battles=new Map();
   const heartbeat=setInterval(()=>{
     for(const [res,entry] of battles) {
@@ -56,6 +59,11 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
   };
   const codes=new Map(db.players.map(player=>[token(),player]));
   const sessions=new Map();
+  const returns=new Map();
+  function discardReturn(sid) {
+    clearTimeout(returns.get(sid)?.timer);
+    returns.delete(sid);
+  }
   const expires=Date.now()+lifetime;
   const cookie='dragos_preview';
   const attributes='; HttpOnly; SameSite=Strict; Path=/'+(lan?'; Secure':'');
@@ -89,12 +97,42 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
         const session=token();
         sessions.set(session,invited);
         res.setHeader('Set-Cookie',cookie+'='+session+attributes);
+        const link=validateReturn(data.link);
+        if(link){
+          const once=token();
+          const timer=setTimeout(()=>discardReturn(session),handoffLifetime);
+          returns.set(session,{link,once,timer,started:Date.now()});
+          return json({ok:true,once});
+        }
         return json({ok:true});
       }
       if (!player) return finish(401);
-      if (path==='/api/me') return json(player);
+      if (path==='/api/me') {
+        const pending=returns.get(sid);
+        if(pending && pending.once===data.once){
+          discardReturn(sid); // consume before any await, including concurrent requests
+          const {link,started}=pending;
+          if(data.path===link.path && withinLifetime(started,Date.now(),handoffLifetime)
+              && await db.canResume(player,link) && sessions.get(sid)===player
+              && withinLifetime(started,Date.now(),handoffLifetime)) {
+            return json({...await db.identity(player),loginJoin:link});
+          }
+        }
+        return json(await db.identity(player));
+      }
       // Prevent a stale page in a different tab from acting on a new cookie.
       if (req.headers['x-preview-player']!==player.id) return finish(401);
+      if (path==='/api/profile') return json(await db.updateProfile(player,data));
+      if (path==='/api/chess') {
+        try {
+          if(data.action!=='wait')return json(await chess.command(player,data));
+          const abort=new AbortController();res.once('close',()=>abort.abort());
+          const room=await chess.wait(player,data,abort.signal);
+          if(res.destroyed)return;
+          if(sessions.get(sid)!==player)return finish(401);
+          return json(room);
+        }catch(error){return finish(error.message==='rate'?429:error.message==='stale'?409:400);}
+      }
       if(path==='/api/pixel-ticket') return json(await pixels.ticket());
       if(path==='/api/pixel-stream') return pixels.attach(res,sid,()=>sessions.has(sid));
       if(path==='/api/battleship-stream') {
@@ -109,6 +147,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
       if (path==='/api/logout') {
         revokeBattle(sid);
         pixels.revoke(sid);
+        discardReturn(sid);
         sessions.delete(sid);
         res.setHeader('Set-Cookie',cookie+'=; Max-Age=0'+attributes);
         return json({ok:true});
@@ -143,7 +182,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
     }
     if (!['GET','HEAD'].includes(req.method)) return finish(405);
     if (path==='/' || (path.endsWith('.html') && !player) || (player && path==='/login')) {
-      return res.writeHead(303,{Location:player?'/friends.html':'/login'}).end();
+      return res.writeHead(303,{Location:player?'/friends.html#':loginLocation(req.url)}).end();
     }
     const file=cache.get(path);
     if (!file) return finish(404);
@@ -159,7 +198,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
     await once(server,'listening');
     origin=(lan?'https':'http')+'://'+host+':'+server.address().port;
   } catch(error) { clearInterval(heartbeat);pixels.close();await db.close(); throw error; }
-  const invitations=Object.fromEntries([...codes].map(([code,p])=>[p.username,code]));
+  const invitations=Object.fromEntries([...codes].map(([code,p])=>[p.fixture,code]));
   // The in-process harness can drive the owner RPC. Never an HTTP control.
   return {origin,invitations,streamCount:()=>pixels.count,
     async pixelControl(action,args){
@@ -172,6 +211,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
     clearInterval(heartbeat);
     for(const res of battles.keys()) res.end();
     codes.clear();
+    for(const sid of returns.keys()) discardReturn(sid);
     sessions.clear();
     const stopped=once(server,'close');
     server.close();
@@ -186,7 +226,7 @@ async function launch() {
   const options={engine};
   for (let i=0;i<flags.length;i+=2) {
     const flag=flags[i],value=flags[i+1];
-    if (!['--port','--lan','--cert','--key'].includes(flag) || !value) throw Error('Invalid options');
+    if (!['--port','--lan','--cert','--key','--chessDir'].includes(flag) || !value) throw Error('Invalid options');
     options[flag.slice(2)]=flag==='--port'?Number(value):value;
   }
   if (Boolean(options.lan)!==Boolean(options.cert || options.key)) throw Error('Invalid LAN configuration');

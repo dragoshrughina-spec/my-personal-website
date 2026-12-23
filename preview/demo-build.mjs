@@ -37,6 +37,11 @@ const chess=await read('js/chess.js');
 const begin=chess.indexOf("import { socialText as t } from './social-locale.js'");
 if(begin<0 || !chess.includes('const offline = !!document.querySelector')) throw Error('Review offline chess boundary');
 files.set('js/chess.js',"const cache = new Map();\nconst playLinks = null;\n"+chess.slice(begin));
+files.set('js/native-chess.js',await read('js/native-chess.js'));
+files.set('js/chess-transport.js','export const send=null;');
+files.set('js/vendor/chess-LICENSE.txt',await read('js/vendor/chess-LICENSE.txt'));
+// Upstream URL comments are not runtime requests. Strip only those comments in this offline build.
+files.set('js/vendor/chess-1.4.0.mjs',(await read('js/vendor/chess-1.4.0.mjs')).split('\n').filter(line=>!/^\s*(?:\/\/|\*)[^\n]*https?:\/\//.test(line)).join('\n'));
 files.set('games/bot-engine.js',await read('games/bot-engine.js'));
 files.set('games/tic-tac-toe.js',await read('games/tic-tac-toe.js'));
 files.set('js/account.js',(await read('js/account.js')).replace(/const returnTo = '[^']+';/,"const returnTo = 'account.html';"));

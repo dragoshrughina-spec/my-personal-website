@@ -1,7 +1,9 @@
 // Served only by the multiplayer harness. No SDK credentials or browser-provided actor.
 import {bindGamesTo} from './game-storage.js';
-let profile;
+import {tabKey} from './join-return.js';
+let profile,loginJoin;
 function signOut(){
+  loginJoin=null;
   bindGamesTo(null);
   location.replace('/login');
 }
@@ -18,9 +20,17 @@ export async function stream(signal,room) {
   if(res.status===401) signOut();
   return res;
 }
-profile=await request('me');
+let once;
+try {
+  once=sessionStorage.getItem(tabKey);
+  sessionStorage.removeItem(tabKey);
+} catch { /* storage disabled */ }
+profile=await request('me',once && !location.search && !location.hash ? {once,path:location.pathname} : {});
+once=null;
+loginJoin=profile.loginJoin;
+delete profile.loginJoin;
 bindGamesTo(profile.id);
-const session={user:{id:profile.id}};
+const session={user:{id:profile.id,email_confirmed_at:profile.email_confirmed_at}};
 const banner=document.querySelector('[data-demo-banner]');
 const logout=document.createElement('button');
 logout.type='button';
@@ -29,12 +39,19 @@ logout.onclick=async()=>{
   await request('logout');
   signOut();
 };
-banner.append(' · @'+profile.username+' ',logout);
+banner?.append(' · @'+profile.username+' ',logout);
 window.addEventListener('pageshow',event=>{ if(event.persisted) location.reload(); });
 
 export const client={
   roomAdmission:'game_room',
+  nativeChess:true,
+  takeLoginJoin(game,userId) {
+    const link=loginJoin;
+    loginJoin=null;
+    return link?.game===game && profile.id===userId && link.path===location.pathname ? link : null;
+  },
   auth:{
+    async signOut(){await request('logout');signOut();return {error:null};},
     async getSession(){ return {data:{session}}; },
     onAuthStateChange(fn){
       let active=true;
@@ -46,8 +63,15 @@ export const client={
     if(name!=='community_profiles') throw Error('Unknown table');
     return {
       select(){return this;},
+      update(values){this.values=values;return this;},
       eq(column,id){this.own=column==='user_id' && id===profile.id;return this;},
-      async maybeSingle(){return {data:this.own ? {...profile} : null,error:null};}
+      async maybeSingle(){
+        if(!this.own)return {data:null,error:{code:'NOT_FOUND'}};
+        if(!this.values)return {data:{...profile},error:null};
+        const result=await request('profile',this.values);
+        if(!result.error)Object.assign(profile,result.data);
+        return result;
+      }
     };
   },
   async rpc(name,args={}){

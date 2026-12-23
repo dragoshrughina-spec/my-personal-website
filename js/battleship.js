@@ -845,6 +845,8 @@ try {
       if(actor) url();
     } else if(id) {
       clearForeignDraft(draftStorage,id);
+      const link=client.takeLoginJoin?.('battleship',id);
+      if(link && !pendingLinkJoin) pendingLinkJoin=link;
     } else {
       pendingLinkJoin=null;
       clearRoomDraft(draftStorage);

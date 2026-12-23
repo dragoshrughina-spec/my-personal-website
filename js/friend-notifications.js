@@ -92,6 +92,10 @@ export function resolveNotificationAction(
   const explicitGame = String(item?.game || item?.gameId || '').trim().toLowerCase();
   const explicitRoom = item?.roomId ?? item?.room_id ?? item?.sourceId ?? item?.source_id;
   const explicitInvite = item?.inviteId ?? item?.invite_id;
+  if (explicitGame === 'chess') {
+    if (!isUuid(explicitRoom) || !isUuid(explicitInvite)) return {type:'stale-game'};
+    return {type:'chess',roomId:explicitRoom,inviteId:explicitInvite};
+  }
   if (explicitGame === 'battleship') {
     if (!battleshipEnabled) return { type: 'section' };
     if (isUuid(explicitRoom)) return { type: 'battleship', roomId: explicitRoom.trim().toLowerCase(), exact: true };
@@ -197,7 +201,7 @@ function entry(item) {
   const isSea = resolution.type === 'battleship' || resolution.type === 'battleship-invalid';
   const isXo = resolution.type === 'xo';
   const isStale = resolution.type === 'stale-game';
-  const title = isSea
+  const title = resolution.type === 'chess' ? baseTitle + t(' · Шахматы', ' · Chess') : isSea
     ? baseTitle + ' · ' + t('Морской бой', 'Battleship')
     : isXo
       ? baseTitle + ' · ' + t('Крестики-нолики', 'Tic-Tac-Toe')
@@ -208,7 +212,8 @@ function entry(item) {
   li.classList.toggle('unread', !item.read);
   const action = document.createElement('button');
   action.type = 'button';
-  if (resolution.type === 'battleship') action.dataset.battleshipRoom = resolution.roomId;
+  if (resolution.type === 'chess') action.dataset.chessRoom = resolution.roomId;
+  else if (resolution.type === 'battleship') action.dataset.battleshipRoom = resolution.roomId;
   else if (resolution.type === 'battleship-invalid') action.dataset.battleshipInvalid = 'true';
   else if (resolution.type === 'xo') {
     action.dataset.xoRoom = resolution.roomId;
@@ -230,6 +235,18 @@ function entry(item) {
     const updatedInbox = !item.read;
     if (updatedInbox && !await request('read', item.id)) return;
     if (owner !== generation || !dialog.open) return;
+    if (resolution.type === 'chess' && client.nativeChess) {
+      const check=await callGameRoom(client,{game:'chess',action:'get',room:resolution.roomId},AbortSignal.timeout(10000));
+      if (owner !== generation || !dialog.open) return;
+      if (!check.ok || check.data.inviteId !== resolution.inviteId ||
+          !['waiting','playing','finished'].includes(check.data.status)) {
+        status.textContent=t('Приглашение уже закрыто или недоступно.', 'Invitation closed or unavailable.');
+        return;
+      }
+      dialog.close();
+      window.location.assign('chess.html?room='+resolution.roomId+'&invite='+resolution.inviteId);
+      return;
+    }
     if (resolution.type === 'battleship' && isUuid(resolution.roomId)) {
       if (resolution.exact && hasBattleshipSupport()) {
         const check = await callGameRoom(client, { action: 'get', game: 'battleship', room: resolution.roomId }, AbortSignal.timeout(10000));

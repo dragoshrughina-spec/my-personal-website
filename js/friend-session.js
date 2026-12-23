@@ -73,7 +73,7 @@ export async function friendsRpc(client, name, args, signal) {
 
 const ROOM_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROOM_CODE_RE = /^[0-9]{6}$/;
-const ROOM_GAMES = new Set(['xo', 'battleship']);
+const ROOM_GAMES = new Set(['xo', 'battleship', 'chess']);
 const ROOM_ACTIONS = new Set(['create', 'join', 'invite', 'accept', 'decline', 'cancel', 'get']);
 const ROOM_STORAGE_PREFIX = 'dragos.gameRoom.v1.';
 const KNOWN_ROOM_CODES = new Set([
@@ -177,6 +177,7 @@ export async function callGameRoom(client, params, signal) {
     return { ok: false, data: null, code: 'INVALID_REQUEST', rpcMissing: false };
   }
   const args = { p_action: action, p_game: game };
+  if (game === 'chess' && params.control) args.p_control = params.control;
   const room = params?.room ?? params?.p_room;
   const peer = params?.peer ?? params?.p_peer;
   const code = params?.code ?? params?.p_code;

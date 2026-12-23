@@ -403,6 +403,7 @@ export function initFriendsPage({
     accountLink: byId('friendsAccountLink'),
     resumeBar: byId('friendsResumeMatch'),
     battleshipInvites: byId('battleshipInvites'),
+    chessInvites: byId('chessInvites'),
     filterBtns: [...root.querySelectorAll('[data-friends-filter]')],
     sections: [...root.querySelectorAll('.friends-section[data-section]')],
     friendsListStatus: byId('friendsListStatus'),
@@ -593,9 +594,19 @@ export function initFriendsPage({
   }
 
   function renderGameSelectors() {
+    const games = [...IMPLEMENTED_GAMES];
+    if (state.sessionClient?.nativeChess) {
+      games.push({id:'chess', icon:'♟', name:t('Шахматы', 'Chess'),
+        description:t('5 минут на игрока. Приглашение на 10 минут.', '5 minutes per player. Invitation lasts 10 minutes.')});
+      const hint = dom.quickInviteForm?.querySelector('.friends-hint');
+      const notice = dom.quickInviteForm?.querySelector('.friends-notice-box');
+      if (hint) hint.textContent = t('Выбери друга и игру.', 'Select a friend and game.');
+      if (notice) notice.textContent = t('Срок приглашения в X/O — 15 минут, в шахматы — 10 минут (5+0).',
+        'Invitations last 15 minutes for Tic-Tac-Toe and 10 minutes for chess (5+0).');
+    }
     if (dom.inviteGameSelect) {
       dom.inviteGameSelect.replaceChildren(
-        ...IMPLEMENTED_GAMES.map(game =>
+        ...games.map(game =>
           createEl(doc, 'option', { attrs: { value: game.id }, text: `${game.icon} ${game.name}` })
         )
       );
@@ -603,7 +614,7 @@ export function initFriendsPage({
 
     if (dom.inviteDialogGames) {
       dom.inviteDialogGames.replaceChildren(
-        ...IMPLEMENTED_GAMES.map((game, index) => {
+        ...games.map((game, index) => {
           const input = createEl(doc, 'input', {
             type: 'radio',
             attrs: { name: 'gameId', value: game.id, checked: index === 0 },
@@ -1185,6 +1196,29 @@ export function initFriendsPage({
     return callFriendsApi(state.api, 'createGameInvite', friendUserId, gameId);
   }
 
+  async function sendChessInvite(peer, epoch) {
+    if (!state.sessionClient?.nativeChess) throw new FriendsApiError('INVALID_GAME');
+    const result = await callGameRoom(state.sessionClient, {action:'invite', game:'chess', peer, control:'5+0'}, AbortSignal.timeout(12000));
+    if (state.destroyed || epoch !== state.authEpoch) return;
+    if (!result.ok) throw new FriendsApiError(result.code, localizeRoomError(result.code, t));
+    win.location.assign('chess.html?room=' + result.data.roomId);
+  }
+
+  function showChessInvites(items = []) {
+    if (!dom.chessInvites) return;
+    dom.chessInvites.replaceChildren();
+    dom.chessInvites.hidden = !items.length;
+    for (const item of items) {
+      if (!isRoomUuid(item.roomId) || !isRoomUuid(item.inviteId)) continue;
+      dom.chessInvites.append(createEl(doc, 'a', {
+        href:'chess.html?room='+item.roomId+'&invite='+item.inviteId,
+        dataset:{chessRoom:item.roomId},
+        text:t('Шахматы · ', 'Chess · ')+'@'+item.username+' · '+(item.outgoing
+          ? t('Ожидание', 'Waiting') : t('Открыть приглашение', 'Open invitation')),
+      }));
+    }
+  }
+
   function renderBattleshipInvites() {
     if (!dom.battleshipInvites) return;
     const generalLink = createEl(doc, 'a', {
@@ -1306,6 +1340,7 @@ export function initFriendsPage({
     state.incomingInvites = [];
     state.outgoingInvites = [];
     state.battleshipRooms = [];
+    showChessInvites();
     state.pendingXoLinkJoin = null;
     state.finishedRoomInviteIds.clear();
     state.restoredRoomAttempted = false;
@@ -1379,6 +1414,7 @@ export function initFriendsPage({
     state.incomingInvites = [];
     state.outgoingInvites = [];
     state.battleshipRooms = [];
+    showChessInvites();
     state.finishedRoomInviteIds.clear();
     state.restoredRoomAttempted = false;
     resetTransientUiState();
@@ -2146,7 +2182,7 @@ export function initFriendsPage({
       setStatus(dom.gameInvitesStatus, t('Загружаем игровые приглашения…', 'Loading game invitations…'));
     }
 
-    const [friendsRes, reqsRes, invitesRes, seaRooms] = await Promise.all([
+    const [friendsRes, reqsRes, invitesRes, seaRooms, chessItems] = await Promise.all([
       callFriendsApi(state.api, 'listFriends').then(
         value => ({ status: 'fulfilled', value }),
         reason => ({ status: 'rejected', reason })
@@ -2160,6 +2196,10 @@ export function initFriendsPage({
         reason => ({ status: 'rejected', reason })
       ),
       loadBattleshipRooms(),
+      state.sessionClient?.nativeChess
+        ? friendsRpc(state.sessionClient, 'chess_invitations', {}, AbortSignal.timeout(10000))
+          .then(res => Array.isArray(res.data) ? res.data : []).catch(() => [])
+        : [],
     ]);
 
     if (state.destroyed || actionEpoch !== state.authEpoch || token !== state.loadToken) return false;
@@ -2226,6 +2266,7 @@ export function initFriendsPage({
       }
     }
 
+    showChessInvites(chessItems);
     state.battleshipRooms = Array.isArray(seaRooms) ? seaRooms : [];
     renderBattleshipInvites();
     renderXoCodeUi();
@@ -2317,6 +2358,11 @@ export function initFriendsPage({
       state.authInitialized = true;
       state.authStatus = 'authenticated';
       state.currentAuthUserId = nextUserId;
+      const link = state.sessionClient?.takeLoginJoin?.('xo', nextUserId);
+      if (link && !state.pendingXoLinkJoin) {
+        state.pendingXoLinkJoin = link;
+        applyFilter('invites');
+      }
       state.accessDeniedCode = null;
       setStatus(dom.searchStatus, DEFAULT_SEARCH_PROMPT());
       scheduleDeferredRefresh(nextUserId);
@@ -2343,6 +2389,7 @@ export function initFriendsPage({
       return false;
     }
     state.sessionClient = client;
+    if (client.nativeChess) renderGameSelectors();
     state.authSubscription = observeFriendsAuth(client, handleAuthStateChange);
     return true;
   }
@@ -2489,6 +2536,7 @@ export function initFriendsPage({
     if (dom.quickInviteSubmit) dom.quickInviteSubmit.disabled = true;
     setStatus(dom.quickInviteStatus, t('Отправляем приглашение…', 'Sending invitation…'));
     try {
+      if (gameId === 'chess') return await sendChessInvite(friendUserId, actionEpoch);
       await createFriendXoInvite(friendUserId, gameId);
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
@@ -2537,6 +2585,7 @@ export function initFriendsPage({
     setStatus(dom.inviteDialogStatus, t('Отправляем приглашение…', 'Sending invitation…'));
 
     try {
+      if (gameId === 'chess') return await sendChessInvite(targetUser.userId, actionEpoch);
       await createFriendXoInvite(targetUser.userId, gameId);
       if (state.destroyed || actionEpoch !== state.authEpoch) return;
       setStatus(
