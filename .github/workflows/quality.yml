@@ -69,6 +69,8 @@ jobs:
           set -euo pipefail
           export PLAYWRIGHT_PATH="$RUNNER_TEMP/qa/node_modules/playwright/index.js"
           node tests/chess-special-moves-v427.mjs
+          node tests/chess-board-visual-v427.mjs "$(command -v google-chrome)"
+          node tests/chess-draw-browser-v428.mjs "$(command -v google-chrome)"
           for lang in en ru; do
             CHESS_UI_LOCALE="$lang" node tests/chess-special-moves-browser-v427.mjs "$(command -v google-chrome)"
           done

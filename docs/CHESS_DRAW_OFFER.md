@@ -24,3 +24,11 @@ deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE
 ```
 
 Acceptance covers real PostgreSQL CAS with independent workers, clocks, duplicate acceptance, one PGN and unequal Elo, resignation races, the post-block permission recheck, a real local process restart, and a full HTTP handler with mock Auth/PostgREST in network-denied Deno. No real Preview accounts or remote service are required.
+
+## Combined preview checkpoint · 4.2.8
+
+The interface uses self-contained vector pieces, fixed square geometry and coordinates for either orientation. Online participants can offer, decline or accept through the existing match transport. The offline hotseat and servers that omit the capability flag do not offer these controls. The reviewed frontend snapshot is `782da69`; the earlier three hosted game results apply to the 4.2.7 build, not to a new draw negotiation.
+
+In isolated QA, two separate mobile browser sessions use the actual match handler: offer → opponent declines → reverse offer → opponent accepts. Both see the agreement result and PGN. Further tests cover PostgreSQL settlement, simultaneous updates, running clocks, block/participant checks and restart durability. Board layout and input are checked separately at 320, 390 and 1280 CSS px. Simulated mobile Chromium is not physical iPhone testing.
+
+The test project moved to Edge v15 and the owner-only mobile board was updated. No changes to production, public Pages, Firebase, SQL migrations or CORS were needed for this feature. **A real two-account draw against v15 remains unverified at this checkpoint**; the local tests are not hosted evidence. To accept it, both authorized seats in an authorized Preview room should independently see the offer; decline once, offer back, accept, reload both clients, and verify a single settlement and PGN `1/2-1/2`. Do not play moves in an owner's private match or reuse it for this test.

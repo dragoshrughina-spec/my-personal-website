@@ -11,8 +11,9 @@ const root=fileURLToPath(new URL('../../',import.meta.url));
 // An operator must explicitly name the reviewed UI; never bless an arbitrary HEAD.
 export const originalUI='4bcbf6c1fe2e6f62607f2212a0e657e110c97624';
 export const promotionUI='be3e27b59593ed15301fb75ca44c1b3d4587f690';
-export async function serve(sdkPath,reviewed=promotionUI){
-  assert.ok([originalUI,promotionUI].includes(reviewed));
+export const boardUI='782da6905fd1b021ce367bfc6d308cd60b38881e';
+export async function serve(sdkPath,reviewed=boardUI){
+  assert.ok([originalUI,promotionUI,boardUI].includes(reviewed));
   const sdk=await readFile(sdkPath);
   assert.equal(createHash('sha256').update(sdk).digest('hex'),'59d39487c3589843b410322d8a3d562ce022aba1e5ccb16898ef3fb2a0da2ecd','Supabase 2.117.2 UMD mismatch');
   execFileSync('git',['diff','--quiet',reviewed,'--','preview','js','games','css','*.html'],{cwd:root});
