@@ -16,7 +16,20 @@
 <header>DRAGOSVSEGDA Preview</header>
 
 <main class="panel on" id="account">
-  <h1>Мой аккаунт</h1>
+  <h1 data-en="My Account">Мой аккаунт</h1>
+  <p class="auth-invite-notice" id="authInviteNotice" role="status" aria-live="polite" hidden></p>
+  <section class="auth-invite-card" id="authInviteConfirm" hidden aria-labelledby="authInviteHeading">
+    <div class="auth-invite-head">
+      <h2 id="authInviteHeading" data-en="Room invitation">Приглашение в комнату</h2>
+      <span class="auth-invite-pill" id="authInviteGamePill"></span>
+    </div>
+    <p class="auth-invite-meta" id="authInviteMeta"></p>
+    <p class="auth-invite-copy" id="authInviteCopy"></p>
+    <div class="auth-invite-actions">
+      <button class="again player-btn-primary" id="authInviteContinue" type="button" hidden data-en="Continue to room">Перейти в комнату</button>
+      <button class="again player-btn-secondary" id="authInviteCancel" type="button" data-en="Cancel invitation">Отменить приглашение</button>
+    </div>
+  </section>
   <p id="accountStatus" role="status">Проверяем вход…</p>
   <p id="accountAccess" role="status" hidden></p>
   <section id="accountAuth" hidden aria-labelledby="authHeading">

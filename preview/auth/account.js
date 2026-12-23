@@ -1,8 +1,22 @@
 import { client } from './community-session.js';
-
 import { connectAvatarPicker, isProfileAvatar } from './avatar-picker.js';
+import { socialText as t } from './social-locale.js';
+import {
+  bindPendingInviteToUser,
+  buildSafeInviteDestination,
+  clearPendingInvite,
+  formatRemainingMinutes,
+  formatShortRoomId,
+  gameDisplayName,
+  inviteNoticeText,
+  loadPendingInvite,
+  parseAccountInvite,
+  savePendingInvite,
+  scrubInviteParamsFromUrl,
+} from './auth-invite-return.js';
 
 const returnTo = new URL('account.html', location.href).href;
+const inviteStorage = (() => { try { return window.sessionStorage; } catch { return null; } })();
 const { auth } = client;
 const status = document.getElementById('accountStatus');
 const profileForm = document.getElementById('communityProfile');
@@ -141,6 +155,15 @@ const expired = 'Ссылка истекла, уже использована и
 const registrationSent = 'Если адрес подходит для регистрации, придёт письмо для подтверждения. Если аккаунт уже есть, войди привычным способом или восстанови пароль.';
 const resetSent = 'Если для этого адреса доступно восстановление, придёт письмо. Открой его в том же браузере, где запросил восстановление.';
 
+const inviteNotice = document.getElementById('authInviteNotice');
+const inviteCard = document.getElementById('authInviteConfirm');
+const inviteHeading = document.getElementById('authInviteHeading');
+const inviteGamePill = document.getElementById('authInviteGamePill');
+const inviteMeta = document.getElementById('authInviteMeta');
+const inviteCopy = document.getElementById('authInviteCopy');
+const inviteContinueBtn = document.getElementById('authInviteContinue');
+const inviteCancelBtn = document.getElementById('authInviteCancel');
+
 let mode = 'login';
 let busy = false;
 let recovering = false;
@@ -148,6 +171,121 @@ let recoveryUserId;
 let callbackPending = callbackPresent;
 let currentSession;
 let recoveryBusy = false;
+let pendingInvite = null;
+
+function showInviteNotice(message) {
+  if (!inviteNotice) return;
+  inviteNotice.textContent = message || '';
+  inviteNotice.hidden = !message;
+}
+
+function clearInviteState(noticeMessage = '') {
+  pendingInvite = null;
+  clearPendingInvite(inviteStorage);
+  if (inviteCard) inviteCard.hidden = true;
+  if (noticeMessage) showInviteNotice(noticeMessage);
+}
+
+function renderInviteCard() {
+  if (!inviteCard) return;
+  if (recovering) {
+    inviteCard.hidden = true;
+    return;
+  }
+  const loaded = loadPendingInvite(inviteStorage, Date.now(), profileUser?.id);
+  if (!loaded.ok) {
+    pendingInvite = null;
+    inviteCard.hidden = true;
+    if (loaded.reason === 'EXPIRED' || loaded.reason === 'ACCOUNT_MISMATCH') {
+      showInviteNotice(inviteNoticeText(loaded.reason));
+    }
+    return;
+  }
+  pendingInvite = loaded.invite;
+  const signedIn = Boolean(profileUser);
+  if (inviteHeading) {
+    inviteHeading.textContent = signedIn
+      ? t('Подтверди вход в комнату', 'Confirm room invitation')
+      : t('Приглашение в игровую комнату', 'Room invitation');
+  }
+  if (inviteGamePill) inviteGamePill.textContent = gameDisplayName(pendingInvite.game);
+  if (inviteMeta) {
+    const shortRoom = formatShortRoomId(pendingInvite.roomId);
+    const ttl = formatRemainingMinutes(pendingInvite.expiresAt);
+    inviteMeta.textContent = signedIn
+      ? `${pendingInvite.path} · #${shortRoom} · ${t('код', 'code')} ${pendingInvite.code} · ${ttl}`
+      : `${pendingInvite.path} · #${shortRoom} · ${ttl}`;
+  }
+  if (inviteCopy) {
+    inviteCopy.textContent = signedIn
+      ? t(
+          'Автоматический вход отключён. Нажми «Перейти в комнату», чтобы открыть игру и подтвердить подключение к этой комнате.',
+          'Automatic join is disabled. Press “Continue to room” to open the game and confirm joining this exact room.'
+        )
+      : t(
+          'Войди в аккаунт ниже, чтобы перейти к подтверждению входа в эту комнату.',
+          'Sign in below to confirm joining this exact room.'
+        );
+  }
+  if (inviteContinueBtn) {
+    inviteContinueBtn.textContent = t('Перейти в комнату', 'Continue to room');
+    inviteContinueBtn.hidden = !signedIn;
+  }
+  if (inviteCancelBtn) {
+    inviteCancelBtn.textContent = t('Отменить приглашение', 'Cancel invitation');
+  }
+  inviteCard.hidden = false;
+}
+
+const incomingInvite = parseAccountInvite(initialUrl.search, initialUrl.hash);
+scrubInviteParamsFromUrl();
+if (incomingInvite?.status === 'recovery_blocked' || recoveryCallback) {
+  clearInviteState();
+} else if (incomingInvite?.status === 'invalid') {
+  clearInviteState(inviteNoticeText(incomingInvite.reason));
+} else if (incomingInvite?.status === 'ok') {
+  savePendingInvite(inviteStorage, incomingInvite.invite);
+  pendingInvite = incomingInvite.invite;
+  showInviteNotice('');
+} else {
+  const existingInvite = loadPendingInvite(inviteStorage);
+  if (existingInvite.ok) {
+    pendingInvite = existingInvite.invite;
+  } else if (existingInvite.reason === 'EXPIRED') {
+    showInviteNotice(inviteNoticeText('EXPIRED'));
+  }
+}
+
+if (inviteContinueBtn) {
+  inviteContinueBtn.onclick = () => {
+    if (recovering || !profileUser) return;
+    const loaded = loadPendingInvite(inviteStorage, Date.now(), profileUser.id);
+    if (!loaded.ok) {
+      clearInviteState(inviteNoticeText(loaded.reason === 'ACCOUNT_MISMATCH' ? 'ACCOUNT_MISMATCH' : 'EXPIRED'));
+      return;
+    }
+    const dest = buildSafeInviteDestination(loaded.invite, Date.now(), profileUser.id);
+    if (!dest) {
+      clearInviteState(inviteNoticeText('EXPIRED'));
+      return;
+    }
+    clearPendingInvite(inviteStorage);
+    pendingInvite = null;
+    inviteCard.hidden = true;
+    location.assign(dest);
+  };
+}
+
+if (inviteCancelBtn) {
+  inviteCancelBtn.onclick = () => {
+    clearInviteState();
+    showInviteNotice('');
+  };
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) renderInviteCard();
+});
 
 function changeMode(next) {
   mode = next;
@@ -217,7 +355,25 @@ function renderSession(session) {
   recoveryForm.hidden = true;
   signOut.hidden = !user;
   status.textContent = user ? 'Вход выполнен. ' + (user.email || '') : '';
-  if (user && previousId === user.id) return;
+  if (!user) {
+    if (previousId) {
+      clearInviteState();
+    } else {
+      const current = loadPendingInvite(inviteStorage);
+      if (current.ok && current.invite.boundUserId !== null) {
+        clearInviteState();
+      }
+    }
+  } else {
+    const bound = bindPendingInviteToUser(inviteStorage, user.id);
+    if (!bound.ok && (bound.reason === 'EXPIRED' || bound.reason === 'ACCOUNT_MISMATCH')) {
+      clearInviteState(inviteNoticeText(bound.reason));
+    }
+  }
+  if (user && previousId === user.id) {
+    renderInviteCard();
+    return;
+  }
   const request = ++accessRequest;
   profileUser = user;
   loadedProfile = false;
@@ -228,6 +384,7 @@ function renderSession(session) {
   profileSubmit.disabled = true;
   access.hidden = !user;
   access.textContent = '';
+  renderInviteCard();
   if (user) setTimeout(() => {
     if (request !== accessRequest) return;
     showAccess(request);
@@ -327,6 +484,7 @@ async function finishCallback() {
   if (recoveredUser && currentSession?.user.id === recoveredUser.id) {
     recovering = true;
     recoveryUserId = recoveredUser.id;
+    clearInviteState();
     status.textContent = 'Задай новый пароль для аккаунта.';
     recoveryForm.hidden = false;
     return;
@@ -360,6 +518,7 @@ emailForm.onsubmit = async event => {
       if (!data?.session) changeMode('login');
       emailStatus.textContent = data?.session ? '' : registrationSent;
     } else {
+      clearInviteState();
       const { error } = await auth.resetPasswordForEmail(address, { redirectTo: recoveryUrl.href });
       if (error && !['user_not_found', 'email_not_found'].includes(error.code)) throw error;
       emailStatus.textContent = resetSent;
@@ -389,6 +548,7 @@ recoveryForm.onsubmit = async event => {
     if (!recovering || currentSession?.user.id !== recoveryUserId) return;
     recovering = false;
     recoveryUserId = undefined;
+    clearInviteState();
     renderSession(currentSession);
     status.textContent = 'Пароль обновлён.';
   } catch (error) {
@@ -418,6 +578,7 @@ google.onclick = async () => {
 async function endSession() {
   if (signOut.disabled || cancelRecovery.disabled) return;
   signOut.disabled = cancelRecovery.disabled = true;
+  clearInviteState();
   try {
     const { error } = await auth.signOut({ scope: 'local' });
     if (error) throw error;

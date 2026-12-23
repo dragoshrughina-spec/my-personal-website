@@ -40,6 +40,21 @@
 <main class="panel on" id="account">
   <h1 id="accountHeading" data-en="My Profile">Мой профиль</h1>
 
+  <p class="auth-invite-notice" id="authInviteNotice" role="status" aria-live="polite" hidden></p>
+
+  <section class="auth-invite-card" id="authInviteConfirm" hidden aria-labelledby="authInviteHeading">
+    <div class="auth-invite-head">
+      <h2 id="authInviteHeading" data-en="Room invitation">Приглашение в комнату</h2>
+      <span class="auth-invite-pill" id="authInviteGamePill"></span>
+    </div>
+    <p class="auth-invite-meta" id="authInviteMeta"></p>
+    <p class="auth-invite-copy" id="authInviteCopy"></p>
+    <div class="auth-invite-actions">
+      <button class="again player-btn-primary" id="authInviteContinue" type="button" hidden data-en="Continue to room">Перейти в комнату</button>
+      <button class="again player-btn-secondary" id="authInviteCancel" type="button" data-en="Cancel invitation">Отменить приглашение</button>
+    </div>
+  </section>
+
   <section class="player-guest-card" id="guestAccountCard" hidden aria-labelledby="guestCardHeading">
     <div class="player-guest-head">
       <span class="player-guest-icon" aria-hidden="true">🐾</span>
@@ -48,12 +63,38 @@
         <p data-en="Set your emoji avatar, reserve a @username, add friends, and track real game stats. Guest mode stays available for public pages and bot matches.">Настрой эмодзи-аватар, закрепи @username, добавляй друзей и следи за реальной статистикой игр. Гостевой режим работает для публичных страниц и игр с ботом.</p>
       </div>
     </div>
+    <div class="account-hosted-auth" id="accountAuth" hidden>
+      <div class="account-auth-options" role="group" aria-label="Вход и регистрация" data-en-aria-label="Sign in and registration">
+        <button class="again" type="button" data-auth-mode="login" aria-pressed="true" data-en="Sign in">Вход</button>
+        <button class="again" type="button" data-auth-mode="register" aria-pressed="false" data-en="Sign up">Регистрация</button>
+        <button class="again" type="button" data-auth-mode="reset" aria-pressed="false" data-en="Forgot password?">Забыли пароль?</button>
+      </div>
+      <h3 id="authHeading" data-en="Sign in with email">Вход по почте</h3>
+      <form class="account-form" id="emailAuth" method="post">
+        <label><span data-en="Email">Электронная почта</span><input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+        <label id="emailPasswordLabel"><span data-en="Password">Пароль</span><input type="password" name="password" autocomplete="current-password" required></label>
+        <button class="again player-btn-primary" type="submit" data-en="Sign in">Войти</button>
+      </form>
+      <p id="emailAuthStatus" role="status" aria-live="polite"></p>
+    </div>
     <p id="guestStatus" role="status" aria-live="polite"></p>
     <div class="player-guest-actions">
       <button class="again" id="googleSignIn" type="button" hidden>Войти через Google</button>
       <a class="again player-btn-secondary" href="games.html" data-en="Play as guest">Играть как гость</a>
     </div>
   </section>
+
+  <form class="account-form auth-recovery-card" id="newPassword" method="post" aria-labelledby="newPasswordHeading" hidden>
+    <h2 id="newPasswordHeading" data-en="Set a new password">Новый пароль</h2>
+    <p class="auth-recovery-note" data-en="Password recovery runs separately from room invitations. Finish updating your password first.">Восстановление пароля выполняется отдельно от игровых приглашений. Сначала сохрани новый пароль.</p>
+    <label><span data-en="New password">Новый пароль</span><input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+    <label><span data-en="Repeat password">Повтори пароль</span><input type="password" name="confirmation" autocomplete="new-password" minlength="8" required></label>
+    <div class="auth-recovery-actions">
+      <button class="again player-btn-primary" type="submit" data-en="Save password">Сохранить пароль</button>
+      <button class="again player-btn-secondary" id="cancelRecovery" type="button" data-en="Cancel and sign out">Отмена и выход</button>
+    </div>
+    <p id="recoveryStatus" role="status" aria-live="polite"></p>
+  </form>
 
   <section class="player-hero" id="playerProfileHero" hidden aria-labelledby="playerDisplayName">
     <div class="player-hero-main">
