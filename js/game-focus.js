@@ -10,8 +10,12 @@ export function gameFocusSupported(nav={}){
   const ua=String(nav.userAgent||''),platform=String(nav.platform||''),ch=String(nav.userAgentData?.platform||'');
   if(/iPhone|iPad|iPod|iOS/i.test(ua+' '+platform+' '+ch))return false;
   if(/Macintosh|MacIntel|macOS/i.test(ua+' '+platform+' '+ch)&&Number(nav.maxTouchPoints)>1)return false;
-  if(/Android/i.test(ua+' '+ch))return true;
-  return !/Mobile|Windows Phone|IEMobile|BlackBerry|KaiOS|Opera Mini/i.test(ua);
+  const os=ua+' '+platform+' '+ch;
+  if(/Windows Phone|IEMobile|BlackBerry|BB10|KaiOS|Symbian|Series60|Tizen|webOS|Silk\/|Kindle|SMART-TV|HbbTV/i.test(os))return false;
+  if(/Android/i.test(os))return true;
+  if(nav.userAgentData?.mobile===true||/Mobi|Tablet|Phone|Opera Mini/i.test(os))return false;
+  // Unknown devices must not gain a mobile control just because they are not iOS.
+  return /Windows|Win32|Win64|Macintosh|MacIntel|macOS|X11|Linux|CrOS|Chrome OS|FreeBSD/i.test(os);
 }
 export function focusShortcut(e){
   if(e.defaultPrevented||e.repeat||e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return '';

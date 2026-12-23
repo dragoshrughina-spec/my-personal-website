@@ -24,3 +24,19 @@ html.game-focus-open,html.game-focus-open body{overflow:hidden}
   margin-block:0 .4rem;box-shadow:0 2px 6px #25162c25;
 }
 [data-game-focus]:fullscreen::backdrop{background:#faf7fc}
+/* In a short, wide viewport, place clocks/status/controls NEXT to (not above) chess.
+   Keep every room control available via vertical scroll and keep every rank visible at rest. */
+@media(orientation:landscape) and (min-width:600px) and (max-height:700px){
+  #nativeChess[data-game-focus-mode]{
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(13rem,min(39%,24rem));
+    grid-auto-flow:row;grid-auto-rows:max-content;align-content:start;align-items:start;gap:.3rem .75rem;
+  }
+  #nativeChess[data-game-focus-mode] > :not(#chessBoard){grid-column:2;min-width:0}
+  #nativeChess[data-game-focus-mode] > #chessBoard{
+    grid-area:1 / 1 / span 18 / 2;position:sticky;top:0;justify-self:center;align-self:start;
+    width:min(100%,calc(100vh - 1.7rem),44rem);width:min(100%,calc(100dvh - max(.5rem,env(safe-area-inset-top)) - max(.8rem,env(safe-area-inset-bottom)) - .25rem),44rem);
+    margin:0;
+  }
+  #nativeChess[data-game-focus-mode] > h2{display:none}
+  #nativeChess[data-game-focus-mode] .chess-actions{margin-top:0}
+}

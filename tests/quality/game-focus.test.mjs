@@ -6,7 +6,9 @@ test('only Android and desktop: iPhone/iPod, mobile/desktop iPad and other mobil
   {userAgent:'iPod touch Safari Mobile',platform:'iPod'},
   {userAgent:'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)',platform:'iPad',maxTouchPoints:5},
   {userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Safari/605',platform:'MacIntel',maxTouchPoints:5},
-  {userAgentData:{platform:'iOS'}},{userAgent:'Mozilla/5.0 (Mobile; KaiOS)'}
+  {userAgentData:{platform:'iOS'}},{userAgent:'Mozilla/5.0 (Mobile; KaiOS)'},
+  {userAgent:'Nokia E71; SymbianOS'},{userAgent:'Mozilla/5.0 (Linux; Tizen) SMART-TV'},
+  {userAgent:'Unknown',userAgentData:{platform:'Linux',mobile:true}},{userAgent:'unidentified browser'}
  ]) assert.equal(gameFocusSupported(nav),false);
  for(const nav of [{userAgent:'Mozilla/5.0 (Linux; Android 15) Mobile Safari',platform:'Linux',maxTouchPoints:5},
   {userAgent:'Mobile',userAgentData:{platform:'Android'}},
