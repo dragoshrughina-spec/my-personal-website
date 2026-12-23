@@ -9,7 +9,7 @@ export function socialText(ru, en) {
 const menuLabels = new Map([
   ['index.html', 'Home'], ['links.html', 'Links'], ['games.html', 'Games'],
   ['posts.html', 'Posts'], ['chats.html', 'Chats'], ['friends.html', 'Friends'],
-  ['pixel.html', 'Pixel Battle'], ['button.html', 'Button']
+  ['pixel.html', 'Pixel Battle'], ['button.html', 'Button'], ['chess.html', 'Chess']
 ]);
 
 export function localizeNavigation(doc) {

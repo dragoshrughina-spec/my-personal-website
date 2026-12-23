@@ -95,7 +95,7 @@ async function scenario(name,game,button,active,width) {
         await b.goto(origin+'/'+target+'.html');
         await b.waitForSelector('.account-entry[data-account-state="signed-in"]');
         assert.equal(await b.locator('html').getAttribute('lang'),'en');
-        assert.deepEqual(await b.locator('nav.dsv-nav-links a').allTextContents(),['Friends','Chats','Pixel Battle','Button','Games']);
+        assert.deepEqual(await b.locator('nav.dsv-nav-links a').allTextContents(),['Friends','Chats','Pixel Battle','Button','Games','Chess']);
       }
       console.log('PASS Multiplayer adapter EN menu, signed-in identity and lang');
     }

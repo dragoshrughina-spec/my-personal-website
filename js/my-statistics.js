@@ -216,9 +216,23 @@ function initProfileStatistics() {
     setTimeout(async () => {
       if (current !== version) return;
 
-      // 1) Chess card (reads local saved handles for this account + honest "Soon" for site rating)
+      // Read the signed-in player only. An unrated profile has no row in the local ledger.
+      const safeRpc = (name, args = {}) =>
+        friendsRpc(client, name, args).catch(() => ({ data: null, error: { code: 'UNAVAILABLE' } }));
+
+      const [buttonRes, xoRes, seaRes, ratingRes] = await Promise.all([
+        safeRpc('button_stats', {}),
+        safeRpc('friend_match_record', {}),
+        safeRpc('battleship', { p_action: 'stats' }),
+        client.roomAdmission === 'game_room' ? safeRpc('native_chess_rating') : null,
+      ]);
+      if (current !== version) return;
+
+
       if (cardNodes.chess) {
         const handles = readLocalChessHandles(userId, getChessStorage());
+        const rating = ratingRes?.error ? undefined : ratingRes?.data?.rating;
+        const rated = Number.isSafeInteger(rating);
         const chessMetrics = [
           {
             label: 'Chess.com',
@@ -232,33 +246,22 @@ function initProfileStatistics() {
           },
           {
             label: t('Рейтинг на сайте', 'Site rating'),
-            value: t('Скоро', 'Soon'),
-            muted: true,
+            value: rated ? String(rating) : rating === null ? t('Нет партий', 'Unrated') : t('Недоступен', 'Unavailable'),
+            muted: !rated,
           },
         ];
         renderCard(cardNodes.chess, {
           icon: '♟️',
           title: t('Шахматы', 'Chess'),
-          scope: t('Внешние профили', 'External profiles'),
+          scope: t('Личный рейтинг', 'Personal rating'),
           metrics: chessMetrics,
           note: handles.chesscom || handles.lichess
             ? t('Рейтинги Chess.com и Lichess открываются на странице шахмат.', 'Open Chess to view live Chess.com / Lichess ratings.')
-            : t('Привяжи Chess.com или Lichess на странице шахмат. Собственный рейтинг появится позже.', 'Link Chess.com or Lichess on the Chess page. Site rating is coming soon.'),
+            : t('Для игры на сайте внешние аккаунты не нужны.', 'No external accounts are needed to play here.'),
           href: 'chess.html',
           linkText: t('Профили и рейтинги →', 'Profiles & ratings →'),
         });
       }
-
-      // 2) Parallel server RPC reads for Button, Tic-Tac-Toe (friends matches), and Battleship.
-      const safeRpc = (name, args = {}) =>
-        friendsRpc(client, name, args).catch(() => ({ data: null, error: { code: 'UNAVAILABLE' } }));
-
-      const [buttonRes, xoRes, seaRes] = await Promise.all([
-        safeRpc('button_stats', {}),
-        safeRpc('friend_match_record', {}),
-        safeRpc('battleship', { p_action: 'stats' }),
-      ]);
-      if (current !== version) return;
 
       const btn = parseButtonStats(buttonRes);
       if (cardNodes.button) {

@@ -115,13 +115,14 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
           if(data.path===link.path && withinLifetime(started,Date.now(),handoffLifetime)
               && await db.canResume(player,link) && sessions.get(sid)===player
               && withinLifetime(started,Date.now(),handoffLifetime)) {
-            return json({...player,loginJoin:link});
+            return json({...await db.identity(player),loginJoin:link});
           }
         }
-        return json(player);
+        return json(await db.identity(player));
       }
       // Prevent a stale page in a different tab from acting on a new cookie.
       if (req.headers['x-preview-player']!==player.id) return finish(401);
+      if (path==='/api/profile') return json(await db.updateProfile(player,data));
       if (path==='/api/chess') {
         try {
           if(data.action!=='wait')return json(await chess.command(player,data));
@@ -197,7 +198,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
     await once(server,'listening');
     origin=(lan?'https':'http')+'://'+host+':'+server.address().port;
   } catch(error) { clearInterval(heartbeat);pixels.close();await db.close(); throw error; }
-  const invitations=Object.fromEntries([...codes].map(([code,p])=>[p.username,code]));
+  const invitations=Object.fromEntries([...codes].map(([code,p])=>[p.fixture,code]));
   // The in-process harness can drive the owner RPC. Never an HTTP control.
   return {origin,invitations,streamCount:()=>pixels.count,
     async pixelControl(action,args){

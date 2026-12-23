@@ -9,6 +9,8 @@ import { migrations } from '../../tests/fixtures/friends-migrations.mjs';
 const files = new Set([...migrations,'20261216010000_pixel_battle.sql','20261217010000_pixel_realtime.sql','20261219200000_pixel_delivery_recovery.sql','20261220010000_battleship.sql']);
 const fixture = path => readFile(new URL('../../'+path,import.meta.url),'utf8');
 const allowed = new Map([
+  ['available_community_username',['candidate']],
+  ['community_account_can_participate',[]],['community_my_support_requests',[]],
   ['room_invites',[]],
   ['game_room',['p_action','p_game','p_room','p_peer','p_code','p_request']],
   ['battleship',['p_action','p_room','p_peer','p_request','p_revision','p_fleet','p_x','p_y']],
@@ -37,7 +39,10 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
   try {
     const reopening=disk&&(await readdir(chessDir)).includes('ready');
     if(reopening){
-      players=(await db.query("select user_id as id,username,display_name,avatar from public.community_profiles where username in ('alice','bobby','carol') order by username")).rows;
+      players=(await db.query(`select user_id as id,username,display_name,avatar,
+        coalesce(u.raw_user_meta_data->>'fixture',username) as fixture
+        from public.community_profiles p join auth.users u on u.id=p.user_id
+        where coalesce(u.raw_user_meta_data->>'fixture',username) in ('alice','bobby','carol') order by fixture`)).rows;
       if(players.length!==3)throw Error('Incomplete synthetic identities');
     }else{
     if(disk&&(await readdir(chessDir)).includes('postgres')&&(await db.query("select to_regclass('public.community_profiles') as base")).rows[0].base)throw Error('Unfinished fixture bootstrap; choose a new empty folder');
@@ -57,11 +62,45 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
     await prepareFixture?.(db);
     if(disk)await writeFile(disk.ready,'ready\n',{flag:'wx',mode:0o600});
     }
+    // Synthetic login slots must survive an editable username, including old fixtures.
+    for(const p of players){
+      p.fixture??=p.username;
+      await db.query("update auth.users set raw_user_meta_data=jsonb_build_object('fixture',$2::text) where id=$1",[p.id,p.fixture]);
+    }
   } catch (error) { await db.close();await disk?.unlock(); throw error; }
+
+  async function identity(player) {
+    const {rows}=await db.query(`select u.id,u.email_confirmed_at,p.username,p.display_name,p.avatar
+      from auth.users u join public.community_profiles p on p.user_id=u.id where u.id=$1`,[player.id]);
+    return rows[0];
+  }
+
+  async function updateProfile(player,values) {
+    const invalid={data:null,error:{code:'INVALID_REQUEST'}};
+    if(!values || Object.keys(values).length!==3 ||
+        !['display_name','username','avatar'].every(k=>typeof values[k]==='string' && values[k].trim()))return invalid;
+    try {
+      const saved=await db.transaction(async tx=>{
+        await tx.exec('set local role authenticated');
+        await tx.query("select set_config('test.uid',$1,true)",[player.id]);
+        const {rows}=await tx.query(`update public.community_profiles set display_name=$1,username=$2,avatar=$3
+          where user_id=auth.uid() returning display_name,username,avatar`,
+          [values.display_name.trim(),values.username,values.avatar]);
+        return rows[0];
+      });
+      if(!saved)return invalid;
+      Object.assign(player,saved);
+      return {data:saved,error:null};
+    } catch(e){return e.code==='23505'?{data:null,error:{code:'23505'}}:invalid;}
+  }
 
   // Only server-owned allowlists supply SQL identifiers. Actor comes exclusively
   // from the authenticated session, never from a request field or URL parameter.
   async function rpc(player,name,args) {
+    if(name==='native_chess_rating' && !Object.keys(args).length){
+      const {rows}=await db.query('select rating from private_community.native_chess_ratings where player=$1',[player.id]);
+      return {data:{rating:rows[0]?.rating??null},error:null};
+    }
     if (name==='battleship' && Array.isArray(args.p_fleet)) {
       args={...args,p_fleet:JSON.stringify(args.p_fleet)};
     }
@@ -150,5 +189,5 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
     service("select public.admin_pixel($1,'fixture',$2) as value",[action,JSON.stringify(args)]);
   let chess;
   try{chess=await persistentChess(db);}catch(e){await db.close();await disk?.unlock();throw e;}
-  return {players,rpc,chat,relay,control,canResume,chess,async close(){await chess.close();await db.close();await disk?.unlock();}};
+  return {players,rpc,chat,relay,control,identity,updateProfile,canResume,chess,async close(){await chess.close();await db.close();await disk?.unlock();}};
 }

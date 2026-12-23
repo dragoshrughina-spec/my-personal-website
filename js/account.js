@@ -6,7 +6,8 @@ import { socialText as t } from './social-locale.js';
 export function deriveVerificationFlags({ user = null, isOwner = false, canChat = false } = {}) {
   return {
     isOwner: isOwner === true,
-    emailConfirmed: Boolean(user?.email_confirmed_at),
+    emailConfirmed: typeof user?.email_confirmed_at === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T/.test(user.email_confirmed_at) && Number.isFinite(Date.parse(user.email_confirmed_at)),
     chatVerified: canChat === true,
   };
 }
