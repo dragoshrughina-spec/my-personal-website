@@ -1,3 +1,4 @@
+import { chessMatch } from "./chess-match.mjs";
 import { drainPixel, pixelConfig, pixelTicket } from "./pixel-relay.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { battleshipRoute } from "./battleship-relay.ts";
@@ -220,6 +221,17 @@ Deno.serve(async (request) => {
   };
   const params = new URL(request.url).searchParams;
   const mode = params.get("mode");
+  if (mode === "chess-match") {
+    // Prepared Preview candidate only. No UI or environment opt-in is changed here.
+    if (Deno.env.get("CHESS_HOSTED_PREVIEW") !== "1") return reply({error:"Disabled"},404);
+    if (request.method !== "POST") return reply({error:"POST required"},405);
+    if (!origin || !allowedOrigins.has(origin)) return reply({error:"Origin required"},403);
+    const token=actorToken(request);
+    if (!token) return reply({error:"Unauthorized"},401);
+    const {data,error}=await ownerDb.auth.getUser(token);
+    if (error || !data.user) return reply({error:"Unauthorized"},401);
+    return chessMatch(await readJson(request,512),data.user.id,relayRpc,reply);
+  }
   if (mode === "battleship-ticket" || mode === "battleship-move") {
     if (request.method !== "POST") return reply({error:"POST required"},405);
     if (!origin || !allowedOrigins.has(origin)) return reply({error:"Origin required"},403);
