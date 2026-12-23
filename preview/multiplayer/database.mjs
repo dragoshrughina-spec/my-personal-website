@@ -103,6 +103,22 @@ export async function createDatabase(engine,prepareFixture) {
     });
   }
 
+  // A single read for a just-authenticated login, never exposed as a lookup RPC.
+  // No game snapshot, peer data or seat reservation. Join repeats all checks.
+  async function canResume(player,link) {
+    return db.transaction(async tx=>{
+      await tx.query("select set_config('test.uid',$1,true)",[player.id]);
+      const result=await tx.query(`select exists (
+        select 1 from private_community.room_codes
+        where id=$1 and game=$2 and code=$3 and reserved and not cancelled
+          and guest is null and host<>auth.uid() and expires_at>clock_timestamp()
+          and private_community.friend_card(auth.uid()) is not null
+          and private_community.friend_card(host) is not null
+      ) as eligible`,[link.roomId,link.game,link.code]);
+      return result.rows[0].eligible;
+    });
+  }
+
   // Internal methods only. No admin or relay method is exposed through /api/rpc.
   const service=async(sql,args=[])=>db.transaction(async tx=>{
     await tx.exec('set local role service_role');
@@ -120,5 +136,5 @@ export async function createDatabase(engine,prepareFixture) {
   const control=(action,args)=>action==='cooldown'?
     service("select public.admin_pixel_cooldown('fixture',$1) as value",[JSON.stringify(args)]):
     service("select public.admin_pixel($1,'fixture',$2) as value",[action,JSON.stringify(args)]);
-  return {players,rpc,chat,relay,control,close:()=>db.close()};
+  return {players,rpc,chat,relay,control,canResume,close:()=>db.close()};
 }

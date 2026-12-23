@@ -1,5 +1,6 @@
-import { socialText as t } from './social-locale.js';
+import { socialText as t, localizeNavigation } from './social-locale.js';
 
+localizeNavigation(document);
 const entry = document.querySelector('.account-entry');
 let request = 0;
 let userId;

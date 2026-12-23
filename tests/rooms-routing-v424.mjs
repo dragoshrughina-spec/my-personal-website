@@ -10,13 +10,21 @@ const preview=await startPreview({engine:process.argv[2],port:0});
 const {origin,invitations}=preview;
 let browser;
 const errors=[];
+// Keep one interception layer per context throughout navigation. Changing page
+// routes while RPCs are in flight can dispatch the same request twice.
+const rpcHooks=new WeakMap();
 async function login(name){
   const context=await browser.newContext({locale:'en-US',serviceWorkers:'block'});
   context.setDefaultTimeout(12000);
   await context.route('**/*',route=>{
-    if(new URL(route.request().url()).origin===origin) return route.continue();
-    errors.push('external request');
-    return route.abort();
+    const url=new URL(route.request().url());
+    if(url.origin!==origin){
+      errors.push('external request');
+      return route.abort();
+    }
+    const hook=rpcHooks.get(context);
+    if(hook && url.pathname==='/api/rpc') return hook(route);
+    return route.continue();
   });
   const page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.name));
@@ -91,7 +99,7 @@ async function admissions(){
   // Faults are limited to the new admission request, all other calls hit PGlite.
   const calls=[];
   let fault;
-  await a.route(origin+'/api/rpc',route=>{
+  rpcHooks.set(a.context(),route=>{
     const {name,args}=route.request().postDataJSON();
     if(name==='battleship' && args.p_action==='create') calls.push('legacy');
     if(name!=='game_room' || args.p_action!=='invite') return route.continue();
@@ -124,7 +132,7 @@ async function admissions(){
   await click(a,'#cancel');
   await phase(a,'Game cancelled');
   console.log('PASS explicit legacy adapter: direct Battleship create and cancel on local SQL');
-  await a.unroute(origin+'/api/rpc');
+  rpcHooks.delete(a.context());
   await lateCancel(a,b,'friends','xo','#xoCreateCodeBtn','#xoCancelCodeBtn','#friendRoom[open]');
   await lateCancel(b,a,'games','xo','#createRoom','#leaveRoom','#netBoard button:enabled');
   await lateCancel(a,b,'battleship','battleship','#seaCreateCode','#seaCancelCode','#placement');
@@ -156,11 +164,11 @@ async function lateCancel(host,guest,page,game,create,cancel,active){
     }
     return route.continue();
   };
-  await host.route(origin+'/api/rpc',delay);
+  rpcHooks.set(host.context(),delay);
   const response=host.waitForResponse(r=>isCancel(r.request()));
   await host.click(cancel);
   assert.equal((await (await response).json()).error.message,'ROUND_CLOSED');
-  await host.unroute(origin+'/api/rpc',delay);
+  rpcHooks.delete(host.context());
   assert.equal(joined.roomId,roomId);
   await host.waitForSelector(active);
   const saved=await pointer();

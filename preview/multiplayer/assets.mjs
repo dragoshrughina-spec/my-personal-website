@@ -70,6 +70,7 @@ export async function assets(live=false) {
   cache.set('/js/pixel-network.js',await readFile(new URL('./pixel-network.js',import.meta.url)));
   cache.set('/js/realtime.js',await readFile(new URL('../../js/realtime.js',import.meta.url)));
   cache.set('/js/game-storage.js',await readFile(new URL('./game-storage.js',import.meta.url)));
+  cache.set('/js/join-return.js',await readFile(new URL('./join-return.js',import.meta.url)));
   cache.set('/login',login);
   cache.set('/login.js',await readFile(new URL('./login.js',import.meta.url)));
   cache.set('/js/community-session.js',await readFile(new URL('./client.js',import.meta.url)));
