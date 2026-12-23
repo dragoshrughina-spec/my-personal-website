@@ -49,4 +49,13 @@ try{
  const blocked=await make();await b.goto(url(blocked.roomId,blocked.inviteId));await pending(b).waitFor();await rpc(a,'friend_blocks',{p_action:'block',p_peer:target});
  await b.click('#netJoinConfirmBtn');await terminal(b);await b.reload();await terminal(b);
  assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);console.log('PASS friend-only rematch/decline, closed old link, genuine past deadline, block after display, reload after block. No information or board after denial.');
+ // Accepting directly on Friends is also an explicit action; the board still belongs on Games.
+ const cb=await rpc(c,'friends_mvp',{operation:'send',handle:'bobby'});await rpc(b,'friends_mvp',{operation:'respond',decision:'accept',target:cb.id});
+ const peer=target;
+ const cardInvite=await rpc(c,'game_room',{p_game:'xo',p_action:'invite',p_peer:peer,p_request:randomUUID()});
+ await b.goto(origin+'/friends.html');
+ const acceptCard=b.locator('#incomingGameInvites [data-invite-id="'+cardInvite.inviteId+'"] button').filter({hasText:/^Accept$/});
+ await acceptCard.click();await b.waitForURL(url(cardInvite.roomId,cardInvite.inviteId));await b.waitForSelector('#netBoard button');
+ const active=await get(c,cardInvite.roomId);assert.equal(active.status,'playing');assert.ok(await b.locator('#friendRoomDialog[open]').count()===0);assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);
+ console.log('PASS explicit acceptance on Friends opens the same active games.html board; no embedded Friends game.');
 }finally{await browser?.close();await preview.close();}

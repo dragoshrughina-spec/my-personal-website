@@ -49,7 +49,7 @@ async function check(tag,game){
     assert.equal(new URL(guest.url()).search,query);assert.equal((await inspect()).status,'waiting');
     if(game==='chess')await guest.locator('#chessConfirm button').first().click();
     else if(game==='battleship')await guest.locator('#accept').click();
-    else await rpc(guest,{p_action:'accept',p_game:game,p_room:r.roomId,p_request:randomUUID()});
+    else await guest.locator('#netJoinConfirmBtn').click();
     await host.waitForFunction(async ([game,id])=>(await(await import('/js/community-session.js')).client.rpc('game_room',
       {p_action:'get',p_game:game,p_room:id})).data.status!=='waiting',[game,r.roomId]);
     assert.deepEqual(admissions,['accept']);
