@@ -360,7 +360,8 @@ test('v4.2.4 game_room contract helpers parse/clean #join hash, preserve leading
   // Malformed #join hashes (missing UUID, bad digits, unknown game) are rejected cleanly.
   assert.equal(parseJoinHash('#join=xo.not-a-uuid.004219').ok, false);
   assert.equal(parseJoinHash('#join=xo..004219').ok, false);
-  assert.equal(parseJoinHash(`#join=chess.${ROOM_1}.004219`).ok, false);
+  assert.equal(parseJoinHash(`#join=unknown.${ROOM_1}.004219`).ok, false);
+  assert.deepEqual(parseJoinHash(`#join=chess.${ROOM_1}.004219`), {ok:true, game:'chess',roomId:ROOM_1,code:'004219'});
   assert.equal(parseJoinHash(`#join=xo.${ROOM_1}.12345`).ok, false);
   assert.equal(parseJoinHash('#game'), null);
 

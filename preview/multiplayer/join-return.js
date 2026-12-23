@@ -2,6 +2,7 @@
 import {isRoomCode,isRoomUuid,parseJoinHash} from '../../js/friend-session.js';
 
 const routes = [
+  {path:'/chess.html', search:'?from=chess', game:'chess'},
   {path:'/friends.html', search:'?from=friends', game:'xo'},
   {path:'/games.html', search:'?from=games', game:'xo'},
   {path:'/battleship.html', search:'?from=battleship', game:'battleship'}

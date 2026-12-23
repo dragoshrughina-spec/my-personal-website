@@ -97,6 +97,25 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
   // Only server-owned allowlists supply SQL identifiers. Actor comes exclusively
   // from the authenticated session, never from a request field or URL parameter.
   async function rpc(player,name,args) {
+    if(name==='game_room' && args.p_game==='chess')return chess.room(player,args);
+    if(name==='chess_invitations' && !Object.keys(args).length){
+      const data=await db.transaction(async tx=>{
+        await tx.query("select set_config('test.uid',$1,true)",[player.id]);
+        const {rows}=await tx.query(`select c.id as "roomId",c.state->>'inviteId' as "inviteId",
+          c.host=auth.uid() as outgoing, p.username
+          from private_community.native_chess_rooms c
+          join private_community.friend_links f on f.id::text=c.state->>'link' and f.accepted_at is not null
+          join public.community_profiles p on p.user_id=case when c.host=auth.uid()
+            then (c.state->>'invited')::uuid else c.host end
+          where auth.uid() in (c.host,(c.state->>'invited')::uuid)
+            and private_community.friend_card(auth.uid()) is not null
+            and private_community.friend_card(p.user_id) is not null
+            and c.state->>'status'='waiting' and to_timestamp((c.state->>'created')::float8/1000)>now()-interval '10 minutes'
+          order by c.state->>'created' desc`);
+        return rows;
+      });
+      return {data,error:null};
+    }
     if(name==='native_chess_rating' && !Object.keys(args).length){
       const {rows}=await db.query('select rating from private_community.native_chess_ratings where player=$1',[player.id]);
       return {data:{rating:rows[0]?.rating??null},error:null};
@@ -122,6 +141,18 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
         const rows = await tx.query('select public.'+name+'('+params+') as data',Object.values(args));
         return rows.rows[0].data ?? null;
       });
+      if(name==='friend_notifications' && data?.items?.length){
+        // Enrich only events already returned to this authenticated recipient.
+        const {rows}=await db.query(`select n.id,c.id as "roomId",n.source_id as "inviteId"
+          from private_community.friend_notifications n join private_community.native_chess_rooms c
+            on n.source_id::text=c.state->>'inviteId'
+          where n.recipient=$1 and n.kind like 'game_%' and
+            $1 in (c.host,(c.state->>'invited')::uuid) and n.actor in (c.host,(c.state->>'invited')::uuid)`,[player.id]);
+        for(const item of data.items){
+          const hit=rows.find(n=>n.id===item.id);
+          if(hit)Object.assign(item,{game:'chess',roomId:hit.roomId,inviteId:hit.inviteId});
+        }
+      }
       return {data,error:null};
     } catch (error) {
       if (error.code==='P0001' && /^[A-Za-z_]{1,64}$/.test(error.message)) {
@@ -159,6 +190,15 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
   async function canResume(player,link) {
     return db.transaction(async tx=>{
       await tx.query("select set_config('test.uid',$1,true)",[player.id]);
+      if(link.game==='chess'){
+        const {rows}=await tx.query(`select exists(select from private_community.native_chess_rooms
+          where id=$1 and state->>'code'=$2 and state->>'status'='waiting' and guest is null
+          and host<>auth.uid() and private_community.friend_card(auth.uid()) is not null
+          and private_community.friend_card(host) is not null
+          and to_timestamp((state->>'created')::float8/1000)>now()-interval '10 minutes') as ok`,
+          [link.roomId,link.code]);
+        return rows[0].ok;
+      }
       const result=await tx.query(`select exists (
         select 1 from private_community.room_codes
         where id=$1 and game=$2 and code=$3 and reserved and not cancelled

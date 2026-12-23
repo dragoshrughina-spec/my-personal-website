@@ -9,7 +9,7 @@ const sea=xo.replace('xo','battleship');
 
 test('each login tag owns exactly one path and game, leading zeros preserved',()=>{
   for(const [path,game,fragment] of [['/friends.html','xo',xo],['/games.html','xo',xo],
-      ['/battleship.html','battleship',sea]]){
+      ['/battleship.html','battleship',sea],['/chess.html','chess',xo.replace('xo','chess')]]){
     const search=loginLocation(path).slice('/login'.length);
     const expected={game,path,roomId,code:'000034'};
     assert.deepEqual(invitation(search,fragment),expected);

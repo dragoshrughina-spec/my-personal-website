@@ -1,5 +1,6 @@
 // Private tables on the same local PGlite connection; never exposed by public RPC.
 import {chessRooms} from './chess-rooms.mjs';
+import {authorize,admit,notifyFriend,parseAdmission} from './chess-admission.mjs';
 export const schema=`
 create table if not exists private_community.native_chess_rooms (
  id uuid primary key, host uuid not null references public.community_profiles(user_id) on delete cascade,
@@ -29,21 +30,19 @@ export async function persistentChess(db) {
   // This process owns the database. Serialize commands, publish notifications only after commit.
   // On any persistence error abandon the possibly advanced in-memory view until restart.
   let tail=Promise.resolve(),failed=false,closed=false;
-  async function execute(user,d){
+  async function execute(user,d,shared){
     if(closed||failed)throw Error('unavailable');
     let outcome,logicError,committed=[];
     try{
       await db.transaction(async tx=>{
-        const pair=core.admission(user,d);
-        if(pair){
-          const blocked=(await tx.query(`select exists(select from private_community.friend_blocks
-            where ((blocker=$1 and peer=$2) or (blocker=$2 and peer=$1))
-              and (lifted_at is null or ($3::boolean=false and blocked_at>=to_timestamp($4::double precision/1000)))) as v`,
-            [pair.a,pair.b,!!pair.joining,pair.created])).rows[0].v;
-          if(blocked&&pair.joining){logicError=Error('unavailable');return;}
-          if(blocked)core.block(pair.id);
+        try{
+          await authorize(tx,core,user,d);
+          outcome=await admit(tx,core,user,d,shared);
+        }catch(e){
+          if(!['NOT_FOUND','INVALID_REQUEST','PROFILE_REQUIRED','REQUEST_CONFLICT','CODE_UNAVAILABLE',
+              'ROUND_CLOSED','already','ended','rate','stale','move','unavailable'].includes(e.message))throw e;
+          logicError=e;
         }
-        try{outcome=core.command(user,d);}catch(e){logicError=e;}
         for(const id of dirty){
           const s=core.saved(id),prev=revisions.get(id);
           const ans=prev===undefined?
@@ -55,6 +54,7 @@ export async function persistentChess(db) {
             if(once.rows.length!==1)throw Error('result already applied');
             for(const player of [s.w,s.b])await tx.query('insert into private_community.native_chess_ratings(player,rating) values($1,$2) on conflict(player) do update set rating=excluded.rating',[player,core.rating(player)]);
           }
+          await notifyFriend(tx,s);
           committed.push([id,s.rev]);
         }
       });
@@ -63,7 +63,26 @@ export async function persistentChess(db) {
     if(logicError)throw logicError;
     return outcome;
   }
-  function command(user,d){const op=tail.then(()=>execute(user,d));tail=op.catch(()=>{});return op;}
+  function enqueue(user,d,shared){
+    const op=tail.then(()=>execute(user,d,shared));
+    tail=op.catch(()=>{});
+    return op;
+  }
+  function command(user,d){
+    if(!['me','create','join','cancel','move','resign','snapshot'].includes(d.action))throw Error('unavailable');
+    return enqueue(user,d,false);
+  }
+  async function room(user,args){
+    try{return {data:await enqueue(user,parseAdmission(args),true),error:null};}
+    catch(e){
+      if(e.message==='rate'||e.message==='CODE_UNAVAILABLE'||(args.p_action==='join' && e.message==='unavailable')){
+        return {data:{error:e.message==='rate'?'RATE_LIMITED':'CODE_UNAVAILABLE'},error:null};
+      }
+      const known=['REQUEST_CONFLICT','PROFILE_REQUIRED','INVALID_REQUEST','NOT_FOUND','ROUND_CLOSED'];
+      return {data:null,error:{code:'P0001',message:known.includes(e.message)?e.message:
+        e.message==='already'?'INVITE_PENDING':'UNAVAILABLE'}};
+    }
+  }
   async function wait(user,d,signal){
     const view=await command(user,{action:'snapshot',room:d.room});
     if(view.revision!==d.revision||!['playing','waiting'].includes(view.status))return view;
@@ -78,5 +97,5 @@ export async function persistentChess(db) {
     if(closed||signal.aborted)throw Error('unavailable');
     return command(user,{action:'snapshot',room:view.id});
   }
-  return {command,wait,async close(){closed=true;for(const set of listeners.values())for(const fn of [...set])fn();await tail;core.close();}};
+  return {command,room,wait,async close(){closed=true;for(const set of listeners.values())for(const fn of [...set])fn();await tail;core.close();}};
 }
