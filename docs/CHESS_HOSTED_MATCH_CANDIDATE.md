@@ -53,3 +53,5 @@ deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE
    dependency chain, deploy the approved artifact, enable the flag, and run two real
    test accounts through the whole UI. Then explicitly decide whether to release.
    A passing mock or isolated PostgreSQL run is not a hosted PASS.
+
+Update: see [4.2.7 admission and isolated acceptance](CHESS_HOSTED_427.md) for work after the original match-only candidate.

@@ -57,7 +57,7 @@ export async function friendsRpc(client, name, args, signal) {
       throw denied();
     }
     pending.throwIfAborted();
-    const query = client.rpc(name, args);
+    const query = client.rpc(name === 'friend_notifications' && client.chessAdmission === 'chess_room' ? 'chess_friend_notifications' : name, args);
     // PostgREST builders start fetch lazily. Bind this request to the checked
     // token so a later SDK lookup cannot substitute the next account's JWT.
     if (session.access_token) query.setHeader('Authorization', 'Bearer ' + session.access_token);
@@ -210,7 +210,7 @@ export async function callGameRoom(client, params, signal) {
   }
 
   try {
-    const response = await friendsRpc(client, 'game_room', args, signal);
+    const response = await friendsRpc(client, game === 'chess' && client.chessAdmission === 'chess_room' ? 'chess_room' : 'game_room', args, signal);
     const data = response?.data;
     const error = response?.error;
     if (error) {

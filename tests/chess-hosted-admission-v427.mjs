@@ -7,9 +7,9 @@ import {install,value,alice,bobby,carol,david,unconfirmed} from './fixtures/room
 import {chessMatch} from '../supabase/functions/site-posts/chess-match.mjs';
 await withLocalPostgres(process.argv[2],process.argv[3],async(db,a,b)=>{
   await install(db);
-  for (const file of ['20261223000000_native_chess_match','20261224010000_native_chess_admission']) await db.query(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
+  for (const file of ['20261223000000_native_chess_match','20261224010000_native_chess_admission','20261224011000_native_chess_wakeup']) await db.query(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
   async function as(conn,user){await conn.query('reset role');await conn.query('set role authenticated');await conn.query("select set_config('test.uid',$1,false)",[user]);}
-  const room=(c,action,{id,peer,code,request=action==='get'?null:randomUUID(),control}={})=>value(c,'select public.chess_room($1,$2,$3,$4,$5,$6,$7)',[action,'chess',id,peer,code,request,control]);
+  const room=(c,action,{id,peer,code,request=action==='get'?null:randomUUID(),control}={})=>value(c,'select public.chess_room($1,$2,$3,$4,$5,$6,$7)',[action,'chess',id,peer,code==null?null:JSON.stringify(code),request,control]);
   const home=c=>value(c,'select public.chess_home()'),inbox=c=>value(c,'select public.chess_invitations()');
   const move=(actor,args)=>chessMatch(args,actor,async(name,params)=>{
     try{return {data:await value(db,'select public.'+name+'('+Object.keys(params).map((_,i)=>'$'+(i+1)).join(',')+')',Object.values(params))};}
@@ -21,6 +21,7 @@ await withLocalPostgres(process.argv[2],process.argv[3],async(db,a,b)=>{
   assert.match(r.code,/^\d{6}$/);assert.equal(r.seat,1);assert.equal((await room(a,'create',{control:'3+2',request:req})).replayed,true);
   assert.equal((await home(a)).room.roomId,r.roomId);
   await as(a,carol);await as(b,bobby);await assert.rejects(room(a,'get',{id:r.roomId}),/NOT_FOUND/);
+  assert.equal((await room(a,'join',{code:Number(r.code)})).error,'CODE_UNAVAILABLE');
   const [one,two]=await Promise.all([room(a,'join',{id:r.roomId,code:r.code}),room(b,'join',{id:r.roomId,code:r.code})]);
   assert.deepEqual([one.status??one.error,two.status??two.error].sort(),['CODE_UNAVAILABLE','playing']);
   const black=one.status?carol:bobby;
@@ -32,8 +33,10 @@ await withLocalPostgres(process.argv[2],process.argv[3],async(db,a,b)=>{
   assert.equal((await home(a)).room.status,'finished');assert.equal((await home(a)).rating,1212);
   console.log('PASS code creation/replay, two-client race, canonical server move, reload, resignation and native Elo');
   await db.query('insert into private_community.friend_links(sender,recipient,accepted_at) values($1,$2,now())',[alice,david]);
-  await as(b,david);const fr=await room(a,'invite',{peer:david,control:'10+0'});
-  assert.ok(fr.inviteId);assert.equal(fr.code,undefined);assert.equal((await inbox(b))[0].username,'alice');
+  await as(b,david);assert.equal(await value(b,'select count(*)::int from public.chess_wakeups'),0);const fr=await room(a,'invite',{peer:david,control:'10+0'});
+  assert.equal(await value(b,'select player from public.chess_wakeups'),david);assert.equal(await value(b,'select count(*)::int from public.chess_wakeups'),1);assert.ok(fr.inviteId);assert.equal(fr.code,undefined);assert.equal((await inbox(b))[0].username,'alice');
+  const notices=await value(b,"select public.chess_friend_notifications('list')");
+  assert.ok(notices.items.some(item=>item.game==='chess'&&item.roomId===fr.roomId&&item.inviteId===fr.inviteId));
   const reserved=await value(db,'select code from private_community.room_codes where id=$1',[fr.roomId]);
   assert.equal((await room(b,'join',{id:fr.roomId,code:reserved})).error,'CODE_UNAVAILABLE');
   assert.equal((await home(b)).room,null);assert.equal((await room(b,'get',{id:fr.roomId})).status,'waiting');

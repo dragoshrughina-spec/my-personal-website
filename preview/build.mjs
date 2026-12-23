@@ -109,6 +109,10 @@ if (process.argv.includes('--rooms-check')) {
   assets['js/rooms-hosted-check.js']=await read('preview/rooms/check.js');
   assets['account.html']=assets['account.html'].replace('</header>',' <a href="rooms-check.html">Тест комнат</a></header>');
 }
+if (process.argv.slice(3).includes('--chess-check')) {
+  const {addChessAssets}=await import('./chess-hosted-assets.mjs');
+  await addChessAssets(assets,read);
+}
 for (const [path, content] of Object.entries(assets)) {
   if ((path !== 'js/preview-config.js' && content.includes(production))
       || /https?:\/\/(?:[\w.-]+\.)?(?:firebaseio\.com|firebasedatabase\.app|cloudinary\.com|dragosvsegda\.online)\b/i.test(content)) {
@@ -120,5 +124,6 @@ if ((await readdir(output)).length) {
   throw new Error('Use an empty preview output directory.');
 }
 await mkdir(join(output, 'js'));
+if (assets['js/vendor/chess-1.4.0.mjs']) await mkdir(join(output,'js/vendor'));
 await mkdir(join(output, 'css'));
 await Promise.all(Object.entries(assets).map(([path, content]) => writeFile(join(output, path), content)));

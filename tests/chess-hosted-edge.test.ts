@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 Deno.test("chess-match is opt-in; actor comes only from verified Supabase Auth",async()=>{
-  Deno.env.set("SUPABASE_URL","https://isolated.invalid");
+  Deno.env.set("SUPABASE_URL","https://udsvbdusippbtoppkteq.supabase.co");
   Deno.env.set("SUPABASE_ANON_KEY","fixture-anon");
   Deno.env.set("SUPABASE_SERVICE_ROLE_KEY","fixture-service");
   Deno.env.delete("CHESS_HOSTED_PREVIEW");
@@ -13,7 +13,7 @@ Deno.test("chess-match is opt-in; actor comes only from verified Supabase Auth",
     Object.defineProperty(Deno,"serve",{configurable:true,value:(f:typeof handler)=>{handler=f;}});
     globalThis.fetch=async(input,init)=>{
       const r=new Request(input,init);const {hostname,pathname}=new URL(r.url);
-      assert.equal(hostname,"isolated.invalid");calls.push(pathname);
+      assert.equal(hostname,"udsvbdusippbtoppkteq.supabase.co");calls.push(pathname);
       if(pathname==="/auth/v1/user")return r.headers.get("Authorization")==="Bearer fixture-user"?
         Response.json({id:user}):Response.json({message:"invalid"},{status:401});
       assert.equal(pathname,"/rest/v1/rpc/chess_server_read");
@@ -31,6 +31,12 @@ Deno.test("chess-match is opt-in; actor comes only from verified Supabase Auth",
     assert.equal((await send(args,"","https://dragosvsegda.online")).status,401);
     assert.equal((await send(args,"fixture-user","https://outside.invalid")).status,403);
     assert.equal(calls.length,0);
+    const pre=(mode:string,origin:string)=>handler(new Request("https://isolated.invalid/?mode="+mode,{method:"OPTIONS",headers:{Origin:origin}}));
+    const local=await pre("chess-match","http://127.0.0.1:8799");assert.equal(local.status,204);
+    assert.equal(local.headers.get("Access-Control-Allow-Origin"),"http://127.0.0.1:8799");
+    assert.ok(local.headers.get("Access-Control-Allow-Headers")?.includes("apikey"));
+    assert.equal((await pre("chess-match","http://127.0.0.1:8798")).status,403);
+    assert.equal((await pre("battleship-move","http://127.0.0.1:8799")).status,403);
     assert.equal((await send(args,"expired")).status,401);
     assert.equal((await send({...args,p_actor:user})).status,400);
     assert.ok(calls.every(p=>p==="/auth/v1/user"));

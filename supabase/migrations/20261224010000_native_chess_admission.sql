@@ -36,9 +36,10 @@ create function private_community.chess_current() returns jsonb language sql sta
   order by (t->>'status'<>'finished') desc,c.created_at desc limit 1
 $$;
 create function public.chess_room(p_action text,p_game text,p_room uuid default null,p_peer uuid default null,
-  p_code text default null,p_request uuid default null,p_control text default null)
+  p_code jsonb default null,p_request uuid default null,p_control text default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); rid uuid:=p_room; ctl text:=coalesce(p_control,'5+0'); linkid uuid; iid uuid;
+  digits text:=case when jsonb_typeof(p_code)='string' then p_code#>>'{}' end;
   c private_community.room_codes; l private_community.chess_lobbies; prev private_community.room_receipts; ticket jsonb;
   fp jsonb:=jsonb_build_array(p_action,'chess',p_room,p_peer,case when p_action in ('create','invite') then ctl end);
   unavailable constant jsonb:='{"error":"CODE_UNAVAILABLE"}'; limited constant jsonb:='{"error":"RATE_LIMITED"}';
@@ -55,7 +56,7 @@ begin
   perform pg_advisory_xact_lock(42401,hashtext(u::text));
   select * into prev from private_community.room_receipts where actor=u and request=p_request;
   if found then
-    if prev.args<>fp or (p_action='join' and not exists(select from private_community.room_codes where id=prev.room and guest=u and code=p_code))
+    if prev.args<>fp or (p_action='join' and not exists(select from private_community.room_codes where id=prev.room and guest=u and code=digits))
       then raise exception 'REQUEST_CONFLICT'; end if;
     ticket:=private_community.chess_ticket(prev.room); if ticket is null then raise exception 'NOT_FOUND'; end if;
     return ticket||'{"replayed":true}'::jsonb;
@@ -81,9 +82,9 @@ begin
       delete from private_community.room_attempts where actor=u and attempted_at<=clock_timestamp()-interval '10 minutes';
       if (select count(*) from private_community.room_attempts where actor=u)>=10 then return limited; end if;
       insert into private_community.room_attempts(actor) values(u);
-      if p_code is null or octet_length(p_code)<>6 or p_code !~ '^[0-9]{6}$' then return unavailable; end if;
+      if digits is null or octet_length(digits)<>6 or digits !~ '^[0-9]{6}$' then return unavailable; end if;
       select r.* into c from private_community.room_codes r join private_community.chess_lobbies x using(id)
-        where x.invite_id is null and r.code=p_code and r.reserved and (rid is null or rid=r.id)
+        where x.invite_id is null and r.code=digits and r.reserved and (rid is null or rid=r.id)
         and r.host<>u and r.guest is null and not r.cancelled and r.expires_at>clock_timestamp();
       if not found then return unavailable; end if; rid:=c.id;
     else
@@ -118,6 +119,10 @@ begin
         values(c.host,u,l.invite_id,case p_action when 'accept' then 'game_accepted' else 'game_declined' end);
     end if;
   end if;
+  if p_action in ('invite','accept','decline') then
+    delete from private_community.friend_notifications where id in (select n.id from private_community.friend_notifications n
+      where n.recipient=case when p_action='invite' then p_peer else c.host end order by n.created_at desc,n.id desc offset 50);
+  end if;
   delete from private_community.room_receipts where actor=u and created_at<clock_timestamp()-interval '24 hours';
   insert into private_community.room_receipts(actor,request,args,room) values(u,p_request,fp,rid);
   return private_community.chess_ticket(rid);
@@ -129,6 +134,21 @@ create function public.chess_invitations() returns jsonb language sql stable sec
   where l.peer is not null and auth.uid() in (c.host,l.peer) and c.guest is null and not c.cancelled
     and c.expires_at>statement_timestamp() and private_community.chess_ticket(c.id)->>'status'='waiting'
 $$;
+-- Decorate only events already authorized by the existing inbox.
+create function public.chess_friend_notifications(p_action text,p_id uuid default null) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare inbox jsonb;
+begin
+  inbox:=public.friend_notifications(p_action,p_id);
+  return jsonb_set(inbox,'{items}',coalesce((select jsonb_agg(
+    case when l.id is not null and private_community.chess_ticket(l.id) is not null then i.item||
+      jsonb_build_object('game','chess','roomId',l.id,'inviteId',l.invite_id) else i.item end order by i.ord)
+    from jsonb_array_elements(inbox->'items') with ordinality i(item,ord)
+    left join private_community.friend_notifications n on n.id=(i.item->>'id')::uuid and n.recipient=auth.uid()
+    left join private_community.chess_lobbies l on l.invite_id=n.source_id and n.kind in ('game_invite','game_accepted','game_declined')),'[]'::jsonb));
+end $$;
+revoke all on function public.chess_friend_notifications(text,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.chess_friend_notifications(text,uuid) to authenticated;
 create function public.native_chess_rating() returns jsonb language sql stable security definer set search_path='' as $$
  select jsonb_build_object('rating',(select rating from private_community.chess_scores where player=auth.uid() and private_community.friend_card(auth.uid()) is not null))
 $$;
@@ -136,6 +156,6 @@ create function public.chess_home() returns jsonb language sql stable security d
  select jsonb_build_object('room',private_community.chess_current(),'rating',public.native_chess_rating()->'rating')
 $$;
 revoke all on function private_community.chess_ticket(uuid),private_community.chess_current(),
- public.chess_room(text,text,uuid,uuid,text,uuid,text),public.chess_invitations(),public.native_chess_rating(),public.chess_home() from public,anon,authenticated,service_role;
-grant execute on function public.chess_room(text,text,uuid,uuid,text,uuid,text),public.chess_invitations(),public.native_chess_rating(),public.chess_home() to authenticated;
+ public.chess_room(text,text,uuid,uuid,jsonb,uuid,text),public.chess_invitations(),public.native_chess_rating(),public.chess_home() from public,anon,authenticated,service_role;
+grant execute on function public.chess_room(text,text,uuid,uuid,jsonb,uuid,text),public.chess_invitations(),public.native_chess_rating(),public.chess_home() to authenticated;
 commit;

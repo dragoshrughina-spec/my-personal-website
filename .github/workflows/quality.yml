@@ -53,6 +53,14 @@ jobs:
           PLAYWRIGHT_PATH="$qa/playwright/index.js" node tests/rooms-hosted-entry.mjs "$pg_bin" "$qa/pg" "$(command -v google-chrome)"
       - name: Chess | isolated multi-worker PostgreSQL match contract
         run: node tests/chess-hosted-match-v425.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
+      - name: Chess | code and invitation admission, private wakeups, two Chromium contexts
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg="$(pg_config --bindir)"
+          deps="$RUNNER_TEMP/qa/node_modules"
+          node tests/chess-hosted-admission-v427.mjs "$pg" "$deps/pg"
+          PLAYWRIGHT_PATH="$deps/playwright/index.js" node tests/chess-hosted-browser-v427.mjs "$pg" "$deps/pg" "$(command -v google-chrome)"
       - name: Rooms | PGlite and Preview RPC contract
         run: node tests/rooms-db.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js"
       - name: Rooms | Chromium HTTP sessions on loopback

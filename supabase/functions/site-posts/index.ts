@@ -201,15 +201,20 @@ const accountSummary = (user: {id: string; email?: string; created_at: string; l
 
 Deno.serve(async (request) => {
   const origin = request.headers.get("Origin");
+  // Exact local origin for chess-only Preview requests; other modes keep their original policy.
+  const previewChess = new URL(request.url).searchParams.get("mode")==="chess-match"
+    && origin==="http://127.0.0.1:8799" && url==="https://udsvbdusippbtoppkteq.supabase.co"
+    && Deno.env.get("CHESS_HOSTED_PREVIEW")==="1";
+  const originAllowed = Boolean(origin && (allowedOrigins.has(origin)||previewChess));
   const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
-  if (origin && allowedOrigins.has(origin)) {
+  if (origin && originAllowed) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "authorization, content-type, idempotency-key, x-profile-token");
+    headers.set("Access-Control-Allow-Headers", "authorization, content-type, idempotency-key, x-profile-token" + (new URL(request.url).searchParams.get("mode")==="chess-match" ? ", apikey" : ""));
   }
   const reply = (data: unknown, status = 200) => Response.json(data, { status, headers });
 
-  if (origin && !allowedOrigins.has(origin)) return reply({ error: "Origin denied" }, 403);
+  if (origin && !originAllowed) return reply({ error: "Origin denied" }, 403);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
   const key = request.headers.get("Idempotency-Key") ?? "";
   const command = (actor: {id:string;kind:string}, op:string, args:Record<string,unknown>) =>
@@ -225,7 +230,7 @@ Deno.serve(async (request) => {
     // Prepared Preview candidate only. No UI or environment opt-in is changed here.
     if (Deno.env.get("CHESS_HOSTED_PREVIEW") !== "1") return reply({error:"Disabled"},404);
     if (request.method !== "POST") return reply({error:"POST required"},405);
-    if (!origin || !allowedOrigins.has(origin)) return reply({error:"Origin required"},403);
+    if (!originAllowed) return reply({error:"Origin required"},403);
     const token=actorToken(request);
     if (!token) return reply({error:"Unauthorized"},401);
     const {data,error}=await ownerDb.auth.getUser(token);

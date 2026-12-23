@@ -224,7 +224,7 @@ function initProfileStatistics() {
         safeRpc('button_stats', {}),
         safeRpc('friend_match_record', {}),
         safeRpc('battleship', { p_action: 'stats' }),
-        client.roomAdmission === 'game_room' ? safeRpc('native_chess_rating') : null,
+        (client.roomAdmission === 'game_room' || client.chessAdmission === 'chess_room') ? safeRpc('native_chess_rating') : null,
       ]);
       if (current !== version) return;
 

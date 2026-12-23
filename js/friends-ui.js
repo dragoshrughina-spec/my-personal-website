@@ -539,6 +539,11 @@ export function initFriendsPage({
     );
   }
 
+  function hasChessRoomsSupport() {
+    return Boolean(state.sessionClient?.nativeChess && !state.sessionClient.simulatedOpponent &&
+      typeof state.sessionClient.rpc === 'function' && (hasServerRoomsSupport() || state.sessionClient.chessAdmission === 'chess_room'));
+  }
+
   function getRoomStorage() {
     try { return win?.sessionStorage || null; } catch { return null; }
   }
@@ -601,7 +606,7 @@ export function initFriendsPage({
         name:demo ? t('Крестики-нолики (демо)', 'Tic-Tac-Toe (demo)') : IMPLEMENTED_GAMES[0].name},
       {id:'battleship', icon:'⚓', name:t('Морской бой', 'Battleship'), disabled:!rooms,
         description:t('Прими приглашение и расставь флот.', 'Accept the invitation and place your fleet.')},
-      {id:'chess', icon:'♟', name:t('Шахматы', 'Chess'), disabled:!rooms || !state.sessionClient?.nativeChess,
+      {id:'chess', icon:'♟', name:t('Шахматы', 'Chess'), disabled:!hasChessRoomsSupport(),
         description:t('По 5 минут на игрока.', '5 minutes per player.')},
     ];
     const unavailable = t('нужен игровой сервер', 'game server required');
@@ -1209,8 +1214,7 @@ export function initFriendsPage({
   }
 
   async function sendRoomInvite(game, peer, epoch) {
-    if (!hasServerRoomsSupport() || !['chess','battleship'].includes(game) ||
-        (game === 'chess' && !state.sessionClient?.nativeChess)) throw new FriendsApiError('INVALID_GAME');
+    if (!['chess','battleship'].includes(game) || (game === 'chess' ? !hasChessRoomsSupport() : !hasServerRoomsSupport())) throw new FriendsApiError('INVALID_GAME');
     const params = {action:'invite', game, peer};
     if (game === 'chess') params.control = '5+0';
     const result = await callGameRoom(state.sessionClient, params, AbortSignal.timeout(12000));
