@@ -58,6 +58,7 @@
       <button type="button" id="chessDecline"></button>
     </div>
     <button type="button" id="chessCopy" hidden data-en="Copy room link">Скопировать ссылку</button>
+    <div id="chessClocks" hidden><span><i data-en="White">Белые</i> <b id="chessClockWhite"></b></span><span><i data-en="Black">Чёрные</i> <b id="chessClockBlack"></b></span></div>
     <p id="chessGameStatus" role="status"></p><p id="chessIssue" role="alert"></p>
     <div id="chessBoard" aria-label="Шахматная доска"></div>
     <div class="chess-actions">
@@ -65,6 +66,11 @@
         <select id="chessPromotion" aria-describedby="chessPromotionHint" disabled><option value="q" data-en="Queen">Ферзь</option><option value="r" data-en="Rook">Ладья</option><option value="b" data-en="Bishop">Слон</option><option value="n" data-en="Knight">Конь</option></select>
         <small id="chessPromotionHint" data-en="Choose a piece, then a highlighted square.">Выбери фигуру, затем подсвеченную клетку.</small>
       </label>
+      <span id="chessDraw" hidden><span id="chessDrawNotice" role="status" hidden></span>
+        <button type="button" id="chessOfferDraw" data-en="Offer draw" hidden>Предложить ничью</button>
+        <button type="button" id="chessAcceptDraw" data-en="Accept draw" hidden>Принять ничью</button>
+        <button type="button" id="chessDeclineDraw" data-en="Decline" hidden>Отклонить</button>
+      </span>
       <button id="chessPgn" type="button" data-en="Save PGN">Скачать PGN</button>
       <button id="chessReset" type="button" data-en="New practice game">Новая тренировка</button>
       <button id="chessLeave" type="button" hidden></button>

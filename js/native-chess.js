@@ -4,9 +4,29 @@ import {parseJoinHash, clearJoinHash, buildJoinUrl, copyRoomText, isRoomUuid,
 import { send } from './chess-transport.js';
 import { socialText as t } from './social-locale.js';
 const id=s=>document.getElementById(s), board=id('chessBoard'), status=id('chessGameStatus'), issue=id('chessIssue');
-const glyph={w:{p:'♙',r:'♖',n:'♘',b:'♗',q:'♕',k:'♔'},b:{p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚'}};
+// Original six vector silhouettes for DRAGOSVSEGDA (not a chess font or external artwork).
+// All paths are local constants. Colours follow the player, never the system emoji font.
+const svgNS='http://www.w3.org/2000/svg';
+const shapes={
+ p:['M17 46c1-4 5-6 7-10l2-6c-4-2-6-5-6-9a8 8 0 0 1 16 0c0 4-2 7-6 9l2 6c2 4 6 6 7 10Z','M22 33h12'],
+ r:['M17 43l3-21-5-3V9h6v5h5V9h5v5h5V9h6v10l-6 3 3 21Z','M20 23h16M21 39h14'],
+ n:['M16 44c5-3 6-8 7-15l-6 4-6-3 3-8 9-9 1-7 6 5 4-5 1 8c9 6 11 18 6 30Z','M17 26l3-2m2-4 2-1m12 0c4 7 4 14 1 19'],
+ b:['M17 44c5-4 7-9 7-13-5-2-7-5-7-9 0-6 6-12 11-16 5 4 11 10 11 16 0 4-2 7-7 9 0 4 2 9 7 13Z','M29 14l-5 9m-3 10h14'],
+ q:['M18 41l-6-21 11 9 5-17 6 17 10-9-6 21Z','M19 37h18M21 31h14'],
+ k:['M18 43l3-11c-5-2-7-5-7-9 0-5 4-8 8-6l6 4 6-4c4-2 8 1 8 6 0 4-2 7-7 9l3 11Z','M28 7v12m-5-7h10m-13 21h16']
+};
+function sv(tag,attrs){const el=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;}
+function chessPiece(piece){
+ const svg=sv('svg',{viewBox:'0 0 56 56',class:'board-piece piece-'+piece.color,'aria-hidden':'true',focusable:'false'}), [shape,detail]=shapes[piece.type];
+ svg.append(sv('path',{d:shape,class:'piece-body'}));
+ if(piece.type==='q')for(const [cx,cy] of [[11,18],[28,11],[45,18]])svg.append(sv('circle',{cx,cy,r:'2.7',class:'piece-body'}));
+ svg.append(sv('path',{d:detail,class:'piece-line'}),sv('path',{d:'M17 42h22l-1 4H18z M17 46h22l4 5H13z',class:'piece-body'}));
+ return svg;
+}
+const edgeLabel=(kind,value)=>{const el=document.createElement('small');el.className='edge-'+kind;el.setAttribute('aria-hidden','true');el.textContent=value;return el;};
+let lastMove=null;
 const labels={p:t('пешка','pawn'),r:t('ладья','rook'),n:t('конь','knight'),b:t('слон','bishop'),q:t('ферзь','queen'),k:t('король','king')};
-let client,requestToConfirm=null,initializing=Boolean(send);
+let client,signedIn=false,requestToConfirm=null,initializing=Boolean(send);
 const promotionField=id('chessPromotionField'),promotion=id('chessPromotion');
 let promotionPawn=null;
 // Keyboard entry: Tab from the chooser goes straight to a legal destination.
@@ -21,16 +41,23 @@ let practice=new Chess(), game=practice, room=null, rating, selected=null, busy=
 const live=()=>room?.status==='playing';
 const active=()=>live()||room?.status==='waiting';
 const color=c=>c==='w'?t('Белые','White'):t('Чёрные','Black');
-const messages={mate:t('мат','checkmate'),draw:t('ничья','draw'),time:t('время истекло','time expired'),resignation:t('сдача','resignation')};
+const messages={mate:t('мат','checkmate'),draw:t('ничья','draw'),time:t('время истекло','time expired'),resignation:t('сдача','resignation'),agreement:t('ничья по соглашению','draw by agreement')};
 function clocks(c){const ms=room.clock[c]-(live()&&room.turn===c?Math.max(0,performance.now()-received):0);const s=Math.ceil(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function showClock(c){
+ const el=id(c==='w'?'chessClockWhite':'chessClockBlack'),row=id('chessClocks');if(!row||!el)return;
+ row.hidden=!room?.clock; if(row.hidden)return;
+ const text=clocks(c);if(el.textContent!==text)el.textContent=text;
+ el.parentElement.classList.toggle('clock-running',live()&&room.turn===c);
+}
 function announce(){
+  showClock('w');showClock('b');
   const turn=t('Ход: ','To move: ')+color(game.turn()), check=game.isCheck()?t(' · шах',' · check'):'';
   if(!room)status.textContent=game.isCheckmate()?t('Мат. Победитель: ','Checkmate. Winner: ')+color(game.turn()==='w'?'b':'w'):game.isDraw()?t('Ничья','Draw'):turn+check;
   else if(room.status==='waiting'&&room.via==='friend')status.textContent=t('Приглашение отправлено. Ждём друга.','Invitation sent. Waiting for your friend.');
   else if(room.status==='declined')status.textContent=t('Друг отклонил приглашение.','Invitation declined.');
   else if(room.status==='waiting')status.textContent=t('Код комнаты: ','Room code: ')+room.code+t(' · ждём соперника',' · waiting for opponent');
-  else if(live())status.textContent=turn+check+' · '+t('вы: ','you: ')+color(room.seat)+' · '+clocks('w')+' / '+clocks('b');
-  else if(room.status==='done')status.textContent=room.result+' · '+messages[room.reason]+' · '+t('ваш рейтинг: ','your rating: ')+room.rating;
+  else if(live()){const next=turn+check+' · '+t('вы: ','you: ')+color(room.seat);if(status.textContent!==next)status.textContent=next;}
+  else if(room.status==='done')status.textContent=room.result+' · '+(messages[room.reason]||t('партия завершена','game over'))+' · '+t('ваш рейтинг: ','your rating: ')+room.rating;
   else status.textContent=t('Комната закрыта.','Room closed.');
 }
 function draw(focus=null){
@@ -42,18 +69,21 @@ function draw(focus=null){
   const optsPawn=legal.some(m=>m.promotion)?selected:null;
   if(optsPawn!==promotionPawn)promotion.value='q';
   promotionPawn=optsPawn;promotionField.hidden=!optsPawn;promotion.disabled=!optsPawn;
-  const options=legal.map(m=>m.to);
+  const options=new Set(legal.map(m=>m.to)), flipped=room?.seat==='b', check=game.isCheck();
+  board.setAttribute('aria-label',t('Шахматная доска','Chessboard'));
   for(const {p,i,j,s} of squares){
-    const b=document.createElement('button');b.type='button';b.className='chess-square '+((i+j)%2?'chess-dark':'chess-light')+(options.includes(s)?' move':'');
+    const b=document.createElement('button');b.type='button';b.className='chess-square '+((i+j)%2?'chess-dark':'chess-light')+(options.has(s)?' move':'')+(options.has(s)&&p?' can-capture':'')+(s===lastMove?.from||s===lastMove?.to?' last-move':'')+(check&&p?.type==='k'&&p.color===game.turn()?' checked-king':'');
     b.dataset.square=s;b.setAttribute('aria-pressed',String(s===selected));b.setAttribute('aria-label',s+' '+(p?color(p.color)+' '+labels[p.type]:t('пусто','empty')));
-    if(p)b.append(glyph[p.color][p.type]+'\uFE0E');const coord=document.createElement('small');coord.textContent=s;b.append(coord);
+    if(p)b.append(chessPiece(p));
+    if(j===(flipped?7:0))b.append(edgeLabel('rank',s[1]));
+    if(i===(flipped?0:7))b.append(edgeLabel('file',s[0]));
     b.onclick=e=>pick(s,e.detail===0);board.append(b);
   }
   if(focus)board.querySelector('[data-square="'+focus+'"]')?.focus({preventScroll:true});
   const h=room?room.moves:practice.history();id('chessMoves').textContent=h.map((m,i)=>(i%2?'':(i/2+1)+'. ')+m).join(' ');
   id('chessReset').hidden=!!active();id('chessLeave').hidden=!active();
   id('chessLeave').textContent=live()?t('Сдаться','Resign'):t('Закрыть комнату','Cancel room');
-  id('chessLobby').hidden=!send||active()||!!requestToConfirm||initializing;
+  id('chessLobby').hidden=!send||!signedIn||active()||!!requestToConfirm||initializing;
   id('chessCopy').hidden=!send||!room?.code||room.status!=='waiting';
   id('chessConfirm').hidden=!requestToConfirm;
   if(requestToConfirm){
@@ -66,14 +96,26 @@ function draw(focus=null){
   }
   id('chessFriend').disabled=busy||!id('chessPeer').value;
   id('chessAccept').disabled=id('chessDecline').disabled=busy;
-  id('chessMode').textContent=send?t('Мой рейтинг на тестовом стенде: ','My preview rating: ')+(rating===undefined?'—':rating??t('Нет партий','Unrated'))+(!room?t('. Сейчас тренировка на одном устройстве.','. Practicing on one device.'):''):t('Тренировка вдвоём на одном устройстве. Без регистрации и без рейтинга.','Two-player practice on one device. No registration or rating.');
+  id('chessMode').textContent=send&&signedIn?t('Мой рейтинг на тестовом стенде: ','My preview rating: ')+(rating===undefined?'—':rating??t('Нет партий','Unrated'))+(!room?t('. Сейчас тренировка на одном устройстве.','. Practicing on one device.'):''):t('Тренировка вдвоём на одном устройстве. Без регистрации и без рейтинга.','Two-player practice on one device. No registration or rating.');
   for(const el of [id('chessCreate'),id('chessJoin'),id('chessLeave')])el.disabled=busy;
+  const can=live()&&typeof room?.canOfferDraw==='boolean';
+  const own=can&&room.drawOffer===room.seat, other=can&&room.drawOffer&&room.drawOffer!==room.seat;
+  id('chessDraw').hidden=!can||(!own&&!other&&!room.canOfferDraw);
+  id('chessDrawNotice').hidden=!own&&!other;
+  id('chessDrawNotice').textContent=own?t('Ты предложил ничью.','You offered a draw.'):other?t('Соперник предлагает ничью.','Your opponent offers a draw.'):'';
+  id('chessOfferDraw').hidden=!can||!room.canOfferDraw||!!room.drawOffer;
+  id('chessAcceptDraw').hidden=id('chessDeclineDraw').hidden=!other;
+  for(const el of [id('chessOfferDraw'),id('chessAcceptDraw'),id('chessDeclineDraw')])el.disabled=busy;
   announce();
 }
 function load(data){
   if(room&&data.id===room.id&&data.revision<room.revision)return;
   if(!room||room.id!==data.id||room.revision!==data.revision)selected=null;
   if(send && location.search!=='?room='+data.id)history.replaceState(null,'',location.pathname+'?room='+data.id);
+  if(!room || room.id!==data.id || data.pgn!==room.pgn){
+    lastMove=null;
+    if(data.moves?.length&&data.pgn)try{const replay=new Chess();replay.loadPgn(data.pgn);lastMove=replay.history({verbose:true}).at(-1);}catch{/* optional history highlight only */}
+  }
   room=data;rating=data.rated?data.rating:null;received=performance.now();game=new Chess(data.fen);draw();
 }
 async function watch(){
@@ -83,7 +125,7 @@ async function watch(){
     catch(error){
       if(ctrl.signal.aborted)return;
       if([400,401,403].includes(error.status)){
-        room=null;game=practice;selected=null;
+        room=null;lastMove=practice.history({verbose:true}).at(-1)||null;game=practice;selected=null;
         history.replaceState(null,'',location.pathname);
         issue.textContent=t('Комната недоступна.', 'Room unavailable.');
         draw();return;
@@ -111,7 +153,7 @@ function pick(s,keyboard=false){
   if(candidates.some(m=>m.promotion))move.promotion=promotion.value;
   selected=null;
   if(room)void act({action:'move',room:room.id,revision:room.revision,...move});
-  else {practice.move(move);draw(s);}
+  else {lastMove=practice.move(move);draw(s);}
 }
 // Admission always resolves the exact ticket before loading the native snapshot.
 const admission=params=>callGameRoom(client,{game:'chess',...params},AbortSignal.timeout(12000));
@@ -146,6 +188,13 @@ async function enter(params){
   }catch{issue.textContent=t('Комната недоступна. Обнови страницу.', 'Room unavailable. Reload the page.');}
   finally{busy=false;draw();}
 }
+for(const [name,action] of [['chessOfferDraw','offer_draw'],['chessAcceptDraw','accept_draw'],['chessDeclineDraw','decline_draw']]){
+  id(name).onclick=()=>{
+    if(!live()||busy||typeof room.canOfferDraw!=='boolean')return;
+    if(action==='offer_draw'?!room.canOfferDraw||room.drawOffer:!room.drawOffer||room.drawOffer===room.seat)return;
+    void act({action,room:room.id,revision:room.revision});
+  };
+}
 id('chessLeave').onclick=()=>{
   if(!room)return;
   if(!live())void enter({action:'cancel',room:room.id});
@@ -166,7 +215,7 @@ id('chessCopy').onclick=async()=>{
   if(room?.code && await copyRoomText(buildJoinUrl('chess',room.id,room.code),t))
     issue.textContent=t('Ссылка скопирована.', 'Link copied.');
 };
-id('chessReset').onclick=()=>{if(practice.history().length&&!confirm(t('Начать тренировку заново?','Start a new practice game?')))return;pending?.abort();if(send)history.replaceState(null,'',location.pathname);room=null;practice=new Chess();game=practice;selected=null;draw();};
+id('chessReset').onclick=()=>{if(practice.history().length&&!confirm(t('Начать тренировку заново?','Start a new practice game?')))return;pending?.abort();if(send)history.replaceState(null,'',location.pathname);room=null;lastMove=null;practice=new Chess();game=practice;selected=null;draw();};
 id('chessPgn').onclick=()=>{
   if(!room)practice.setHeader('Result',practice.isCheckmate()?(practice.turn()==='w'?'0-1':'1-0'):practice.isDraw()?'1/2-1/2':'*');
   const url=URL.createObjectURL(new Blob([room?room.pgn:practice.pgn()],{type:'application/x-chess-pgn'}));const a=document.createElement('a');
@@ -174,6 +223,11 @@ id('chessPgn').onclick=()=>{
 };
 window.addEventListener('pagehide',()=>pending?.abort());
 setInterval(()=>{if(live()&&!document.hidden)announce();},1000);
+// The private mobile bundle does not load the optional account/ratings UI translator.
+if(/^en(?:-|$)/i.test(navigator.language||'')){
+  for(const el of document.querySelectorAll('#nativeChess [data-en], [data-board-copy][data-en]'))el.textContent=el.dataset.en;
+  id('nativeChess').lang='en';id('chessMoves').setAttribute('aria-label','Move history');
+}
 draw();
 function linkFromHash(){
   const link=parseJoinHash(location.hash);
@@ -184,10 +238,12 @@ function linkFromHash(){
 }
 async function startOnline(){
   let link;
-  try{link=linkFromHash();}catch{link={ok:false};}
   ({client}=await import('./community-session.js'));
   await new Promise(resolve=>observeFriendsAuth(client,resolve));
-  const actor=(await client.auth.getSession()).data.session.user.id;
+  const actor=(await client.auth.getSession()).data.session?.user?.id;
+  if(!actor)return; // Practice remains available; do not consume a guest invitation.
+  signedIn=true;
+  try{link=linkFromHash();}catch{link={ok:false};}
   const resumed=client.takeLoginJoin?.('chess',actor);
   const friends=await friendsRpc(client,'friends_mvp',{operation:'friends'});
   const select=id('chessPeer');
