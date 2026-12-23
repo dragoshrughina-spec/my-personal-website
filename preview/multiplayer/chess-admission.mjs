@@ -1,5 +1,6 @@
 // Only the local Preview maps game_room to the same serialized native engine.
 // This runs within the transaction that saves the revision, PGN and Elo.
+import {randomUUID} from 'node:crypto';
 import {isRoomCode,isRoomUuid} from '../../js/friend-session.js';
 
 const uuid=v=>isRoomUuid(v)&&v.length===36;
@@ -17,11 +18,13 @@ export function parseAdmission(args) {
   return {action,room:room?.toLowerCase(),code,request,peer:peer?.toLowerCase(),control};
 }
 
+async function visible(tx,id){
+  return (await tx.query('select private_community.friend_card($1) is not null as ok',[id])).rows[0].ok;
+}
 export async function authorize(tx,core,user,d) {
   const uid=user.id;
   await tx.query("select set_config('test.uid',$1,true)",[uid]);
-  const visible=async id=>(await tx.query('select private_community.friend_card($1) is not null as ok',[id])).rows[0].ok;
-  if(!await visible(uid))reject('PROFILE_REQUIRED');
+  if(!await visible(tx,uid))reject('PROFILE_REQUIRED');
   // Even a 'me' or create command can tick another active clock. Revoke
   // invalid pairs before any clock can settle or a pending invite can revive.
   for(const pair of core.activePairs(uid)){
@@ -34,8 +37,11 @@ export async function authorize(tx,core,user,d) {
         where id=$4 and accepted_at is not null)) as invalid`,[peer,uid,pair.created,pair.link]);
     if(rows[0].invalid)core.block(pair.id);
   }
+  // A previously settled PGN or replayed receipt may also identify a blocked player.
+  const opponent=core.opponent(d.room,uid);
+  if(opponent && d.action!=='join' && !await visible(tx,opponent))reject('NOT_FOUND');
   if(d.action==='invite'){
-    if(d.peer===uid || !await visible(d.peer))reject('NOT_FOUND');
+    if(d.peer===uid || !await visible(tx,d.peer))reject('NOT_FOUND');
     const {rows}=await tx.query(`select id from private_community.friend_links where accepted_at is not null
       and ((sender=$1 and recipient=$2) or (sender=$2 and recipient=$1))`,[uid,d.peer]);
     if(!rows.length)reject('NOT_FOUND');
@@ -51,6 +57,8 @@ export async function admit(tx,core,user,d,shared) {
     if(prev){
       if(JSON.stringify(prev.args)!==JSON.stringify(fingerprint) ||
           (d.action==='join' && core.saved(prev.room).code!==d.code))reject('REQUEST_CONFLICT');
+      const peer=core.opponent(prev.room,uid);
+      if(peer && !await visible(tx,peer))reject('NOT_FOUND');
       return {...core.ticket(prev.room,uid),replayed:true};
     }
   }
@@ -63,7 +71,16 @@ export async function admit(tx,core,user,d,shared) {
     if(!host||host===uid||!(await tx.query('select private_community.friend_card($1) is not null as ok',[host])).rows[0].ok)
       reject('CODE_UNAVAILABLE');
   }
-  if(!shared)return core.command(user,d);
+  if(!shared && d.action!=='create'){
+    const result=core.command(user,d);
+    if(d.action==='me' && result.room){
+      const peer=core.opponent(result.room.id,uid);
+      if(peer && !await visible(tx,peer))result.room=null;
+    }
+    return result;
+  }
+  // Legacy create also spends the shared creation quota. It has no client request key.
+  if(!shared)d.request=randomUUID();
   if(d.action==='get')return core.ticket(d.room,uid);
   if(['create','invite'].includes(d.action)){
     const {rows}=await tx.query(`select count(*)::int as n from private_community.room_receipts
@@ -79,7 +96,7 @@ export async function admit(tx,core,user,d,shared) {
   const view=core.command(user,d);
   await tx.query('insert into private_community.room_receipts(actor,request,room,args) values($1,$2,$3,$4)',
     [uid,d.request,view.id,JSON.stringify(fingerprint)]);
-  return core.ticket(view.id,uid);
+  return shared?core.ticket(view.id,uid):view;
 }
 
 export async function notifyFriend(tx,state){

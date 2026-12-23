@@ -70,6 +70,10 @@ export async function persistentChess(db) {
   }
   function command(user,d){
     if(!['me','create','join','cancel','move','resign','snapshot'].includes(d.action))throw Error('unavailable');
+    if(d.action==='create'){
+      if(typeof d.control!=='string')throw Error('unavailable');
+      return enqueue(user,{action:'create',control:d.control},false);
+    }
     return enqueue(user,d,false);
   }
   async function room(user,args){

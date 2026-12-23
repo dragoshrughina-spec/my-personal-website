@@ -7,7 +7,7 @@ const id=s=>document.getElementById(s), board=id('chessBoard'), status=id('chess
 const glyph={w:{p:'♙',r:'♖',n:'♘',b:'♗',q:'♕',k:'♔'},b:{p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚'}};
 const labels={p:t('пешка','pawn'),r:t('ладья','rook'),n:t('конь','knight'),b:t('слон','bishop'),q:t('ферзь','queen'),k:t('король','king')};
 let client,requestToConfirm=null,initializing=Boolean(send);
-let practice=new Chess(), game=practice, room=null, rating=1200, selected=null, busy=false, pending=null, received=0;
+let practice=new Chess(), game=practice, room=null, rating, selected=null, busy=false, pending=null, received=0;
 const live=()=>room?.status==='playing';
 const active=()=>live()||room?.status==='waiting';
 const color=c=>c==='w'?t('Белые','White'):t('Чёрные','Black');
@@ -52,21 +52,31 @@ function draw(focus=null){
   }
   id('chessFriend').disabled=busy||!id('chessPeer').value;
   id('chessAccept').disabled=id('chessDecline').disabled=busy;
-  id('chessMode').textContent=send?t('Мой рейтинг на тестовом стенде: ','My preview rating: ')+rating+(!room?t('. Сейчас тренировка на одном устройстве.','. Practicing on one device.'):''):t('Тренировка вдвоём на одном устройстве. Без регистрации и без рейтинга.','Two-player practice on one device. No registration or rating.');
+  id('chessMode').textContent=send?t('Мой рейтинг на тестовом стенде: ','My preview rating: ')+(rating===undefined?'—':rating??t('Нет партий','Unrated'))+(!room?t('. Сейчас тренировка на одном устройстве.','. Practicing on one device.'):''):t('Тренировка вдвоём на одном устройстве. Без регистрации и без рейтинга.','Two-player practice on one device. No registration or rating.');
   for(const el of [id('chessCreate'),id('chessJoin'),id('chessLeave')])el.disabled=busy;
   announce();
 }
 function load(data){
   if(room&&data.id===room.id&&data.revision<room.revision)return;
   if(!room||room.id!==data.id||room.revision!==data.revision)selected=null;
-  if(send)history.replaceState(null,'',location.pathname+'?room='+data.id);
-  room=data;rating=data.rating;received=performance.now();game=new Chess(data.fen);draw();
+  if(send && location.search!=='?room='+data.id)history.replaceState(null,'',location.pathname+'?room='+data.id);
+  room=data;rating=data.rated?data.rating:null;received=performance.now();game=new Chess(data.fen);draw();
 }
 async function watch(){
   pending?.abort();const ctrl=new AbortController();pending=ctrl;
   while(active()&&!ctrl.signal.aborted){
     try{const v=await send({action:'wait',room:room.id,revision:room.revision},ctrl.signal);if(ctrl.signal.aborted)return;load(v);issue.textContent='';}
-    catch{if(ctrl.signal.aborted)return;issue.textContent=t('Соединение прервано. Переподключаемся…','Connection lost. Reconnecting…');await new Promise(r=>setTimeout(r,2500));}
+    catch(error){
+      if(ctrl.signal.aborted)return;
+      if([400,401,403].includes(error.status)){
+        room=null;game=practice;selected=null;
+        history.replaceState(null,'',location.pathname);
+        issue.textContent=t('Комната недоступна.', 'Room unavailable.');
+        draw();return;
+      }
+      issue.textContent=t('Соединение прервано. Переподключаемся…','Connection lost. Reconnecting…');
+      await new Promise(r=>setTimeout(r,2500));
+    }
   }
 }
 async function act(d){
@@ -98,7 +108,14 @@ async function enter(params){
     if(!result.ok && result.code==='UNAVAILABLE')result=await admission({...params,request});
     if(!result.ok && params.action==='cancel' && result.code==='ROUND_CLOSED')
       result=await admission({action:'get',room:params.room});
-    if(!result.ok){issue.textContent=localizeRoomError(result.code,t);return;}
+    if(!result.ok){
+      if(requestToConfirm && ['NOT_FOUND','ROUND_CLOSED','CODE_UNAVAILABLE'].includes(result.code)){
+        requestToConfirm=null;
+        history.replaceState(null,'',location.pathname);
+      }
+      issue.textContent=localizeRoomError(result.code,t);
+      return;
+    }
     const ticket=result.data;
     requestToConfirm=null;
     id('chessCode').value='';
@@ -150,7 +167,8 @@ function linkFromHash(){
   return link;
 }
 async function startOnline(){
-  const link=linkFromHash();
+  let link;
+  try{link=linkFromHash();}catch{link={ok:false};}
   ({client}=await import('./community-session.js'));
   await new Promise(resolve=>observeFriendsAuth(client,resolve));
   const actor=(await client.auth.getSession()).data.session.user.id;
@@ -159,7 +177,12 @@ async function startOnline(){
   const select=id('chessPeer');
   for(const peer of friends.data||[])select.add(new Option('@'+peer.username,peer.userId));
   if(!select.length)select.add(new Option(t('Нет друзей','No friends yet'),''));
+  if(link && !link.ok)throw Error('invalid link');
   const query=new URLSearchParams(location.search);
+  if(link||resumed||query.has('invite')||query.has('room')){
+    const result=await friendsRpc(client,'native_chess_rating',{});
+    rating=result.data?.rating;
+  }
   if(link||resumed){
     if(location.search)throw Error('conflicting destinations');
     requestToConfirm=link||resumed;
@@ -176,7 +199,7 @@ async function startOnline(){
     return;
   }
   const me=await send({action:'me'});
-  rating=me.rating;
+  rating=me.rated?me.rating:null;
   if(me.room){load(me.room);void watch();}
 }
 if(send){

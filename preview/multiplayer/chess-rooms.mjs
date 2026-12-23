@@ -34,7 +34,7 @@ export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).p
   function view(r,user){
     return {id:r.id,via:r.inviteId?'friend':'code',inviteId:r.inviteId??null,code:r.status==='waiting'&&r.w===user?r.code:null,revision:r.rev,seat:r.w===user?'w':'b',
       status:r.status,control:r.control,clock:{w:remaining(r,'w'),b:remaining(r,'b')},fen:r.game.fen(),moves:r.game.history(),
-      check:r.game.isCheck(),turn:r.game.turn(),pgn:r.game.pgn(),rating:rating(user),result:r.result,reason:r.reason};
+      check:r.game.isCheck(),turn:r.game.turn(),pgn:r.game.pgn(),rating:rating(user),rated:scores.has(user),result:r.result,reason:r.reason};
   }
   function command(user,d){
     if(!user?.id||!d||typeof d!=='object') deny('unavailable');
@@ -42,7 +42,7 @@ export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).p
     if(d.action==='me'){
       const all=[...rooms.values()].filter(r=>r.w===uid||r.b===uid).reverse(); all.forEach(tick);
       const r=all.find(r=>['playing','waiting'].includes(r.status))||all.find(r=>r.status==='done');
-      return {rating:rating(uid),room:r?view(r,uid):null};
+      return {rating:rating(uid),rated:scores.has(uid),room:r?view(r,uid):null};
     }
     if(['accept','decline'].includes(d.action)){
       const r=rooms.get(d.room);
@@ -117,6 +117,10 @@ export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).p
       seat:host?1:2,peer:host?(r.b??r.invited??null):r.w,control:r.control,revision:r.rev,
       status:r.status==='done'?'finished':r.status,expiresAt:new Date(r.created+600000).toISOString(),
       ...(host && r.status==='waiting' && r.code ? {code:r.code}:{})};
+  },
+  opponent(id,uid){
+    const r=rooms.get(id);
+    return r && (r.w===uid ? r.b??r.invited : r.b===uid||r.invited===uid ? r.w : null);
   },
   activePairs(uid){
     return [...rooms.values()].filter(r=>(r.status==='playing'||(r.invited&&r.status==='waiting')) &&

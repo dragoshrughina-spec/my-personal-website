@@ -68,6 +68,14 @@ try{
   }
   console.log('PASS repository account.html + Multiplayer, EN/RU 320/390, closed dialog, keyboard, Escape focus, save and F5');
   const send=(p,d)=>p.evaluate(async d=>(await import('/js/community-session.js')).request('chess',d),d);
+  const invalid=await a.evaluate(async()=>{
+    const {request}=await import('/js/community-session.js');
+    const fields={display_name:'Test',username:'bobby',avatar:'🐼'};
+    return [(await request('profile',fields)).error?.code,
+      (await request('profile',{...fields,username:'forged',user_id:crypto.randomUUID()})).error?.code,
+      (await request('me')).username];
+  });
+  assert.deepEqual(invalid,['23505','INVALID_REQUEST','alice_test']);
   const r=await send(a,{action:'create',control:'3+2'});
   const start=await send(b,{action:'join',code:r.code});
   await send(a,{action:'resign',room:r.id,revision:start.revision});

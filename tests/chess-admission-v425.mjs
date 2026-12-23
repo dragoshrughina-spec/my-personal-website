@@ -56,8 +56,19 @@ try{
   assert.equal(results.filter(x=>x.data?.error==='CODE_UNAVAILABLE').length,1);
   assert.deepEqual(await rpc(c,'friends_mvp',{operation:'friends'}),[]);
   await rpc(b,'friend_blocks',{p_action:'block',p_peer:a.id});
+  await denied(a,'get',{p_room:code.roomId});
+  await denied(b,'accept',ref,answer);
+  await assert.rejects(db.chess.command(a,{action:'snapshot',room:match.roomId}));
+  assert.equal((await db.chess.command(b,{action:'me'})).room,null);
   await rpc(b,'friend_blocks',{p_action:'unblock',p_peer:a.id});
   assert.equal((await ok(a,'get',{p_room:code.roomId})).status,'cancelled');
   assert.equal((await rpc(b,'native_chess_rating',{})).rating,1212);
+  for(let i=0;i<4;i++){
+    const v=await db.chess.command(a,{action:'create',control:'3+2'});
+    await db.chess.command(a,{action:'cancel',room:v.id,revision:v.revision});
+  }
+  assert.equal((await call(a,'create')).data.error,'RATE_LIMITED');
+  await assert.rejects(db.chess.command(a,{action:'create',control:'3+2'}),/rate/);
+  console.log('PASS shared creation quota, blocked snapshot and receipt privacy');
   console.log('PASS UUID pin, one guest, no auto friendship, block/unblock closes without new Elo');
 }finally{await db.close();await rm(root,{recursive:true,force:true});}

@@ -13,10 +13,10 @@ try {
     const context=await browser.newContext({locale,viewport:{width,height:800},serviceWorkers:'block'});
     await context.route('**/*',route=>{
       const url=new URL(route.request().url());
-      if(url.origin!==origin || !/^\/(?:js\/|css\/|games\/)?[\w.-]+\.(html|js|css|png|ico|webmanifest)$/.test(url.pathname))
+      if(url.origin!==origin || !/^\/(?:js\/(?:vendor\/)?|css\/|games\/)?[\w.-]+\.(html|mjs|js|css|png|ico|webmanifest)$/.test(url.pathname))
         return route.abort();
       const path=resolve(url.pathname.slice(1));
-      return existsSync(path)?route.fulfill({path}):route.fulfill({status:404});
+      return existsSync(path)?route.fulfill({path,contentType:path.endsWith('.mjs')?'text/javascript':undefined}):route.fulfill({status:404});
     });
     const p=await context.newPage();
     p.setDefaultTimeout(6000);
@@ -56,8 +56,13 @@ try {
     await p.selectOption('#botFirst','player');
     await p.locator('#board button:enabled').first().click();
     await p.waitForFunction(()=>document.querySelectorAll('#board .x, #board .o').length===2);
+    await p.goto(origin+'/chess.html');
+    await p.click('#chessBoard [data-square=e2]');
+    await p.click('#chessBoard [data-square=e4].move');
+    await p.locator('#chessMoves').filter({hasText:'e4'}).waitFor();
+    assert.ok(await p.isHidden('#chessLobby'));
     await context.close();
   }
   assert.deepEqual(failures,[]);
-  console.log('PASS unmodified static HTML and JS, external requests blocked, navigation and lang RU/EN on seven pages plus guest X/O bot');
+  console.log('PASS unmodified static HTML and JS, external requests blocked, navigation and lang RU/EN on seven pages plus guest X/O bot and offline chess');
 } finally { await browser.close(); }
