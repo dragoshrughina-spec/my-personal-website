@@ -45,7 +45,31 @@
 }
 #localBoard .cell { min-width: 0; line-height: 1; touch-action: manipulation; }
 #localPanel :focus-visible { outline: 3px solid var(--dsv-focus-ring); outline-offset: 3px; }
-#friendModes [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   #localBoard .cell.win { animation: none; }
 }
+
+
+/* Game choices: top-level opponent → a quiet, indented branch → the selected game. */
+#game .xo-mode-switch{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:start;justify-items:start;gap:.55rem;margin:.8rem 0 0}
+#game .xo-friend-branch{min-width:0;max-width:100%}
+@media(max-width:540px){#game .xo-mode-switch{grid-template-columns:minmax(0,1fr)}}
+#game .xo-mode-switch > .again,#game #netMode{min-height:48px;margin:0;padding:.45rem 1rem;font-size:1rem}
+#game #netMode::after{content:"";display:inline-block;vertical-align:.16em;width:.4em;height:.4em;margin-inline-start:.65em;border:solid currentColor;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
+#game #netMode[aria-expanded="true"]::after{vertical-align:-.02em;transform:rotate(225deg)}
+#game #friendModes{margin:.8rem 0 .95rem clamp(.65rem,3vw,1.25rem);padding:.05rem 0 .15rem clamp(.55rem,2vw,.85rem);border-inline-start:2px solid #bda8d0}
+#game .xo-mode-caption{margin:0 0 .3rem;color:#51405e;font:650 .82rem/1.35 var(--dsv-font-sans,system-ui)}
+#game #friendModes .online-controls{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin:0}
+#game #friendModes button,#game #netPanel .room-actions-bar > .again{
+  display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;min-width:44px;box-sizing:border-box;
+  margin:0;padding:.35rem .7rem;border:1px solid #83718d;border-radius:.6rem;box-shadow:none;
+  background:#fffdf8;color:#3b2c44;font:600 .875rem/1.25 var(--dsv-font-sans,system-ui);text-align:center;overflow-wrap:anywhere;
+}
+#game #friendModes button[aria-pressed="true"]{background:#eddef5;border-color:#604472;color:#412652;box-shadow:inset 0 0 0 1px #604472}
+#game #friendModes button[aria-pressed="true"]::before{content:"";display:inline-block;width:.53em;height:.29em;margin-inline-end:.45em;border:solid currentColor;border-width:0 0 2px 2px;transform:rotate(-45deg);flex:none}
+#game :is(.xo-mode-switch,#friendModes,.room-actions-bar) :is(button,a,input):focus-visible{outline:3px solid #664281;outline-offset:2px}
+#game #friendModes button:active:enabled,#game #netPanel .room-actions-bar > .again:active{transform:none}
+#game #netPanel .room-actions-bar{margin-block:.65rem .5rem;gap:.45rem}
+#game #netPanel .room-actions-bar input{min-height:44px;max-width:100%;font-size:1rem}
+#game #soloPanel .bot-settings{margin-block:1rem;border-inline-start:2px solid #d4c5dc;padding-inline-start:clamp(.65rem,2vw,1rem)}
+@media(forced-colors:active){#game #friendModes button[aria-pressed="true"]{border:2px solid Highlight;color:Highlight}}

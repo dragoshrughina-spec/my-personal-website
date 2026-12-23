@@ -7,10 +7,14 @@ let round = new LocalRound();
 
 // A share link or room restored after a reload must reveal the same online branch
 // as an explicit click. Switching panels never resets a local game or submits a move.
+function revealFriendChoices(open) {
+  el('friendModes').hidden = !open;
+  el('netMode').setAttribute('aria-expanded', String(open));
+}
 export function selectXoView(view) {
   const friends = view !== 'bot';
-  el('friendModes').hidden = !friends;
-  el('netMode').setAttribute('aria-expanded', String(friends));
+  revealFriendChoices(friends);
+  el('soloMode').setAttribute('aria-pressed', String(!friends));
   el('soloPanel').hidden = friends;
   panel.hidden = view !== 'local';
   el('netPanel').hidden = view !== 'online';
@@ -19,9 +23,15 @@ export function selectXoView(view) {
   document.dispatchEvent(new Event('xo-viewchange'));
 }
 
-for (const [id,view] of [['soloMode','bot'],['netMode','friends'],['localMode','local'],['onlineMode','online']]) {
+for (const [id,view] of [['soloMode','bot'],['localMode','local'],['onlineMode','online']]) {
   el(id).addEventListener('click', () => selectXoView(view));
 }
+
+// Folding the chooser is not leaving the room, making a move, or switching opponent.
+el('netMode').addEventListener('click', () => {
+  if (!el('soloPanel').hidden) selectXoView('friends');
+  else revealFriendChoices(el('friendModes').hidden);
+});
 
 const cells = Array.from({length:9}, (_,i) => {
   const cell = document.createElement('button');

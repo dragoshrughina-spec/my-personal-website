@@ -48,13 +48,14 @@
 <section class="game-card"><h2 data-en="Battleship">Морской бой</h2><p data-en="Hide your fleet and challenge a friend or the bot.">Расставь флот и вызови друга или бота.</p><a href="battleship.html" data-en="Play">Играть</a></section></div><section id="game" data-game-focus>
   <button type="button" data-game-focus-toggle hidden title="На весь экран" aria-label="На весь экран" aria-pressed="false" aria-keyshortcuts="F Escape"><span aria-hidden="true">⛶</span></button>
   <h2 data-en="Tic-Tac-Toe">Крестики-нолики</h2>
-  <div class="online-controls"><button class="again" id="soloMode" data-en="Vs Bot">Против бота</button><button class="again" id="netMode" type="button" aria-controls="friendModes" aria-expanded="false" data-en="Play with a friend">Играть с другом</button></div>
+  <div class="online-controls xo-mode-switch" role="group" aria-label="Соперник" data-en-aria-label="Opponent"><button class="again" id="soloMode" type="button" aria-controls="soloPanel" aria-pressed="true" data-en="Vs Bot">Против бота</button><div class="xo-friend-branch"><button class="again" id="netMode" type="button" aria-controls="friendModes" aria-expanded="false" data-en="Play with a friend">Играть с другом</button>
 <div id="friendModes" hidden>
-  <div class="online-controls" role="group" aria-label="Как играть с другом" data-en-aria-label="How to play with a friend">
+  <p id="xoFriendFormat" class="xo-mode-caption" data-en="Where will you play?">Где играем?</p>
+  <div class="online-controls" role="group" aria-labelledby="xoFriendFormat">
     <button type="button" class="again" id="localMode" aria-controls="localPanel" aria-pressed="false" data-en="On one device">На одном устройстве</button>
     <button type="button" class="again" id="onlineMode" aria-controls="netPanel" aria-pressed="false" data-en="Online">Онлайн</button>
   </div>
-</div>
+</div></div></div>
 <section id="localPanel" hidden aria-labelledby="localTitle">
   <h3 id="localTitle" data-en="Two players · One device">Два игрока · Одно устройство</h3>
   <p data-en="Take turns on this board. No account or rating.">Ходите по очереди на одном поле. Без аккаунта и рейтинга.</p>
