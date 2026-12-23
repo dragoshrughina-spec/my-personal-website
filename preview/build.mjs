@@ -58,7 +58,7 @@ if (!/<script type="module">[\s\S]*?\.\/js\/friends-ui\.js/.test(friendsSource))
   throw new Error('Preview source changed: friends.html inline module');
 }
 assets['friends.html'] = friendsSource
-  .replace(/^.*id="battleshipInvites".*\n/m, '')
+  .replace(/^.*id="battleshipInvites".*\n/m, line => process.argv.slice(3).includes('--rooms-check') ? line : '')
   .replace(/^<link rel="(?:icon|apple-touch-icon|manifest)".*\n/gm, '')
   .replace(/<nav [^>]*>[\s\S]*?<\/nav>/, '<nav><a href="index.html">Настройка Preview</a></nav>')
   .replace(/^<script .*src="js\/(?:site-settings|account-indicator)\.js.*\n/gm, '')
@@ -102,9 +102,11 @@ assets['js/friend-notifications.js'] = await read('js/friend-notifications.js');
 assets['js/friend-room.js'] = await read('js/friend-room.js');
 assets['js/friends-api.js'] = await read('js/friends-api.js');
 // The isolated Preview has no Firebase games page. Keep the game ID, omit the link.
-assets['js/friends-ui.js'] = await from('js/friends-ui.js', /href: 'games\.html#game'/, "href: ''");
+assets['js/friends-ui.js'] = process.argv.slice(3).includes('--rooms-check') ? await read('js/friends-ui.js') : await from('js/friends-ui.js', /href: 'games\.html#game'/, "href: ''");
 // Explicit build-time opt-in, not URL/localStorage flags on the public site.
 if (process.argv.includes('--rooms-check')) {
+  const {addHostedRoomGames}=await import('./rooms/game-assets.mjs');
+  await addHostedRoomGames(assets,read);
   assets['rooms-check.html']=await read('preview/rooms/check.html');
   assets['js/rooms-hosted-check.js']=await read('preview/rooms/check.js');
   assets['account.html']=assets['account.html'].replace('</header>',' <a href="rooms-check.html">Тест комнат</a></header>');
@@ -112,6 +114,9 @@ if (process.argv.includes('--rooms-check')) {
 if (process.argv.slice(3).includes('--chess-check')) {
   const {addChessAssets}=await import('./chess-hosted-assets.mjs');
   await addChessAssets(assets,read);
+}
+if (process.argv.slice(3).some(flag=>['--rooms-check','--chess-check'].includes(flag))) {
+  const {attachGuestEntry}=await import('./rooms/game-assets.mjs');await attachGuestEntry(assets,read);
 }
 for (const [path, content] of Object.entries(assets)) {
   if ((path !== 'js/preview-config.js' && content.includes(production))
@@ -125,5 +130,6 @@ if ((await readdir(output)).length) {
 }
 await mkdir(join(output, 'js'));
 if (assets['js/vendor/chess-1.4.0.mjs']) await mkdir(join(output,'js/vendor'));
+if(assets['games/tic-tac-toe-online.js']) await mkdir(join(output,'games'));
 await mkdir(join(output, 'css'));
 await Promise.all(Object.entries(assets).map(([path, content]) => writeFile(join(output, path), content)));

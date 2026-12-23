@@ -11,13 +11,16 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const pw = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+const browserKind=process.argv[3] || 'chromium';
+assert.ok(['webkit','chromium'].includes(browserKind));
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const ROOM_ID = 'abcde123-0000-4000-8000-000000000abc';
 const CODE = '000034';
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
@@ -140,7 +143,10 @@ function makeClient() {
         select() { return { eq() { return { async maybeSingle() { return { data: active ? { display_name: active.display_name, username: active.username, avatar: active.avatar } : null, error: null }; } }; } }; },
       };
     },
-    rpc(name) {
+    rpc(name,args) {
+      if(['game_room','chess_room'].includes(name) && args?.p_action==='join'){
+        sessionStorage.setItem('fixture.join.count',String(1+Number(sessionStorage.getItem('fixture.join.count')||0)));
+      }
       const builder = {
         setHeader() { return builder; },
         abortSignal() { return builder; },
@@ -148,6 +154,9 @@ function makeClient() {
           const out = name === 'community_account_can_participate' ? { data: true, error: null }
             : name === 'profile_is_site_owner' ? { data: false, error: null }
             : name === 'community_my_support_requests' ? { data: [], error: null }
+            : name==='battleship' && args?.p_action==='list' ? {data:[],error:null}
+            : name==='battleship' && args?.p_action==='stats' ? {data:{wins:0,losses:0,abandoned:0},error:null}
+            : ['friends_mvp','room_invites','chess_invitations'].includes(name) ? {data:[],error:null}
             : name === 'button_stats' ? { data: { mine: 10, place: 5 }, error: null }
             : name === 'friend_match_record' ? { data: { wins: 1, draws: 0, losses: 0 }, error: null }
             : { data: null, error: { code: 'UNAVAILABLE' } };
@@ -168,14 +177,14 @@ async function assertNoOverflow(page, label) {
 }
 
 const previewDir = mkdtempSync(join(tmpdir(), 'v427-preview-'));
-execFileSync(process.execPath, ['preview/build.mjs', previewDir], {
+execFileSync(process.execPath, ['preview/build.mjs', previewDir,'--rooms-check','--chess-check'], {
   cwd: repoRoot,
   env: { ...process.env, PREVIEW_FIREBASE_WEB_KEY: '', PREVIEW_FIREBASE_PROJECT: '', PREVIEW_FIREBASE_OWNER_UID: '' },
 });
 
 const realSrv = await startStaticServer(repoRoot);
 const prevSrv = await startStaticServer(previewDir);
-const browser = await chromium.launch({ headless: true, executablePath: process.argv[2] });
+const browser = await pw[browserKind].launch({ headless: true, executablePath: process.argv[2] });
 
 try {
   // 1) Real account.html: email/password error -> login -> F5 -> explicit confirm (xo/battleship/chess) + OAuth + recovery + switch + expiry + open redirect + EN/RU + 320/390px
@@ -312,21 +321,36 @@ try {
   pPage.on('pageerror', e => pErrors.push(String(e)));
   pPage.on('framenavigated', frame => { if (frame === pPage.mainFrame()) pNavUrls.push(frame.url()); });
 
-  await pPage.goto(`${prevSrv.origin}/account.html?from=battleship#join=battleship.${ROOM_ID}.${CODE}`, { waitUntil: 'domcontentloaded' });
-  await pPage.waitForSelector('#authInviteConfirm:not([hidden])');
-  await assertNoOverflow(pPage, 'preview-auth-320-en');
-  await pPage.fill('#emailAuth input[name="email"]', 'alice@example.test');
-  await pPage.fill('#emailAuth input[name="password"]', 'password123');
-  await pPage.click('#emailAuth button[type="submit"]');
-  await pPage.waitForSelector('#authInviteContinue:visible');
-  assert.ok((await pPage.textContent('#authInviteConfirm')).includes('Battleship'));
-  assert.ok((await pPage.textContent('#authInviteContinue')).includes('Continue to room'));
-  pNavUrls.length = 0;
-  await Promise.all([
-    pPage.waitForURL(u => u.pathname === '/battleship.html'),
-    pPage.click('#authInviteContinue'),
-  ]);
-  assert.ok(pNavUrls.some(u => new URL(u).pathname === '/battleship.html' && new URL(u).hash === `#join=battleship.${ROOM_ID}.${CODE}`));
+  pPage.setDefaultTimeout(10000);
+  await pPage.goto(prevSrv.origin+'/games.html');
+  await pPage.locator('a.account-entry[href="account.html"]').waitFor({state:'visible'});
+  assert.equal(new URL(pPage.url()).pathname,'/games.html');
+  assert.equal(await pPage.locator('a[href^="account.html?from="]').count(),0);
+  console.log('PASS guest without invitation stays on games page; normal account link remains plain.');
+  for(const [tag,game,confirm] of [['battleship','battleship','#seaJoinConfirm'],['games','xo','#netJoinConfirm'],
+    ['friends','xo','#xoJoinConfirm'],['chess','chess','#chessConfirm']]){
+    await pPage.goto(prevSrv.origin+'/index.html');
+    await pPage.evaluate(()=>sessionStorage.clear());
+    await pPage.goto(prevSrv.origin+'/'+tag+'.html#join='+game+'.'+ROOM_ID+'.'+CODE);
+    const expected='account.html?from='+tag+'#join='+game+'.'+ROOM_ID+'.'+CODE;
+    const signIn=pPage.locator('a[href="'+expected+'"]:visible').first();
+    await signIn.waitFor();
+    await signIn.click();
+    await pPage.waitForSelector('#authInviteConfirm:not([hidden])');
+    await assertNoOverflow(pPage,'preview guest '+tag);
+    await pPage.fill('#emailAuth input[name="email"]','alice@example.test');
+    await pPage.fill('#emailAuth input[name="password"]','password123');
+    await pPage.click('#emailAuth button[type="submit"]');
+    await pPage.waitForSelector('#authInviteContinue:visible');
+    assert.equal(new URL(pPage.url()).pathname,'/account.html');
+    pNavUrls.length=0;
+    await Promise.all([pPage.waitForURL(u=>u.pathname==='/'+tag+'.html'),pPage.click('#authInviteContinue')]);
+    assert.ok(pNavUrls.some(u=>new URL(u).hash==='#join='+game+'.'+ROOM_ID+'.'+CODE));
+    await pPage.locator(confirm).waitFor({state:'visible',timeout:8000});
+    const state=await pPage.evaluate(()=>[sessionStorage.getItem('dragos.authInviteReturn.v1'),sessionStorage.getItem('fixture.join.count')]);
+    assert.deepEqual(state,[null,null]); // consumed once; actual game still requires an explicit click
+    console.log('PASS real guest '+tag+' link → sign in → explicit Continue → game confirmation; no join writes.');
+  }
   assert.deepEqual(pErrors, []);
   await pCtx.close();
 
