@@ -25,6 +25,7 @@ const played = cell.textContent.includes('✕') || cell.textContent.includes('X'
 games.querySelector('#again').click();
 const reset = !games.querySelector('#board button').textContent.trim();
 games.querySelector('#netMode').click();
+games.querySelector('#onlineMode').click();
 const input=games.querySelector('#roomInput');
 input.focus();
 const roomControls=!games.querySelector('#netPanel').hidden && games.activeElement===input;

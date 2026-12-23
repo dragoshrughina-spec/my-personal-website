@@ -1,3 +1,4 @@
+import {selectXoView} from './tic-tac-toe-local.js';
 import { socialText as t } from '../js/social-locale.js';
 import {
   observeFriendsAuth, friendsRpc, callGameRoom, localizeRoomError,
@@ -20,7 +21,7 @@ function useServerRooms(){
   return isPreviewRoomsEnv();
 }
 function stopPreviewPoll(){clearTimeout(previewPoll);previewPoll=null;}
-function showNetPanel(){$('soloPanel').hidden=true;$('netPanel').hidden=false;}
+function showNetPanel(){selectXoView('online');}
 
 function renderPreview(){
   const pr=previewRoom,st=pr?.state;
@@ -90,7 +91,7 @@ function renderJoinConfirm(){
 
 function schedulePreviewPoll(){
   stopPreviewPoll();
-  if(!previewRoom||document.hidden||navigator.onLine===false) return;
+  if(!previewRoom||$('netPanel').hidden||document.hidden||navigator.onLine===false) return;
   if(previewRoom.status==='waiting'){
     previewPoll=setTimeout(()=>void pollPreviewRoom(),3000);
   }else if(previewRoom.state&&!previewRoom.state.result&&previewRoom.state.turn!==previewRoom.state.mark){
@@ -277,7 +278,7 @@ async function restorePreviewIfAny(){
     const link=client.takeLoginJoin?.('xo',previewActor);
     if(link && !pendingLink){
       pendingLink=link;
-      showNetPanel();
+      if($('localPanel').hidden) showNetPanel();
       renderJoinConfirm();
       return;
     }
@@ -287,12 +288,12 @@ async function restorePreviewIfAny(){
     if(!res.ok){if(res.code!=='UNAVAILABLE') clearGameRoomPointer(storage,'xo');return;}
     const data=res.data;
     if(data.status==='waiting'&&data.code){
-      showNetPanel();
+      if($('localPanel').hidden) showNetPanel();
       previewRoom={roomId:data.roomId.toLowerCase(),code:data.code,inviteId:null,status:'waiting',state:null};
       $('netInfo').textContent=t('Код комнаты: ','Room code: ')+data.code+t(' — отправь другу или скопируй ссылку',' — share with a friend or copy the link');
       renderPreview();schedulePreviewPoll();
     }else if(data.status==='playing'&&isRoomUuid(data.inviteId)){
-      showNetPanel();
+      if($('localPanel').hidden) showNetPanel();
       previewRoom={roomId:data.roomId.toLowerCase(),code:null,inviteId:data.inviteId.toLowerCase(),status:'playing',state:null};
       await syncPreviewBoard();
     }else{
@@ -330,8 +331,10 @@ async function enter(create){
 async function act(i){if(busy||!room||!current)return;busy=true;render();try{await api.runTransaction(api.ref(api.db,'rooms/'+room),r=>{if(!r?.o)return;const b=unpack(r),me=symbol(r,uid),turn=b.split('X').length===b.split('O').length?'X':'O';if(!me)return;if(i===null)return ended(b)?{...r,board:pack(empty),round:r.round+1}:undefined;if(ended(b)||turn!==me||b[i]!=='-')return;return {...r,board:pack(b.slice(0,i)+me+b.slice(i+1))}},{applyLocally:false})}catch(e){$('netInfo').textContent=t('Ошибка: ','Error: ')+e.message}finally{busy=false;render()}}
 function handleCellClick(i){if(useServerRooms()) return void movePreview(i);return void act(i);}
 
-$('soloMode').onclick=()=>{$('soloPanel').hidden=false;$('netPanel').hidden=true};
-$('netMode').onclick=showNetPanel;
+document.addEventListener('xo-viewchange',()=>{
+  if($('netPanel').hidden) stopPreviewPoll();
+  else if(previewRoom) schedulePreviewPoll();
+});
 $('createRoom').onclick=()=>void enter(true);
 $('joinRoom').onclick=()=>void enter(false);
 $('leaveRoom').onclick=()=>{if(!busy)leave()};
@@ -343,6 +346,7 @@ window.addEventListener('hashchange',consumeJoinHash);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreviewPoll();else if(previewRoom)schedulePreviewPoll();});
 window.addEventListener('pagehide',stopPreviewPoll);
 window.addEventListener('online',()=>{
+  if($('netPanel').hidden) return;
   if(previewRoom?.status==='waiting') void pollPreviewRoom();
   else if(previewRoom?.status==='playing') void syncPreviewBoard();
 });

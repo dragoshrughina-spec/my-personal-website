@@ -64,7 +64,7 @@ export async function runScenarios({a,b,players,scope,step,signals,resume}){
   }).catch(()=>{pixelOK=false;console.log('BLOCKED pixel-read-only; game QA continues');});
   let xo;
   await step('xo-create-and-auth-return',async()=>{
-    await a.goto(ui+'/games.html');await a.click('#netMode');
+    await a.goto(ui+'/games.html');await a.click('#netMode');await a.click('#onlineMode');
     await a.click('#createRoom');await visible(a,'#copyRoomLink');
     xo=await a.evaluate(()=>JSON.parse(sessionStorage.getItem('dragos.gameRoom.v1.xo'))?.roomId);
     check(typeof xo==='string' && scope.rooms.has(xo),'Unrecognized new X/O room');

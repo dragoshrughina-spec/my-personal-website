@@ -170,7 +170,7 @@ async function admissions(){
 // responses are from the real Preview. No client status is fabricated.
 async function lateCancel(host,guest,page,game,create,cancel,active){
   await host.goto(origin+'/'+page+'.html');
-  if(page==='games') await host.click('#netMode');
+  if(page==='games'){await host.click('#netMode');await host.click('#onlineMode');}
   await host.click(create);
   await host.waitForSelector(cancel+':enabled');
   const pointer=()=>host.evaluate(g=>JSON.parse(sessionStorage.getItem('dragos.gameRoom.v1.'+g)),game);
@@ -224,7 +224,7 @@ async function guests(){
   const html=(await read('games.html')).replace(/<script[^>]*><\/script>|<link[^>]*>/g,'')
     .replace('</body>','<script type="module" src="games/tic-tac-toe-online.js"></script></body>');
   const scripts=new Map();
-  for(const path of ['games/tic-tac-toe-online.js','js/social-locale.js','js/friend-session.js'])
+  for(const path of ['games/tic-tac-toe-online.js','games/tic-tac-toe-local.js','games/bot-engine.js','js/social-locale.js','js/friend-session.js'])
     scripts.set('/'+path,await read(path));
   await context.route('**/*',route=>{
     const {origin:host,pathname}=new URL(route.request().url());
@@ -243,7 +243,7 @@ async function guests(){
   for(const p of [a,b]){
     p.on('pageerror',e=>errors.push(e.name));
     await p.goto(origin+'/games.html');
-    await p.click('#netMode');
+    await p.click('#netMode');await p.click('#onlineMode');
   }
   await a.click('#createRoom');
   await a.waitForSelector('#leaveRoom');

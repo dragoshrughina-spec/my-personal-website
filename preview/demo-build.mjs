@@ -43,6 +43,7 @@ files.set('js/vendor/chess-LICENSE.txt',await read('js/vendor/chess-LICENSE.txt'
 // Upstream URL comments are not runtime requests. Strip only those comments in this offline build.
 files.set('js/vendor/chess-1.4.0.mjs',(await read('js/vendor/chess-1.4.0.mjs')).split('\n').filter(line=>!/^\s*(?:\/\/|\*)[^\n]*https?:\/\//.test(line)).join('\n'));
 files.set('games/bot-engine.js',await read('games/bot-engine.js'));
+files.set('games/tic-tac-toe-local.js',await read('games/tic-tac-toe-local.js'));
 files.set('games/tic-tac-toe.js',await read('games/tic-tac-toe.js'));
 files.set('js/account.js',(await read('js/account.js')).replace(/const returnTo = '[^']+';/,"const returnTo = 'account.html';"));
 files.set('js/posts.js',(await read('js/posts.js')).replace(/\.\/posts-api\.js[^']*/,'./data.js'));

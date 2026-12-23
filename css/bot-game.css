@@ -36,3 +36,16 @@
 @media (prefers-reduced-motion: reduce) {
   #soloPanel .cell.win { animation: none; }
 }
+
+#localBoard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 360px;
+}
+#localBoard .cell { min-width: 0; line-height: 1; touch-action: manipulation; }
+#localPanel :focus-visible { outline: 3px solid var(--dsv-focus-ring); outline-offset: 3px; }
+#friendModes [aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) {
+  #localBoard .cell.win { animation: none; }
+}

@@ -78,7 +78,7 @@ try{
   for(const p of [a,b]){
     await p.goto(origin+'/games.html');
     await p.waitForSelector('#netBoard .cell',{state:'attached'});
-    await p.click('#netMode');
+    await p.click('#netMode');await p.click('#onlineMode');
     assert.ok(await p.locator('#netJoinConfirm').isHidden());
     await fits(p);
   }

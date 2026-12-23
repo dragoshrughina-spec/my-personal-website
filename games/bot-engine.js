@@ -122,3 +122,22 @@ export class BotMatch {
     return true;
   }
 }
+
+// Only the board and current turn. No bot, storage, account or rating hooks.
+export class LocalRound {
+  constructor() {
+    this.board = Array(9).fill('');
+    this.turn = 'X';
+    this.line = [];
+    this.result = null;
+  }
+  move(index) {
+    if (this.result || !Number.isInteger(index) || index < 0 || index >= 9 || this.board[index]) return false;
+    this.board[index] = this.turn;
+    this.line = win(this.board) || [];
+    if (this.line.length) this.result = this.turn;
+    else if (!this.board.includes('')) this.result = 'draw';
+    else this.turn = opposite(this.turn);
+    return true;
+  }
+}
