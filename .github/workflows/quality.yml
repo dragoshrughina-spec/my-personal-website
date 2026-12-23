@@ -165,6 +165,8 @@ jobs:
           node tests/chat-session.mjs "$browser"
           node tests/chat-replies.mjs "$pg" "$browser"
           node tests/button-integration.mjs "$pg" "$browser"
+          node tests/game-focus-browser.mjs chromium "$browser"
+          node tests/game-focus-chess-landscape.mjs "$browser"
           node tests/game-focus-pages-v429.mjs "$pg" "$browser"
           node tests/bot-browser.mjs "$browser"
           node tests/chess-browser.mjs "$browser"

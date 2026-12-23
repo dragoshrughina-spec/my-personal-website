@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {api,ui,ref,allowedHTTP,websocketOK,bodyOK,ticketFromPipe} from './scope.mjs';
-import {serve,originalUI,promotionUI,boardUI} from './build.mjs';
+import {serve,originalUI,promotionUI,boardUI,focusUI} from './build.mjs';
 import {runScenarios} from './scenarios.mjs';
 const mode=process.argv[2]||'--smoke',live=mode==='--live-confirmed';
 const pw=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
@@ -15,9 +15,9 @@ const note=(url,tag)=>{try{const u=new URL(url);if(u.origin===ui&&['/qa-entry.ht
 const step=async(label,fn)=>{stage=label;await fn();phase.push(label);console.log('PASS '+label);};
 try {
   assert.ok(live||mode==='--smoke');const resume=process.env.DSV427_RESUME_ONLY||'';assert.ok(['','chess','sea-code','sea-proof'].includes(resume));
-  let reviewed=boardUI;
+  let reviewed=focusUI;
   if(live){
-    reviewed=[originalUI,promotionUI,boardUI].find(sha=>process.env.DSV427_PREVIEW_GO===`${ref}:${sha.slice(0,7)}:qa-pair-only`);
+    reviewed=[originalUI,promotionUI,boardUI,focusUI].find(sha=>process.env.DSV427_PREVIEW_GO===`${ref}:${sha.slice(0,7)}:qa-pair-only`);
     assert.ok(reviewed,'Explicit go for a reviewed UI snapshot required');
   }
   // No inherited verbose protocol logging, screenshots, HAR, traces or user browser profiles.
