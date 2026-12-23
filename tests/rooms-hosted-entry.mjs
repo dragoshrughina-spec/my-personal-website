@@ -13,11 +13,15 @@ const origin='http://127.0.0.1:8765';
 const out=await mkdtemp(join(tmpdir(),'rooms-hosted-entry-'));
 const gitRoot=new URL('..',import.meta.url);
 try{
-  for(const [name,flags] of [['off',[]],['on',['--rooms-check']]]) {
+  for(const [name,flags] of [['off',[]],['on',['--rooms-check']],['combined',['--rooms-check','--chess-check']]]) {
     execFileSync(process.execPath,['preview/build.mjs',join(out,name),...flags],{cwd:gitRoot,stdio:'inherit'});
   }
   await assert.rejects(access(join(out,'off','rooms-check.html')),{code:'ENOENT'});
   assert.match(await readFile(join(out,'on','account.html'),'utf8'),/href="rooms-check.html"/);
+  assert.match(await readFile(join(out,'combined','account.html'),'utf8'),/href="rooms-check.html"/);
+  assert.match(await readFile(join(out,'combined','index.html'),'utf8'),/href="chess.html"/);
+  await access(join(out,'combined','js','vendor','chess-1.4.0.mjs'));
+  await access(join(out,'combined','chess.html'));
   await withLocalPostgres(process.argv[2],process.argv[3],async(db,ad,bd)=>{
     await install(db);
     const browser=await chromium.launch({executablePath:process.argv[4],headless:true,args:['--no-sandbox']});

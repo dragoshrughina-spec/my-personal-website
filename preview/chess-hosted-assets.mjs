@@ -21,5 +21,9 @@ const edge=async(body,signal)=>{
   return json.data;
 };
 export const send=createHostedChessTransport(client,edge);\n`;
-  assets['index.html']=assets['index.html'].replace('</body>','<p><a href="chess.html">Шахматы · Preview</a></p></body>');
+  // The setup template closes <main> but uses an implicit HTML body.
+  if(assets['index.html']) {
+    if(!assets['index.html'].includes('</main>'))throw Error('Preview setup entry changed');
+    assets['index.html']=assets['index.html'].replace('</main>','<p><a href="chess.html">Шахматы · Preview</a></p></main>');
+  }
 }
