@@ -17,8 +17,34 @@ async function verifyIdentity(p,player){
     return !error&&data.user?.id===expected.id&&data.user?.email===expected.email;
   },{id:player.id,email:player.email});assert.equal(ok,true);
 }
-export async function runScenarios({a,b,players,scope,step,signals}){
+export async function runScenarios({a,b,players,scope,step,signals,resume}){
   const [A,B]=players;
+  if(resume==='sea-proof'){
+    await step('finished-code-room-read-only-ui',async()=>{
+      await b.goto(ui+'/qa-entry.html');
+      check(await b.evaluate(async({email,password})=>{const {client}=await import('/js/community-session.js');return !(await client.auth.signInWithPassword({email,password})).error;},{email:B.email,password:B.password}),'Login failed');
+      await verifyIdentity(b,B);
+      const own=await rpc(b,'battleship',{p_action:'list'});
+      const finished=own.filter(x=>x.status==='finished'&&x.peer===A.id);
+      const found=[];
+      for(const row of finished){const m=await get(b,'battleship',row.id);if(m.via==='code'&&m.status==='finished')found.push(row.id);}
+      check(found.length===1,'Expected one finished code match for this isolated QA pair');
+      scope.rooms.add(found[0]);await b.goto(ui+'/battleship.html?room='+found[0]);
+      await visible(b,'#newCodeRoom');check(await b.locator('#rematch').isHidden(),'Code rematch control must be hidden');
+    });return;
+  }
+  if(resume){
+    await step('resume-only-authorized-test-pair',async()=>{
+      for(const [p,u,peer] of [[a,A,B],[b,B,A]]){
+        await p.goto(ui+'/qa-entry.html');
+        const ok=await p.evaluate(async({email,password})=>{const {client}=await import('/js/community-session.js');return !(await client.auth.signInWithPassword({email,password})).error;},{email:u.email,password:u.password});assert.ok(ok);
+        await verifyIdentity(p,u);
+        const f=await rpc(p,'friends_mvp',{operation:'friends'});check(f.length===1&&f[0].userId===peer.id,'Not the existing isolated QA pair');
+      }
+    });
+  }
+  let pixelOK=true;
+  if(!resume){
   await step('real-auth-host',async()=>{
     await a.goto(ui+'/qa-entry.html');
     const ok=await a.evaluate(async({email,password})=>{
@@ -29,7 +55,6 @@ export async function runScenarios({a,b,players,scope,step,signals}){
     check((await rpc(a,'friends_mvp',{operation:'friends'})).length===0,'Not a fresh QA profile');
     await a.goto(ui+'/rooms-check.html');await a.waitForSelector('#controls:enabled');
   });
-  let pixelOK=true;
   await step('pixel-read-only',async()=>{
     // No pixel_place, event settings, personal statistics or leaderboards.
     const board=await rpc(a,'pixel_board',{p_event:null,p_since:2147483647});
@@ -110,18 +135,44 @@ export async function runScenarios({a,b,players,scope,step,signals}){
     }
     await Promise.all([a,b].map(p=>visible(p,'#rematch')));
   });
-  await step('battleship-second-route-code',async()=>{
-    await a.goto(ui+'/battleship.html');await a.click('#seaCreateCode');
+  }
+  if(!resume||resume==='sea-code')await step('battleship-second-route-code',async()=>{
+    let previous;
+    if(resume==='sea-code'){
+      const candidates=(await rpc(a,'battleship',{p_action:'list'})).filter(x=>['waiting','placing','playing'].includes(x.status));
+      check(candidates.length<=1,'Multiple synthetic matches; no side effects');
+      if(candidates.length){
+        const row=candidates[0];const ctl=await get(a,'battleship',row.id);
+        check(ctl.game==='battleship'&&ctl.roomId===row.id,'Room identity mismatch');
+        check(row.peer===B.id||(row.seat===1&&!row.peer&&row.status==='waiting'),'Unexpected peer');
+        previous={...row,code:ctl.code};scope.rooms.add(row.id);if(ctl.code)scope.codes.add(ctl.code);
+        console.log('READBACK authorized existing synthetic code match: '+row.status);
+      }else{throw Error('No existing sea-code fixture; not opening an additional conflicting match');}
+    }
+    if(previous&&['placing','playing'].includes(previous.status)){
+      const guest=await get(b,'battleship',previous.id);check(guest.roomId===previous.id&&guest.status===previous.status,'Guest does not occupy exact room');
+      await a.goto(ui+'/battleship.html?room='+previous.id);await b.goto(ui+'/battleship.html?room='+previous.id);
+    }else{
+    await a.goto(ui+'/battleship.html'+(previous?'?room='+previous.id:''));if(!previous)await a.click('#seaCreateCode');
     await visible(a,'#seaCodeWait:not([hidden])');
     const code=(await a.textContent('#seaRoomCode')).trim();check(scope.codes.has(code),'Unexpected sea code');
     await b.goto(ui+'/battleship.html');await b.fill('#seaJoinCodeInput',code);await b.click('#seaJoinCodeBtn');
-    await visible(a,'#placement');await visible(b,'#placement');
+    }
     check(new URL(a.url()).searchParams.get('room')===new URL(b.url()).searchParams.get('room'),'Different sea games');
     // Leave only this QA fixture; never use an administrative delete.
-    await a.click('#auto');await b.click('#auto');await a.click('#ready:enabled');await b.click('#ready:enabled');
+    if(previous?.status!=='playing'){
+      await visible(a,'#placement');await visible(b,'#placement');
+      for(const p of [a,b]){
+        // Existing fixture may already have one ready fleet after a previous timeout.
+        await p.waitForSelector('#battleshipGame:not([aria-busy=true])');
+        if(!await p.locator('#auto').isDisabled()){await p.click('#auto');await p.click('#ready:enabled');}
+      }
+    }
+    await visible(b,'#target');await b.waitForSelector('#battleshipGame:not([aria-busy=true])');
     b.once('dialog',dialog=>dialog.accept());await b.click('#resign');
-    await visible(a,'#rematch');
+    await visible(a,'#newCodeRoom');
   });
+  if(resume==='sea-code')return;
   let match;
   await step('chess-invite-and-explicit-confirm',async()=>{
     await a.goto(ui+'/chess.html');await a.selectOption('#chessPeer',B.id);
