@@ -2,6 +2,20 @@ import { createUsernameCheck, normalizeUsername, usernameProblem } from './usern
 import { client } from './community-session.js';
 import { connectAvatarPicker, isProfileAvatar } from './avatar-picker.js';
 import { socialText as t } from './social-locale.js';
+import {
+  bindPendingInviteToUser,
+  buildSafeInviteDestination,
+  clearPendingInvite,
+  formatRemainingMinutes,
+  formatShortRoomId,
+  gameDisplayName,
+  inviteNoticeText,
+  isRecoveryContext,
+  loadPendingInvite,
+  parseAccountInvite,
+  savePendingInvite,
+  scrubInviteParamsFromUrl,
+} from './auth-invite-return.js';
 
 export function deriveVerificationFlags({ user = null, isOwner = false, canChat = false } = {}) {
   return {
@@ -13,6 +27,21 @@ export function deriveVerificationFlags({ user = null, isOwner = false, canChat 
 }
 
 const returnTo = 'https://dragosvsegda.online/account.html';
+
+function resolveAuthRedirect(recovery = false) {
+  const local = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+  const base = local ? new URL('account.html', location.href) : new URL(returnTo, location.href);
+  if (recovery) base.searchParams.set('flow', 'recovery');
+  return base.href;
+}
+
+function getInviteStorage() {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
 
 function localizeAccountContent(root) {
   if (!root || t('ru', 'en') !== 'en') return;
@@ -356,7 +385,277 @@ function initAccountPage() {
     }
   }
 
-  auth.onAuthStateChange((_event, session) => {
+  const inviteStorage = getInviteStorage();
+  const inviteNotice = document.getElementById('authInviteNotice');
+  const inviteCard = document.getElementById('authInviteConfirm');
+  const inviteHeading = document.getElementById('authInviteHeading');
+  const inviteGamePill = document.getElementById('authInviteGamePill');
+  const inviteMeta = document.getElementById('authInviteMeta');
+  const inviteCopy = document.getElementById('authInviteCopy');
+  const inviteContinueBtn = document.getElementById('authInviteContinue');
+  const inviteCancelBtn = document.getElementById('authInviteCancel');
+
+  const authPanel = document.getElementById('accountAuth');
+  const emailForm = document.getElementById('emailAuth');
+  const emailStatus = document.getElementById('emailAuthStatus');
+  const emailInput = emailForm?.elements.namedItem('email');
+  const passwordInput = emailForm?.elements.namedItem('password');
+  const emailSubmit = emailForm?.querySelector('[type="submit"]');
+  const authModeButtons = main.querySelectorAll('[data-auth-mode]');
+  const recoveryForm = document.getElementById('newPassword');
+  const recoveryStatus = document.getElementById('recoveryStatus');
+  const recoverySubmit = recoveryForm?.querySelector('[type="submit"]');
+  const cancelRecoveryBtn = document.getElementById('cancelRecovery');
+  const statsSection = document.getElementById('mineStats');
+
+  const initialUrl = new URL(location.href);
+  const fragmentParams = new URLSearchParams(initialUrl.hash.slice(1));
+  const recoveryCallback = isRecoveryContext(initialUrl.search, initialUrl.hash);
+  const callbackCode = initialUrl.searchParams.get('code');
+  const callbackHasError = ['error', 'error_code', 'error_description'].some(
+    key => initialUrl.searchParams.has(key) || fragmentParams.has(key)
+  );
+  const supportsEmailAuth = !document.querySelector('[data-demo-banner]') && typeof auth.signInWithPassword === 'function';
+
+  let pendingInvite = null;
+  let recovering = false;
+  let recoveryUserId = null;
+  let recoveryBusy = false;
+  let recoveryCallbackPending = recoveryCallback;
+  let authMode = 'login';
+  let authBusy = false;
+  let currentSession = null;
+
+  function showInviteNotice(message) {
+    if (!inviteNotice) return;
+    inviteNotice.textContent = message || '';
+    inviteNotice.hidden = !message;
+  }
+
+  function clearInviteState(noticeMessage = '') {
+    pendingInvite = null;
+    clearPendingInvite(inviteStorage);
+    if (inviteCard) inviteCard.hidden = true;
+    if (noticeMessage) showInviteNotice(noticeMessage);
+  }
+
+  function renderInviteCard() {
+    if (!inviteCard) return;
+    if (recovering) {
+      inviteCard.hidden = true;
+      return;
+    }
+    const loaded = loadPendingInvite(inviteStorage, Date.now(), profileUser?.id);
+    if (!loaded.ok) {
+      pendingInvite = null;
+      inviteCard.hidden = true;
+      if (loaded.reason === 'EXPIRED' || loaded.reason === 'ACCOUNT_MISMATCH') {
+        showInviteNotice(inviteNoticeText(loaded.reason));
+      }
+      return;
+    }
+    pendingInvite = loaded.invite;
+    const signedIn = Boolean(profileUser);
+    if (inviteHeading) {
+      inviteHeading.textContent = signedIn
+        ? t('Подтверди вход в комнату', 'Confirm room invitation')
+        : t('Приглашение в игровую комнату', 'Room invitation');
+    }
+    if (inviteGamePill) inviteGamePill.textContent = gameDisplayName(pendingInvite.game);
+    if (inviteMeta) {
+      const shortRoom = formatShortRoomId(pendingInvite.roomId);
+      const ttl = formatRemainingMinutes(pendingInvite.expiresAt);
+      inviteMeta.textContent = signedIn
+        ? `${pendingInvite.path} · #${shortRoom} · ${t('код', 'code')} ${pendingInvite.code} · ${ttl}`
+        : `${pendingInvite.path} · #${shortRoom} · ${ttl}`;
+    }
+    if (inviteCopy) {
+      inviteCopy.textContent = signedIn
+        ? t(
+            'Автоматический вход отключён. Нажми «Перейти в комнату», чтобы открыть игру и подтвердить подключение к этой комнате.',
+            'Automatic join is disabled. Press “Continue to room” to open the game and confirm joining this exact room.'
+          )
+        : t(
+            'Войди в аккаунт ниже, чтобы перейти к подтверждению входа в эту комнату. Гостевой режим остаётся доступным.',
+            'Sign in below to confirm joining this exact room. Guest mode remains available.'
+          );
+    }
+    if (inviteContinueBtn) inviteContinueBtn.hidden = !signedIn;
+    inviteCard.hidden = false;
+  }
+
+  function authMessage(error, fallback) {
+    if (error?.status === 429 || error?.code?.startsWith('over_')) {
+      return t('Слишком много попыток. Подожди немного и попробуй снова.', 'Too many attempts. Please wait and try again.');
+    }
+    if (error?.code === 'email_not_confirmed') {
+      return t('Сначала подтверди почту по ссылке из письма.', 'Please confirm your email address first.');
+    }
+    if (error?.code === 'invalid_credentials') {
+      return t(
+        'Неверная почта или пароль. Если входил через Google, используй кнопку Google.',
+        'Invalid email or password. If you signed up with Google, use the Google button.'
+      );
+    }
+    if (error?.code === 'weak_password') {
+      return t('Пароль не соответствует требованиям. Выбери более длинный пароль.', 'Password is too weak. Choose a stronger password.');
+    }
+    if (error?.code === 'same_password') {
+      return t('Выбери пароль, который отличается от текущего.', 'Choose a password different from your current one.');
+    }
+    if (['otp_expired', 'flow_state_expired', 'flow_state_not_found', 'pkce_verifier_not_found', 'session_not_found', 'bad_jwt'].includes(error?.code)) {
+      return t(
+        'Ссылка истекла, уже использована или открыта в другом браузере. Запроси новую.',
+        'This link expired, was already used, or opened in another browser. Request a new one.'
+      );
+    }
+    if (error?.name === 'AuthRetryableFetchError' || error instanceof TypeError) {
+      return t('Не удалось связаться с сервером. Проверь интернет и попробуй снова.', 'Could not reach the server. Check your connection and try again.');
+    }
+    return fallback;
+  }
+
+  function clearAuthCallbackUrl() {
+    const url = new URL(location.href);
+    let changed = false;
+    for (const key of ['code', 'flow', 'sb_flow_id', 'error', 'error_code', 'error_description']) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        changed = true;
+      }
+    }
+    if (url.hash && (url.hash.includes('access_token=') || url.hash.includes('type=recovery') || url.hash.includes('error='))) {
+      url.hash = '';
+      changed = true;
+    }
+    if (changed) {
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    }
+  }
+
+  function changeAuthMode(nextMode) {
+    if (!emailForm || !emailSubmit || !passwordInput) return;
+    authMode = nextMode;
+    const labels = {
+      login: [t('Вход по почте', 'Sign in with email'), t('Войти', 'Sign in')],
+      register: [t('Регистрация по почте', 'Sign up with email'), t('Зарегистрироваться', 'Sign up')],
+      reset: [t('Восстановление пароля', 'Reset password'), t('Отправить письмо', 'Send reset email')],
+    };
+    const [headingText, actionText] = labels[authMode];
+    const authHeading = document.getElementById('authHeading');
+    if (authHeading) authHeading.textContent = headingText;
+    emailSubmit.textContent = actionText;
+    const needsPassword = authMode !== 'reset';
+    const pwLabel = document.getElementById('emailPasswordLabel');
+    if (pwLabel) pwLabel.hidden = !needsPassword;
+    passwordInput.disabled = !needsPassword;
+    passwordInput.required = needsPassword;
+    passwordInput.autocomplete = authMode === 'register' ? 'new-password' : 'current-password';
+    passwordInput.minLength = authMode === 'register' ? 8 : 0;
+    passwordInput.value = '';
+    for (const btn of authModeButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.authMode === authMode));
+    }
+    if (emailStatus) emailStatus.textContent = '';
+  }
+
+  function setAuthBusy(value) {
+    authBusy = value;
+    if (emailSubmit) emailSubmit.disabled = value;
+    if (emailInput) emailInput.readOnly = value;
+    if (passwordInput) passwordInput.readOnly = value;
+    if (signIn) signIn.disabled = value;
+    for (const btn of authModeButtons) btn.disabled = value;
+    emailForm?.setAttribute('aria-busy', String(value));
+  }
+
+  function enterRecoveryMode(user) {
+    recovering = true;
+    recoveryCallbackPending = false;
+    recoveryUserId = user?.id || null;
+    clearInviteState();
+    showInviteNotice('');
+    if (guestCard) guestCard.hidden = true;
+    if (hero) hero.hidden = true;
+    if (statsSection) statsSection.hidden = true;
+    if (privateSection) privateSection.hidden = true;
+    profileForm.hidden = true;
+    supportPanel.hidden = true;
+    access.hidden = true;
+    signIn.hidden = true;
+    signOut.hidden = true;
+    if (recoveryForm) recoveryForm.hidden = false;
+    if (recoveryStatus) {
+      recoveryStatus.textContent = t('Задай новый пароль для аккаунта.', 'Set a new password for your account.');
+    }
+  }
+
+  // Parse and immediately scrub incoming ?from=...#join=... before any auth calls.
+  const incomingInvite = parseAccountInvite(initialUrl.search, initialUrl.hash);
+  scrubInviteParamsFromUrl();
+  if (incomingInvite?.status === 'recovery_blocked' || recoveryCallback) {
+    clearInviteState();
+  } else if (incomingInvite?.status === 'invalid') {
+    clearInviteState(inviteNoticeText(incomingInvite.reason));
+  } else if (incomingInvite?.status === 'ok') {
+    savePendingInvite(inviteStorage, incomingInvite.invite);
+    pendingInvite = incomingInvite.invite;
+    showInviteNotice('');
+  } else {
+    const existingInvite = loadPendingInvite(inviteStorage);
+    if (existingInvite.ok) {
+      pendingInvite = existingInvite.invite;
+    } else if (existingInvite.reason === 'EXPIRED') {
+      showInviteNotice(inviteNoticeText('EXPIRED'));
+    }
+  }
+
+  if (inviteContinueBtn) {
+    inviteContinueBtn.onclick = () => {
+      if (recovering || !profileUser) return;
+      const loaded = loadPendingInvite(inviteStorage, Date.now(), profileUser.id);
+      if (!loaded.ok) {
+        clearInviteState(inviteNoticeText(loaded.reason === 'ACCOUNT_MISMATCH' ? 'ACCOUNT_MISMATCH' : 'EXPIRED'));
+        return;
+      }
+      const dest = buildSafeInviteDestination(loaded.invite, Date.now(), profileUser.id);
+      if (!dest) {
+        clearInviteState(inviteNoticeText('EXPIRED'));
+        return;
+      }
+      clearPendingInvite(inviteStorage);
+      pendingInvite = null;
+      inviteCard.hidden = true;
+      location.assign(dest);
+    };
+  }
+
+  if (inviteCancelBtn) {
+    inviteCancelBtn.onclick = () => {
+      clearInviteState();
+      showInviteNotice('');
+    };
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) renderInviteCard();
+  });
+
+  function applySessionState(event, session) {
+    currentSession = session || null;
+    const isRecoveryEvent = event === 'PASSWORD_RECOVERY' || (recoveryCallbackPending && Boolean(session));
+    if (isRecoveryEvent && session?.user) {
+      enterRecoveryMode(session.user);
+      return;
+    }
+    recoveryCallbackPending = false;
+    if (recovering && session?.user?.id === recoveryUserId) {
+      return;
+    }
+    recovering = false;
+    recoveryUserId = null;
+    if (recoveryForm) recoveryForm.hidden = true;
+
     const request = ++accessRequest;
     renderAvatar.close?.({ restoreFocus: false });
     const previousId = profileUser?.id;
@@ -372,8 +671,27 @@ function initAccountPage() {
     } else {
       availability.reset();
     }
+
+    if (!session) {
+      if (previousId) {
+        clearInviteState();
+      } else {
+        const current = loadPendingInvite(inviteStorage);
+        if (current.ok && current.invite.boundUserId !== null) {
+          clearInviteState();
+        }
+      }
+    } else {
+      const bound = bindPendingInviteToUser(inviteStorage, session.user.id);
+      if (!bound.ok && (bound.reason === 'EXPIRED' || bound.reason === 'ACCOUNT_MISMATCH')) {
+        clearInviteState(inviteNoticeText(bound.reason));
+      }
+    }
+
     if (guestCard) guestCard.hidden = Boolean(session);
+    if (authPanel) authPanel.hidden = Boolean(session) || !supportsEmailAuth;
     if (hero) hero.hidden = !session;
+    if (statsSection) statsSection.hidden = !session;
     if (privateSection) privateSection.hidden = !session;
     profileForm.hidden = !session;
     supportPanel.hidden = !session;
@@ -388,6 +706,7 @@ function initAccountPage() {
       status.textContent = t('Вход выполнен.', 'Signed in.') + emailPart;
       if (guestStatus) guestStatus.textContent = '';
       syncHeroCard();
+      renderInviteCard();
       setTimeout(() => {
         if (request !== accessRequest) return;
         showAccess(request);
@@ -395,21 +714,189 @@ function initAccountPage() {
         void loadSupportRequests(request);
       }, 0);
     } else {
-      const failText = callbackFailed
-        ? t('Не удалось завершить вход через Google. Попробуй ещё раз.', 'Could not finish Google sign-in. Please try again.')
+      const failText = callbackFailed || callbackHasError
+        ? t('Не удалось завершить вход. Попробуй ещё раз.', 'Could not finish sign-in. Please try again.')
         : '';
       status.textContent = failText;
       if (guestStatus) guestStatus.textContent = failText;
       syncHeroCard();
+      renderInviteCard();
     }
+  }
+
+  let callbackPending = Boolean(callbackCode && !callbackHasError && typeof auth.exchangeCodeForSession === 'function');
+
+  auth.onAuthStateChange((event, session) => {
+    currentSession = session || null;
+    if (callbackPending) return;
+    applySessionState(event, session);
   });
 
+  if (callbackPending) {
+    void (async () => {
+      let callbackErrorText = '';
+      let recovered = null;
+      try {
+        const existing = await auth.getSession?.();
+        let activeSession = existing?.data?.session || null;
+        if (!activeSession) {
+          const { data, error } = await auth.exchangeCodeForSession(callbackCode);
+          if (error) throw error;
+          activeSession = data?.session || (await auth.getSession?.())?.data?.session || null;
+          if (data?.redirectType === 'recovery' || recoveryCallback) {
+            recovered = activeSession?.user || null;
+          }
+        } else if (recoveryCallback) {
+          recovered = activeSession.user;
+        }
+        currentSession = activeSession;
+      } catch (error) {
+        callbackErrorText = authMessage(
+          error,
+          t('Не удалось завершить вход. Ссылка могла истечь. Попробуй снова.', 'Could not finish sign-in. The link may have expired. Please try again.')
+        );
+      } finally {
+        clearAuthCallbackUrl();
+        callbackPending = false;
+      }
+      if (recovered && currentSession?.user?.id === recovered.id) {
+        enterRecoveryMode(recovered);
+        return;
+      }
+      applySessionState(currentSession ? 'SIGNED_IN' : 'SIGNED_OUT', currentSession);
+      if (recoveryCallback && !currentSession && supportsEmailAuth) changeAuthMode('reset');
+      if (callbackErrorText) {
+        status.textContent = callbackErrorText;
+        if (guestStatus) guestStatus.textContent = callbackErrorText;
+      }
+    })();
+  } else if (callbackHasError) {
+    clearAuthCallbackUrl();
+  }
+
+  if (supportsEmailAuth && emailForm) {
+    changeAuthMode('login');
+    for (const btn of authModeButtons) {
+      btn.onclick = () => {
+        if (!authBusy) changeAuthMode(btn.dataset.authMode);
+      };
+    }
+    emailForm.onsubmit = async event => {
+      event.preventDefault();
+      if (authBusy || authPanel?.hidden) return;
+      const address = emailInput.value.trim();
+      const credentials = { email: address, password: passwordInput.value };
+      setAuthBusy(true);
+      if (emailStatus) emailStatus.textContent = t('Подожди…', 'Please wait…');
+      try {
+        if (authMode === 'login') {
+          const { error } = await auth.signInWithPassword(credentials);
+          if (error) throw error;
+          if (emailStatus) emailStatus.textContent = '';
+        } else if (authMode === 'register') {
+          const { data, error } = await auth.signUp({
+            ...credentials,
+            options: { emailRedirectTo: resolveAuthRedirect(false) },
+          });
+          if (error && !['user_already_exists', 'email_exists'].includes(error.code)) throw error;
+          if (!data?.session) changeAuthMode('login');
+          if (emailStatus) {
+            emailStatus.textContent = data?.session
+              ? ''
+              : t(
+                  'Если адрес подходит для регистрации, придёт письмо для подтверждения. Если аккаунт уже есть, войди привычным способом или восстанови пароль.',
+                  'If this email can be registered, a confirmation email will arrive. If an account already exists, sign in or reset your password.'
+                );
+          }
+        } else {
+          // Password recovery must never mix with a pending room invitation.
+          clearInviteState();
+          const { error } = await auth.resetPasswordForEmail(address, {
+            redirectTo: resolveAuthRedirect(true),
+          });
+          if (error && !['user_not_found', 'email_not_found'].includes(error.code)) throw error;
+          if (emailStatus) {
+            emailStatus.textContent = t(
+              'Если для этого адреса доступно восстановление, придёт письмо. Открой его в том же браузере.',
+              'If recovery is available for this email, a reset link will arrive. Open it in the same browser.'
+            );
+          }
+        }
+      } catch (error) {
+        if (emailStatus) {
+          emailStatus.textContent = authMessage(
+            error,
+            t('Не удалось завершить запрос. Попробуй ещё раз.', 'Could not complete the request. Please try again.')
+          );
+        }
+      } finally {
+        passwordInput.value = '';
+        setAuthBusy(false);
+      }
+    };
+  }
+
+  if (recoveryForm && recoverySubmit && cancelRecoveryBtn) {
+    recoveryForm.onsubmit = async event => {
+      event.preventDefault();
+      if (!recovering || currentSession?.user?.id !== recoveryUserId || recoveryBusy) return;
+      const newPw = recoveryForm.elements.namedItem('password').value;
+      const confirmPw = recoveryForm.elements.namedItem('confirmation').value;
+      if (newPw !== confirmPw) {
+        recoveryStatus.textContent = t('Пароли не совпадают.', 'Passwords do not match.');
+        return;
+      }
+      recoveryBusy = recoverySubmit.disabled = cancelRecoveryBtn.disabled = true;
+      recoveryForm.setAttribute('aria-busy', 'true');
+      recoveryStatus.textContent = t('Сохраняем пароль…', 'Saving password…');
+      try {
+        const { error } = await auth.updateUser({ password: newPw });
+        if (error) throw error;
+        if (!recovering || currentSession?.user?.id !== recoveryUserId) return;
+        recovering = false;
+        recoveryUserId = null;
+        clearInviteState();
+        applySessionState('USER_UPDATED', currentSession);
+        status.textContent = t('Пароль обновлён.', 'Password updated.');
+      } catch (error) {
+        recoveryStatus.textContent = authMessage(
+          error,
+          t('Не удалось обновить пароль. Попробуй ещё раз.', 'Could not update password. Please try again.')
+        );
+      } finally {
+        recoveryForm.reset();
+        recoveryBusy = recoverySubmit.disabled = cancelRecoveryBtn.disabled = false;
+        recoveryForm.setAttribute('aria-busy', 'false');
+      }
+    };
+
+    cancelRecoveryBtn.onclick = async () => {
+      if (cancelRecoveryBtn.disabled) return;
+      cancelRecoveryBtn.disabled = true;
+      clearInviteState();
+      try {
+        const { error } = await auth.signOut({ scope: 'local' });
+        if (error) throw error;
+        recovering = false;
+        recoveryUserId = null;
+        recoveryForm.reset();
+        recoveryStatus.textContent = '';
+        if (supportsEmailAuth) changeAuthMode('login');
+      } catch {
+        recoveryStatus.textContent = t('Не удалось выйти. Попробуй ещё раз.', 'Could not sign out. Please try again.');
+      } finally {
+        cancelRecoveryBtn.disabled = false;
+      }
+    };
+  }
+
   signIn.onclick = async () => {
+    if (authBusy) return;
     signIn.disabled = true;
     try {
       const { error } = await auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: returnTo },
+        options: { redirectTo: resolveAuthRedirect(false) },
       });
       if (error) throw error;
     } catch {
@@ -422,6 +909,7 @@ function initAccountPage() {
 
   signOut.onclick = async () => {
     signOut.disabled = true;
+    clearInviteState();
     try {
       const { error } = await auth.signOut({ scope: 'local' });
       if (error) throw error;
