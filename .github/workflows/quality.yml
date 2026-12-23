@@ -61,6 +61,15 @@ jobs:
           deps="$RUNNER_TEMP/qa/node_modules"
           node tests/chess-hosted-admission-v427.mjs "$pg" "$deps/pg"
           PLAYWRIGHT_PATH="$deps/playwright/index.js" node tests/chess-hosted-browser-v427.mjs "$pg" "$deps/pg" "$(command -v google-chrome)"
+      - name: Chess | special moves, legal promotion UI and hotseat
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PLAYWRIGHT_PATH="$RUNNER_TEMP/qa/node_modules/playwright/index.js"
+          node tests/chess-special-moves-v427.mjs
+          for lang in en ru; do
+            CHESS_UI_LOCALE="$lang" node tests/chess-special-moves-browser-v427.mjs "$(command -v google-chrome)"
+          done
       - name: Rooms | PGlite and Preview RPC contract
         run: node tests/rooms-db.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js"
       - name: Rooms | Chromium HTTP sessions on loopback

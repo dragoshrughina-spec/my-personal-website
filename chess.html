@@ -61,8 +61,9 @@
     <p id="chessGameStatus" role="status"></p><p id="chessIssue" role="alert"></p>
     <div id="chessBoard" aria-label="Шахматная доска"></div>
     <div class="chess-actions">
-      <label><span data-en="Promote to">Превратить пешку в</span>
-        <select id="chessPromotion"><option value="q" data-en="Queen">Ферзь</option><option value="r" data-en="Rook">Ладья</option><option value="b" data-en="Bishop">Слон</option><option value="n" data-en="Knight">Конь</option></select>
+      <label id="chessPromotionField" hidden><span data-en="Promote to">Превратить пешку в</span>
+        <select id="chessPromotion" aria-describedby="chessPromotionHint" disabled><option value="q" data-en="Queen">Ферзь</option><option value="r" data-en="Rook">Ладья</option><option value="b" data-en="Bishop">Слон</option><option value="n" data-en="Knight">Конь</option></select>
+        <small id="chessPromotionHint" data-en="Choose a piece, then a highlighted square.">Выбери фигуру, затем подсвеченную клетку.</small>
       </label>
       <button id="chessPgn" type="button" data-en="Save PGN">Скачать PGN</button>
       <button id="chessReset" type="button" data-en="New practice game">Новая тренировка</button>

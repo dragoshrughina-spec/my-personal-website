@@ -7,6 +7,16 @@ const id=s=>document.getElementById(s), board=id('chessBoard'), status=id('chess
 const glyph={w:{p:'♙',r:'♖',n:'♘',b:'♗',q:'♕',k:'♔'},b:{p:'♟',r:'♜',n:'♞',b:'♝',q:'♛',k:'♚'}};
 const labels={p:t('пешка','pawn'),r:t('ладья','rook'),n:t('конь','knight'),b:t('слон','bishop'),q:t('ферзь','queen'),k:t('король','king')};
 let client,requestToConfirm=null,initializing=Boolean(send);
+const promotionField=id('chessPromotionField'),promotion=id('chessPromotion');
+let promotionPawn=null;
+// Keyboard entry: Tab from the chooser goes straight to a legal destination.
+// No preference change, focus event or keyboard navigation commits a move.
+promotion.addEventListener('keydown',e=>{
+  if(e.key==='Tab'&&!e.shiftKey&&!promotionField.hidden){
+    const target=board.querySelector('button.move');
+    if(target){e.preventDefault();target.focus();}
+  }
+});
 let practice=new Chess(), game=practice, room=null, rating, selected=null, busy=false, pending=null, received=0;
 const live=()=>room?.status==='playing';
 const active=()=>live()||room?.status==='waiting';
@@ -28,12 +38,16 @@ function draw(focus=null){
   board.replaceChildren();
   const squares=game.board().flatMap((row,i)=>row.map((p,j)=>({p,j,i,s:'abcdefgh'[j]+(8-i)})));
   if(room?.seat==='b')squares.reverse();
-  const options=selected?game.moves({square:selected,verbose:true}).map(m=>m.to):[];
+  const legal=selected?game.moves({square:selected,verbose:true}):[];
+  const optsPawn=legal.some(m=>m.promotion)?selected:null;
+  if(optsPawn!==promotionPawn)promotion.value='q';
+  promotionPawn=optsPawn;promotionField.hidden=!optsPawn;promotion.disabled=!optsPawn;
+  const options=legal.map(m=>m.to);
   for(const {p,i,j,s} of squares){
     const b=document.createElement('button');b.type='button';b.className='chess-square '+((i+j)%2?'chess-dark':'chess-light')+(options.includes(s)?' move':'');
     b.dataset.square=s;b.setAttribute('aria-pressed',String(s===selected));b.setAttribute('aria-label',s+' '+(p?color(p.color)+' '+labels[p.type]:t('пусто','empty')));
     if(p)b.append(glyph[p.color][p.type]+'\uFE0E');const coord=document.createElement('small');coord.textContent=s;b.append(coord);
-    b.onclick=()=>pick(s);board.append(b);
+    b.onclick=e=>pick(s,e.detail===0);board.append(b);
   }
   if(focus)board.querySelector('[data-square="'+focus+'"]')?.focus({preventScroll:true});
   const h=room?room.moves:practice.history();id('chessMoves').textContent=h.map((m,i)=>(i%2?'':(i/2+1)+'. ')+m).join(' ');
@@ -86,13 +100,15 @@ async function act(d){
     if(room)try{load(await send({action:'snapshot',room:room.id}));}catch{/* next wait handles reconnect */}
   }finally{busy=false;draw();}
 }
-function pick(s){
+function pick(s,keyboard=false){
   if(busy||(room&&(!live()||room.seat!==game.turn()))||(!room&&game.isGameOver()))return;
   const p=game.get(s);if(s===selected){selected=null;draw(s);return;}
-  if(p&&p.color===game.turn()){selected=s;draw(s);return;}
+  if(p&&p.color===game.turn()){selected=s;draw(s);if(keyboard&&promotionPawn)promotion.focus();return;}
   if(!selected)return;
-  const move={from:selected,to:s,promotion:id('chessPromotion').value};
-  if(!game.moves({square:selected,verbose:true}).some(m=>m.to===s))return;
+  const candidates=game.moves({square:selected,verbose:true}).filter(m=>m.to===s);
+  if(!candidates.length)return;
+  const move={from:selected,to:s};
+  if(candidates.some(m=>m.promotion))move.promotion=promotion.value;
   selected=null;
   if(room)void act({action:'move',room:room.id,revision:room.revision,...move});
   else {practice.move(move);draw(s);}

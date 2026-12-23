@@ -38,3 +38,7 @@
 .chess-square.move::after {content:'';position:absolute;inset:40%;border-radius:50%;background:#422471;}
 .chess-square small { position:absolute; bottom:1px; left:2px; font: 9px/1 system-ui;color:#352743; }
 #chessMoves {overflow-wrap:anywhere;}#chessIssue {color:#832421;}
+
+#chessPromotionField[hidden] { display:none; }
+#chessPromotionField:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; }
+#chessPromotion { min-height:var(--dsv-touch-min,44px); }
