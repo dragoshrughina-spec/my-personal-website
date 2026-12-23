@@ -51,7 +51,7 @@ async function version(p,lang){
   const text=await footer.innerText();
   assert.match(text,/©\s*2026/);
   assert.match(text,lang==='ru'?/Сделано от скуки/i:/made out of boredom/i);
-  assert.equal(text.match(/v4\.2\.14\s*·\s*Beta/g)?.length,1);
+  assert.equal(text.match(/v4\.2\.15\s*·\s*Beta/g)?.length,1);
 }
 
 let base=existing,folder,server,browser;

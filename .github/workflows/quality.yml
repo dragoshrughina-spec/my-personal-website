@@ -20,7 +20,7 @@ jobs:
           node-version: '24'
       - run: node scripts/quality/check.mjs
       - run: node scripts/quality/secrets.mjs
-      - run: node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs tests/battleship-edge.test.mjs
+      - run: node --test tests/quality/*.test.mjs tests/stage3-*.test.mjs tests/friends-api.test.mjs tests/battleship-edge.test.mjs tests/battleship-sunk.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
@@ -165,6 +165,7 @@ jobs:
           node tests/pixel-ably.mjs --fixture "$pg" "$browser"
           node tests/multiplayer-preview.mjs "$pg" "$browser"
           node tests/battleship-browser.mjs "$pg" "$browser"
+          node tests/battleship-sunk-browser.mjs "$pg" "$browser"
           node tests/preview-auth.mjs "$browser"
           node tests/auth-invite-return-v427.mjs "$browser"
           node tests/chat-session.mjs "$browser"

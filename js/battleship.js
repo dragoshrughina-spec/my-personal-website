@@ -1,5 +1,5 @@
 import {
-  FLEET, cells, canPlace, validFleet, relocate,
+  FLEET, cells, canPlace, validFleet, relocate, shotMarkers,
   isRoomId, saveRoomDraft, loadRoomDraft, clearRoomDraft, clearForeignDraft,
 } from './battleship-engine.js';
 import {
@@ -22,7 +22,7 @@ const codeStatus=value=>remember('seaCodeStatus',value);
 const active=r=>r && ['waiting','placing','playing'].includes(r.status);
 const name=r=>r.peer?'@'+r.username:t('Бот','Bot');
 const letters=()=>t('АБВГДЕЖЗИК','ABCDEFGHIJ');
-const outcome=()=>({hit:t('Попадание','Hit'),sunk:t('Потоплен','Sunk'),miss:t('Мимо','Miss')});
+const outcome=()=>({hit:t('Попадание','Hit'),sunk:t('Потоплен','Sunk'),miss:t('Мимо','Miss'),watermark:t('Гарантированно пустая клетка','Known empty square')});
 const invalid=(tr=t)=>tr('Оставь зазор между кораблями и проверь границы поля.','Leave a gap between ships and stay inside the board.');
 const coord=(x,y)=>letters()[x]+(y+1);
 const notSigned=(tr=t)=>tr('Для игры нужен подтверждённый профиль.','Sign in with a confirmed profile to play.');
@@ -82,13 +82,13 @@ const own=board('own'),target=board('target');
 function paint(buttons,ships,shots,enabled) {
   const decks=new Map();
   ships.forEach((ship,i)=>cells(ship).forEach(({x,y})=>decks.set(y*10+x,i)));
-  const fired=new Map(shots.map(s=>[s.y*10+s.x,s.outcome]));
+  const fired=shotMarkers(shots);
   buttons.forEach((button,index)=>{
     const result=fired.get(index);
     const ship=decks.get(index);
     const label=result?outcome()[result]:ship!==undefined?t('Корабль','Ship'):t('Вода','Water');
     button.className='square '+(result || (ship!==undefined?'ship':''))+(ship===selected?' selected':'');
-    button.textContent=({hit:'×',miss:'•',sunk:'✹'})[result] || '';
+    button.textContent=({hit:'×',miss:'•',sunk:'✹',watermark:'•'})[result] || '';
     button.setAttribute('aria-label',coord(index%10,Math.floor(index/10))+' · '+label);
     button.setAttribute('aria-disabled',String(!enabled || Boolean(result)));
   });

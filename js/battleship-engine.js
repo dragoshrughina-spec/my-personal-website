@@ -48,6 +48,50 @@ export function relocate(ships, index, ship) {
   return validDraft(next) ? next : null;
 }
 
+// Infer guaranteed water only from a complete, publicly observed sunk hull.
+// Feed this function the shots against one board, never hidden ship layouts.
+// Markers are display-only; they must never become actual shots or statistics.
+export function shotMarkers(shots) {
+  const marks = new Map();
+  const occupied = new Set();
+  const pending = [];
+  function neighbours(index, diagonal) {
+    const x = index % 10, y = Math.floor(index / 10);
+    const result = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if ((!dx && !dy) || (!diagonal && dx && dy)) continue;
+      const nx = x + dx, ny = y + dy;
+      if (nx >= 0 && nx < 10 && ny >= 0 && ny < 10) result.push(ny * 10 + nx);
+    }
+    return result;
+  }
+  for (const {x, y, outcome} of shots) {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x > 9 || y < 0 || y > 9 ||
+        !['hit', 'sunk', 'miss'].includes(outcome)) continue;
+    const index = y * 10 + x;
+    marks.set(index, outcome);
+    if (outcome === 'hit' || outcome === 'sunk') occupied.add(index);
+    if (outcome === 'sunk') pending.push(index);
+  }
+  // Distinct legal ships cannot touch orthogonally or diagonally. Flood only
+  // orthogonal public hit cells connected to a server-confirmed sunk cell.
+  const sunk = new Set(pending);
+  while (pending.length) {
+    const index = pending.pop();
+    marks.set(index, 'sunk');
+    for (const next of neighbours(index, false)) {
+      if (occupied.has(next) && !sunk.has(next)) {
+        sunk.add(next);
+        pending.push(next);
+      }
+    }
+  }
+  for (const index of sunk) for (const next of neighbours(index, true)) {
+    if (!marks.has(next)) marks.set(next, 'watermark');
+  }
+  return marks;
+}
+
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const DRAFT_STORAGE_KEY = 'dragos.battleship.draft.v1';
 
