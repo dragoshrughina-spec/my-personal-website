@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Мой аккаунт — Драгош всегда онлайн</title>
+<title>Мой профиль — Драгош всегда онлайн</title>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -38,32 +38,108 @@
 </header>
 
 <main class="panel on" id="account">
-  <h1>Мой аккаунт</h1>
-  <p id="accountStatus" role="status">Проверяем вход…</p>
-  <p id="accountAccess" role="status" hidden></p>
-  <button class="again" id="googleSignIn" type="button" hidden>Войти через Google</button>
-  <form id="communityProfile" hidden>
-    <label>Никнейм<input name="displayName" maxlength="40" autocomplete="nickname" required></label>
-    <label>Имя пользователя (@username)<input name="username" aria-describedby="usernameStatus" minlength="3" maxlength="24" placeholder="moy_nik" pattern="[A-Za-z0-9_]+" autocomplete="username" required></label>
-    <p id="usernameStatus" role="status"></p>
-    <input type="hidden" name="avatar" value="🐾">
-    <fieldset class="avatar-picker"><legend>Эмодзи профиля</legend>
-      <p id="ownerBadge" hidden>👑 Владелец сайта</p>
-      <p class="avatar-preview" id="avatarPreview"></p>
-      <div id="avatarOptions"></div>
-    </fieldset>
-    <button class="again" type="submit">Сохранить профиль</button>
-    <p id="profileStatus" role="status"></p>
-  </form>
-  <section id="mineStats" hidden><h2>Моя статистика</h2><p></p><p id="mineMatches" aria-live="polite" hidden></p><a href="button.html">Кнопка бессмысленности</a> · <a href="chess.html">Chess.com / Lichess</a></section>
-  <script type="module" src="js/my-statistics.js?v=42-record"></script>
-  <section id="accountSupport" aria-labelledby="supportRequestsHeading" hidden>
-    <h2 id="supportRequestsHeading">Запросы поддержки</h2>
-    <p>Поддержка доступна только по твоему согласию. Разрешение действует 30 минут; его можно отозвать сразу.</p>
-    <p id="supportRequestsStatus" role="status" aria-live="polite"></p>
-    <ul id="supportRequestsList"></ul>
+  <h1 id="accountHeading" data-en="My Profile">Мой профиль</h1>
+
+  <section class="player-guest-card" id="guestAccountCard" hidden aria-labelledby="guestCardHeading">
+    <div class="player-guest-head">
+      <span class="player-guest-icon" aria-hidden="true">🐾</span>
+      <div>
+        <h2 id="guestCardHeading" data-en="Sign in for your player profile">Войди, чтобы открыть профиль игрока</h2>
+        <p data-en="Set your emoji avatar, reserve a @username, add friends, and track real game stats. Guest mode stays available for public pages and bot matches.">Настрой эмодзи-аватар, закрепи @username, добавляй друзей и следи за реальной статистикой игр. Гостевой режим работает для публичных страниц и игр с ботом.</p>
+      </div>
+    </div>
+    <p id="guestStatus" role="status" aria-live="polite"></p>
+    <div class="player-guest-actions">
+      <button class="again" id="googleSignIn" type="button" hidden>Войти через Google</button>
+      <a class="again player-btn-secondary" href="games.html" data-en="Play as guest">Играть как гость</a>
+    </div>
   </section>
-  <button class="again" id="accountSignOut" type="button" hidden>Выйти</button>
+
+  <section class="player-hero" id="playerProfileHero" hidden aria-labelledby="playerDisplayName">
+    <div class="player-hero-main">
+      <button type="button" class="player-avatar-btn" id="avatarHeroTrigger" aria-label="Сменить эмодзи профиля" data-en-aria-label="Change profile emoji">
+        <span class="player-avatar-emoji" id="playerAvatarEmoji" aria-hidden="true">🐾</span>
+        <span class="player-avatar-edit-tag" aria-hidden="true">✎</span>
+      </button>
+      <div class="player-hero-identity">
+        <div class="player-name-row">
+          <h2 id="playerDisplayName" data-en="Player">Игрок</h2>
+          <span class="player-handle-pill" id="playerHandle">@username</span>
+        </div>
+        <ul class="player-badges" id="playerBadges" aria-label="Подтверждённые статусы" data-en-aria-label="Verified statuses">
+          <li class="player-badge player-badge--owner" id="ownerBadge" hidden data-en="👑 Site owner">👑 Владелец сайта</li>
+          <li class="player-badge player-badge--email" id="emailConfirmedBadge" hidden data-en="✓ Email confirmed">✓ Почта подтверждена</li>
+          <li class="player-badge player-badge--chat" id="chatAccessBadge" hidden data-en="✓ Chat access">✓ Доступ к чатам</li>
+        </ul>
+        <p class="player-public-note" data-en="Public player card — visible to friends and opponents without your private email or settings.">Публичная карточка игрока — без почты и личных настроек.</p>
+      </div>
+    </div>
+    <div class="player-hero-actions">
+      <button type="button" class="again player-btn-primary" id="avatarEditBtn" data-en="Edit emoji">Сменить эмодзи</button>
+      <a class="again player-btn-secondary" href="#profileSettingsSection" data-en="Edit profile">Редактировать профиль</a>
+      <a class="again player-btn-secondary" href="friends.html" data-en="Friends">Друзья</a>
+      <a class="again player-btn-secondary" href="games.html" data-en="Games">Игры</a>
+    </div>
+    <p class="player-unsaved-hint" id="avatarUnsavedHint" role="status" aria-live="polite" hidden></p>
+  </section>
+
+  <section class="player-stats-section" id="mineStats" hidden aria-labelledby="mineStatsHeading">
+    <div class="player-section-head">
+      <h2 id="mineStatsHeading" data-en="Game statistics">Игровая статистика</h2>
+      <span class="player-section-caption" data-en="Actual server records only">Только фактические данные</span>
+    </div>
+    <p class="player-sr-summary" id="mineStatsSummary"></p>
+    <p id="mineMatches" aria-live="polite" hidden></p>
+    <div class="player-stats-grid" id="mineStatsCards">
+      <article class="player-stat-card player-stat-card--button" data-stat-game="button"></article>
+      <article class="player-stat-card player-stat-card--xo" data-stat-game="xo"></article>
+      <article class="player-stat-card player-stat-card--battleship" data-stat-game="battleship"></article>
+      <article class="player-stat-card player-stat-card--chess" data-stat-game="chess"></article>
+    </div>
+  </section>
+  <script type="module" src="js/my-statistics.js?v=42-record"></script>
+
+  <section class="player-private" id="accountPrivateSection" hidden aria-labelledby="privateSectionHeading">
+    <div class="player-section-head">
+      <h2 id="privateSectionHeading" data-en="Settings &amp; private account">Настройки и приватные данные</h2>
+      <span class="player-private-pill" data-en="🔒 Visible only to you">🔒 Видно только тебе</span>
+    </div>
+
+    <div class="player-private-box">
+      <p id="accountStatus" role="status" data-en="Checking sign-in…">Проверяем вход…</p>
+      <p id="accountAccess" role="status" hidden></p>
+    </div>
+
+    <div class="player-settings-card" id="profileSettingsSection">
+      <h3 data-en="Edit public profile">Редактирование профиля</h3>
+      <form id="communityProfile" hidden>
+        <label><span data-en="Display name">Никнейм</span><input name="displayName" maxlength="40" autocomplete="nickname" required></label>
+        <label><span data-en="Username (@username)">Имя пользователя (@username)</span><input name="username" aria-describedby="usernameStatus" minlength="3" maxlength="24" placeholder="moy_nik" pattern="[A-Za-z0-9_]+" autocomplete="username" required></label>
+        <p id="usernameStatus" role="status"></p>
+        <input type="hidden" name="avatar" value="🐾">
+        <fieldset class="avatar-picker">
+          <legend data-en="Profile emoji">Эмодзи профиля</legend>
+          <div class="avatar-picker-row">
+            <p class="avatar-preview" id="avatarPreview"></p>
+            <div id="avatarOptions"></div>
+          </div>
+        </fieldset>
+        <button class="again" type="submit" data-en="Save profile">Сохранить профиль</button>
+        <p id="profileStatus" role="status"></p>
+      </form>
+    </div>
+
+    <section id="accountSupport" aria-labelledby="supportRequestsHeading" hidden>
+      <h3 id="supportRequestsHeading" data-en="Support requests">Запросы поддержки</h3>
+      <p data-en="Support access is granted only with your consent. Permission lasts 30 minutes and can be revoked immediately.">Поддержка доступна только по твоему согласию. Разрешение действует 30 минут; его можно отозвать сразу.</p>
+      <p id="supportRequestsStatus" role="status" aria-live="polite"></p>
+      <ul id="supportRequestsList"></ul>
+    </section>
+
+    <div class="player-signout-row">
+      <button class="again player-btn-danger" id="accountSignOut" type="button" hidden data-en="Sign out">Выйти</button>
+    </div>
+  </section>
 </main>
 
 <footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
