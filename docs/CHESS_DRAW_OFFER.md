@@ -27,7 +27,7 @@ Acceptance covers real PostgreSQL CAS with independent workers, clocks, duplicat
 
 ## Combined preview checkpoint · 4.2.8
 
-The interface uses self-contained vector pieces, fixed square geometry and coordinates for either orientation. Online participants can offer, decline or accept through the existing match transport. The offline hotseat and servers that omit the capability flag do not offer these controls. The reviewed frontend snapshot is `782da69`; the earlier three hosted game results apply to the 4.2.7 build, not to a new draw negotiation.
+The interface uses self-contained vector pieces, fixed square geometry and coordinates for either orientation. Online participants can offer, decline or accept through the existing match transport. The offline hotseat and servers that omit the capability flag do not offer these controls. The reviewed frontend snapshot is `3e4026d`; the earlier three hosted game results apply to the 4.2.7 build, not to a new draw negotiation.
 
 In isolated QA, two separate mobile browser sessions use the actual match handler: offer → opponent declines → reverse offer → opponent accepts. Both see the agreement result and PGN. Further tests cover PostgreSQL settlement, simultaneous updates, running clocks, block/participant checks and restart durability. Board layout and input are checked separately at 320, 390 and 1280 CSS px. Simulated mobile Chromium is not physical iPhone testing.
 

@@ -11,7 +11,7 @@ const root=fileURLToPath(new URL('../../',import.meta.url));
 // An operator must explicitly name the reviewed UI; never bless an arbitrary HEAD.
 export const originalUI='4bcbf6c1fe2e6f62607f2212a0e657e110c97624';
 export const promotionUI='be3e27b59593ed15301fb75ca44c1b3d4587f690';
-export const boardUI='782da6905fd1b021ce367bfc6d308cd60b38881e';
+export const boardUI='3e4026d5363f18e38a4fe1c9cd46b95f2eb0de23';
 export async function serve(sdkPath,reviewed=boardUI){
   assert.ok([originalUI,promotionUI,boardUI].includes(reviewed));
   const sdk=await readFile(sdkPath);
