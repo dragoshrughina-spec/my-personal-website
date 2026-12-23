@@ -40,7 +40,7 @@ export async function persistentChess(db) {
           outcome=await admit(tx,core,user,d,shared);
         }catch(e){
           if(!['NOT_FOUND','INVALID_REQUEST','PROFILE_REQUIRED','REQUEST_CONFLICT','CODE_UNAVAILABLE',
-              'ROUND_CLOSED','already','ended','rate','stale','move','unavailable'].includes(e.message))throw e;
+              'ROUND_CLOSED','already','ended','rate','stale','move','draw','unavailable'].includes(e.message))throw e;
           logicError=e;
         }
         for(const id of dirty){
@@ -69,7 +69,8 @@ export async function persistentChess(db) {
     return op;
   }
   function command(user,d){
-    if(!['me','create','join','cancel','move','resign','snapshot'].includes(d.action))throw Error('unavailable');
+    if(['offer_draw','accept_draw','decline_draw'].includes(d.action) && (Object.keys(d).some(k=>!['action','room','revision'].includes(k)) || !Number.isSafeInteger(d.revision)))throw Error('INVALID_REQUEST');
+    if(!['me','create','join','cancel','move','resign','offer_draw','accept_draw','decline_draw','snapshot'].includes(d.action))throw Error('unavailable');
     if(d.action==='create'){
       if(typeof d.control!=='string')throw Error('unavailable');
       return enqueue(user,{action:'create',control:d.control},false);

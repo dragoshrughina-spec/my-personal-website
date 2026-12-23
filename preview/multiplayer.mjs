@@ -131,7 +131,7 @@ export async function startPreview({engine,port=8796,lan,cert,key,ablyKey,viewer
           if(res.destroyed)return;
           if(sessions.get(sid)!==player)return finish(401);
           return json(room);
-        }catch(error){return finish(error.message==='rate'?429:error.message==='stale'?409:400);}
+        }catch(error){return finish(error.message==='rate'?429:['stale','draw'].includes(error.message)?409:400);}
       }
       if(path==='/api/pixel-ticket') return json(await pixels.ticket());
       if(path==='/api/pixel-stream') return pixels.attach(res,sid,()=>sessions.has(sid));

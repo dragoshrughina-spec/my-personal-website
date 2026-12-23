@@ -53,6 +53,8 @@ jobs:
           PLAYWRIGHT_PATH="$qa/playwright/index.js" node tests/rooms-hosted-entry.mjs "$pg_bin" "$qa/pg" "$(command -v google-chrome)"
       - name: Chess | isolated multi-worker PostgreSQL match contract
         run: node tests/chess-hosted-match-v425.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
+      - name: Chess | offers, declines, clocks and concurrent draw settlement
+        run: node tests/chess-draw-offer-v428.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
       - name: Chess | code and invitation admission, private wakeups, two Chromium contexts
         shell: bash
         run: |

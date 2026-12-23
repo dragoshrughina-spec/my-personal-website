@@ -12,9 +12,13 @@ export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).p
   for(const [user,score] of initialScores)scores.set(user,score);
   const rating=id=>scores.get(id)??1200;
   function notify(r){r.rev++;changed(r.id);for(const fire of [...r.listeners])fire();}
+  // Permanent position ordinal (not FEN text or revision): declining an offer is
+  // not a move. Each seat may offer at most once per ply, including after reconnect.
+  const ply=r=>r.game.moveNumber()*2+(r.game.turn()==='b'?1:0);
+  const mayOffer=(r,side)=>r.status==='playing'&&!r.drawOffer&&r.lastDrawPly?.[side]!==ply(r);
   function finish(r,result,reason){
     if(r.status!=='playing')return;
-    r.result=result; r.status='done'; r.reason=reason;
+    r.result=result; r.status='done'; r.reason=reason; r.drawOffer=null;
     r.game.setHeader('Result',result);
     const a=rating(r.w), b=rating(r.b);
     const delta=Math.round(24*((result==='1-0'?1:result==='0-1'?0:0.5)-1/(1+10**((b-a)/400))));
@@ -33,6 +37,7 @@ export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).p
   function get(id,user){const r=rooms.get(id);if(!r||!(r.w===user||r.b===user))deny('unavailable');tick(r);return r;}
   function view(r,user){
     return {id:r.id,via:r.inviteId?'friend':'code',inviteId:r.inviteId??null,code:r.status==='waiting'&&r.w===user?r.code:null,revision:r.rev,seat:r.w===user?'w':'b',
+      drawOffer:r.status==='playing'?(r.drawOffer??null):null,canOfferDraw:mayOffer(r,r.w===user?'w':'b'),
       status:r.status,control:r.control,clock:{w:remaining(r,'w'),b:remaining(r,'b')},fen:r.game.fen(),moves:r.game.history(),
       check:r.game.isCheck(),turn:r.game.turn(),pgn:r.game.pgn(),rating:rating(user),rated:scores.has(user),result:r.result,reason:r.reason};
   }
@@ -84,10 +89,25 @@ export function chessRooms({ now=Date.now, code=()=>String(randomInt(1000000)).p
     if(d.action==='cancel'&&r.status==='waiting'&&r.w===uid){r.status='cancelled';notify(r);return view(r,uid);}
     if(r.status!=='playing')deny('ended');
     const side=r.w===uid?'w':'b';
+    if(d.action==='offer_draw'){
+      if(!mayOffer(r,side))deny('draw');
+      r.drawOffer=side;r.lastDrawPly={...r.lastDrawPly,[side]:ply(r)};
+      notify(r);return view(r,uid);
+    }
+    if(d.action==='decline_draw'||d.action==='accept_draw'){
+      if(!r.drawOffer||r.drawOffer===side)deny('draw');
+      if(d.action==='accept_draw'){
+        const turn=r.game.turn();r.clock[turn]=remaining(r,turn);
+        finish(r,'1/2-1/2','agreement');
+      }else{r.drawOffer=null;notify(r);}
+      return view(r,uid);
+    }
     if(d.action==='resign'){r.clock[r.game.turn()]=remaining(r,r.game.turn());finish(r,side==='w'?'0-1':'1-0','resignation');return view(r,uid);}
     if(d.action!=='move'||r.game.turn()!==side||typeof d.from!=='string'||typeof d.to!=='string'||!/^([a-h][1-8])$/.test(d.from)||!/^([a-h][1-8])$/.test(d.to)||!['q','r','b','n'].includes(d.promotion??'q'))deny('move');
     const left=remaining(r,side);
     try{r.game.move({from:d.from,to:d.to,promotion:d.promotion??'q'});}catch{deny('move');}
+    // Playing instead of answering declines the opponent's offer, never an illegal attempt.
+    if(r.drawOffer&&r.drawOffer!==side)r.drawOffer=null;
     r.clock[side]=left+r.inc;r.since=now();
     if(r.game.isCheckmate())finish(r,side==='w'?'1-0':'0-1','mate');
     else if(r.game.isDraw())finish(r,'1/2-1/2','draw');

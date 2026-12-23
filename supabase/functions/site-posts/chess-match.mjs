@@ -6,9 +6,9 @@ const uuid=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export async function chessMatch(args,actor,rpc,reply){
   const invalid=()=>reply({error:'INVALID'},400);
   if(!args || typeof args!=='object'||Array.isArray(args)||typeof args.room!=='string'||!uuid.test(args.room) ||
-     !['snapshot','move','resign'].includes(args.action))return invalid();
+     !['snapshot','move','resign','offer_draw','accept_draw','decline_draw'].includes(args.action))return invalid();
   const keys=args.action==='move'?['action','room','revision','from','to','promotion']:
-    args.action==='resign'?['action','room','revision']:['action','room'];
+    args.action==='snapshot'?['action','room']:['action','room','revision'];
   if(Object.keys(args).some(k=>!keys.includes(k)) || (args.action!=='snapshot'&&
      (!Number.isSafeInteger(args.revision)||args.revision<2)) ||
      (args.action==='move'&&(!/^[a-h][1-8]$/.test(args.from??'')||
@@ -30,7 +30,7 @@ export async function chessMatch(args,actor,rpc,reply){
       // result and be refused as stale. Still save the adjudication exactly once.
       if(dirty && core.saved(state.id).reason==='time'){
         view=core.command({id:actor},{action:'snapshot',room:state.id});
-      }else if(['stale','ended','move'].includes(e.message))return reply({error:e.message.toUpperCase()},409);
+      }else if(['stale','ended','move','draw'].includes(e.message))return reply({error:e.message.toUpperCase()},409);
       else throw e;
     }
     if(dirty){

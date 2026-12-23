@@ -38,8 +38,14 @@ if(process.argv[2]==='--worker'){
   room=await b.call({action:'join',code:room.code});
   async function move(actor,from,to){room=await actor.call({action:'move',room:room.id,revision:room.revision,from,to});}
   await move(a,'f2','f3');await move(b,'e7','e5');const saved=room.fen;
+  room=await b.call({action:'offer_draw',room:room.id,revision:room.revision});assert.equal(room.drawOffer,'b');
   await stop();[a,b,c]=await boot();assert.equal(a.id,oldId);room=(await a.call({action:'me'})).room;assert.equal(room.fen,saved);
   await c.call({action:'snapshot',room:room.id},400);
+  assert.equal(room.drawOffer,'b');await c.call({action:'accept_draw',room:room.id,revision:room.revision},400);
+  await b.call({action:'accept_draw',room:room.id,revision:room.revision},409);
+  room=await a.call({action:'decline_draw',room:room.id,revision:room.revision});assert.equal(room.drawOffer,null);
+  await b.call({action:'offer_draw',room:room.id,revision:room.revision},409);
+  console.log('PASS pending offer survives real process restart; only opposite seat may accept/decline; no repeat same ply');
   await move(a,'g2','g4');await move(b,'d8','h4');const final=room;assert.equal(final.rating,1212);
   await stop();[a,b,c]=await boot();
   const last=(await a.call({action:'me'})).room;assert.equal(last.result,'0-1');assert.equal(last.rating,1188);assert.equal(last.pgn,final.pgn);
