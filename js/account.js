@@ -307,10 +307,11 @@ function initAccountPage() {
           buttons.forEach(button => { button.disabled = true; });
           try {
             const { data: changed, error: updateError } = await client.rpc(rpc, args);
+            if (request !== accessRequest) return;
             if (updateError) throw updateError;
             if (!changed) throw new Error(t('Запрос уже недоступен или его срок истёк.', 'Request is no longer available or has expired.'));
             await loadSupportRequests(request);
-            supportStatus.textContent = message;
+            if (request === accessRequest) supportStatus.textContent = message;
           } catch (error) {
             if (request === accessRequest) {
               supportStatus.textContent = error.message || t('Не удалось обновить разрешение.', 'Could not update permission.');
@@ -358,12 +359,19 @@ function initAccountPage() {
   auth.onAuthStateChange((_event, session) => {
     const request = ++accessRequest;
     renderAvatar.close?.({ restoreFocus: false });
-    availability.reset();
-    currentUsername = '';
+    const previousId = profileUser?.id;
     profileUser = session?.user || null;
     loadedProfile = false;
     isOwnerFlag = false;
     canChatFlag = false;
+    if (!profileUser || profileUser.id !== previousId) {
+      // The next profile read can fail. Never display a previous account while waiting.
+      fillProfile(null);
+      profileStatus.textContent = '';
+      supportStatus.textContent = '';
+    } else {
+      availability.reset();
+    }
     if (guestCard) guestCard.hidden = Boolean(session);
     if (hero) hero.hidden = !session;
     if (privateSection) privateSection.hidden = !session;
@@ -381,6 +389,7 @@ function initAccountPage() {
       if (guestStatus) guestStatus.textContent = '';
       syncHeroCard();
       setTimeout(() => {
+        if (request !== accessRequest) return;
         showAccess(request);
         loadProfile(request, session.user);
         void loadSupportRequests(request);

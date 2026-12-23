@@ -110,6 +110,9 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
           where auth.uid() in (c.host,(c.state->>'invited')::uuid)
             and private_community.friend_card(auth.uid()) is not null
             and private_community.friend_card(p.user_id) is not null
+            and not exists (select from private_community.friend_blocks b
+              where ((b.blocker=auth.uid() and b.peer=p.user_id) or (b.blocker=p.user_id and b.peer=auth.uid()))
+                and b.blocked_at>=to_timestamp((c.state->>'created')::float8/1000))
             and c.state->>'status'='waiting' and to_timestamp((c.state->>'created')::float8/1000)>now()-interval '10 minutes'
           order by c.state->>'created' desc`);
         return rows;

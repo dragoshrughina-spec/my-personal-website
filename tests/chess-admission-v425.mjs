@@ -69,6 +69,13 @@ try{
   }
   assert.equal((await call(a,'create')).data.error,'RATE_LIMITED');
   await assert.rejects(db.chess.command(a,{action:'create',control:'3+2'}),/rate/);
+  const stale=await invite();
+  assert.equal((await rpc(b,'chess_invitations',{}))[0].roomId,stale.roomId);
+  await rpc(b,'friend_blocks',{p_action:'block',p_peer:a.id});
+  await rpc(b,'friend_blocks',{p_action:'unblock',p_peer:a.id});
+  assert.deepEqual(await rpc(b,'chess_invitations',{}),[]);
+  await denied(b,'accept',{p_room:stale.roomId});
+  console.log('PASS pending invite hidden after block and unblock, even before first snapshot');
   console.log('PASS shared creation quota, blocked snapshot and receipt privacy');
   console.log('PASS UUID pin, one guest, no auto friendship, block/unblock closes without new Elo');
 }finally{await db.close();await rm(root,{recursive:true,force:true});}

@@ -88,6 +88,43 @@ try{
   await stat(c).filter({hasText:'Unrated'}).waitFor();
   const bad=await c.evaluate(async()=>{const {client}=await import('/js/community-session.js');return client.rpc('native_chess_rating',{player:crypto.randomUUID()});});
   assert.ok(bad.error);
+  // Separate negative case. Simulate the public SDK switching accounts in place
+  // and failing the next read. The Preview normally navigates on a session change.
+  await a.route(origin+'/js/community-session.js',async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,body:(await response.text())+`
+      const handlers=[],subscribe=client.auth.onAuthStateChange;
+      client.auth.onAuthStateChange=fn=>{handlers.push(fn);return subscribe(fn);};
+      window.switchFixture=(logout)=>{
+        client.rpc=async()=>({error:{code:'UNAVAILABLE'}});
+        client.from=()=>{throw Error('failed profile read');};
+        if(logout)for(const fn of handlers)fn('SIGNED_OUT',null);
+        const next={user:{id:crypto.randomUUID()}};
+        client.auth.getSession=async()=>({data:{session:next}});
+        for(const fn of handlers)fn('SIGNED_IN',next);
+      };`});
+  });
+  for(const logout of [false,true]){
+    await a.reload();
+    await a.waitForSelector('#communityProfile [type=submit]:enabled');
+    await stat(a).filter({hasText:'1188'}).waitFor();
+    await a.click('#avatarEditBtn');
+    const clean=await a.evaluate(logout=>{
+      window.switchFixture(logout);
+      const get=id=>document.getElementById(id);
+      return !get('avatarPickerDialog').open && !get('profileStatus').textContent &&
+        !get('supportRequestsStatus').textContent && get('emailConfirmedBadge').hidden &&
+        !get('mineStatsCards').textContent.includes('1188') &&
+        get('playerHandle').textContent==='@no_username' && get('playerDisplayName').textContent==='Player';
+    },logout);
+    assert.ok(clean,'clear old identity synchronously');
+    await a.locator('#profileStatus').filter({hasText:'Could not load profile'}).waitFor();
+    assert.equal(await a.inputValue('[name=displayName]'),'');
+    assert.equal(await a.inputValue('[name=username]'),'');
+    assert.equal(await a.textContent('#playerAvatarEmoji'),'🐾');
+    assert.ok(await a.isDisabled('#communityProfile [type=submit]'));
+  }
+  console.log('PASS simulated auth change and failed profile read clear prior identity, rating and dialog');
   assert.deepEqual(errors,[]);
   console.log('PASS native ledger → profile 1188/1212, unrated third player, unconfirmed badge absent, foreign rating denied');
 }finally{await browser.close();await server.close();}
