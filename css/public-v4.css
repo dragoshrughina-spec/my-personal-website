@@ -78,7 +78,6 @@
   margin-block: 10px;
   background: var(--dsv-surface-tint);
 }
-.dsv-public .chat-messages li:nth-child(even) { background: var(--dsv-surface-alt); }
 .dsv-public .game-card {
   display: flex;
   flex-direction: column;
