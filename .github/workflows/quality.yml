@@ -171,6 +171,7 @@ jobs:
           node tests/bot-browser.mjs "$browser"
           node tests/xo-hotseat.mjs
           node tests/xo-hotseat-browser.mjs "$browser"
+          node tests/friend-xo-game-route-v4211.mjs "$pg" "$browser"
           node tests/chess-browser.mjs "$browser"
           node tests/native-chess-browser.mjs "$pg" "$browser"
           node tests/native-chess-restart.mjs "$pg"

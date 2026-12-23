@@ -57,6 +57,12 @@ try{
   await notice.click();
   await b.waitForSelector('#chessDecline');
   assert.equal(room(b),second);
+  const exact=b.url();
+  for(const suffix of ['&room='+second,'&other=x','#unexpected']){
+    await b.goto(exact+suffix);await see(b,'#chessIssue',/unavailable/i);
+    assert.ok(await b.locator('#chessAccept').isHidden());
+  }
+  await b.goto(exact);await b.waitForSelector('#chessDecline');
   assert.ok(new URL(b.url()).searchParams.get('invite'));
   await b.reload();
   await b.click('#chessDecline');

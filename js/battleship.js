@@ -345,6 +345,7 @@ async function pollWaitingCodeRoom() {
   codeStatus(data.status==='expired'?localizeRoomError('EXPIRED',t):t('Ожидание комнаты завершено.','Room waiting ended.'));
 }
 function consumeJoinHash() {
+  if(location.search && location.hash)return; // Do not replace an ambiguous private route with a code join.
   const parsed=parseJoinHash(location.hash);
   if(!parsed) return;
   clearJoinHash();
@@ -551,9 +552,9 @@ function sync(opts) {
   if(!actor || document.hidden || !navigator.onLine) return;
   if(busy) {refreshQueued=true;return;}
   if(room?.id && isRoomId(room.id)) return openRoom(room.id,options);
-  const rawId=new URLSearchParams(location.search).get('room');
-  if(rawId!==null) {
-    if(isRoomId(rawId)) return openRoom(rawId.trim(),options);
+  const destination=new URLSearchParams(location.search),rawId=destination.get('room');
+  if(destination.has('room')||destination.has('invite')) {
+    if([...destination].length===1&&!location.hash&&isRoomId(rawId))return openRoom(rawId.trim(),options);
     url();
     const invalidLinkNotice=t(
       'Некорректный ID комнаты в ссылке. Открыт общий список комнат.',

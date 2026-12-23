@@ -919,6 +919,11 @@ export function initFriendsPage({
   function openCodeXoRoom(entry, epoch) {
     if (state.destroyed || epoch !== state.authEpoch || !canUseSocialControls()) return;
     if (!entry || !isRoomUuid(entry.inviteId)) return;
+    if (hasServerRoomsSupport() && isRoomUuid(entry.roomId)) {
+      saveGameRoomPointer(getRoomStorage(),'xo',state.currentAuthUserId,{...entry,via:'code'});
+      win.location.assign('games.html?room='+encodeURIComponent(entry.roomId.toLowerCase()));
+      return;
+    }
     if (!win?.DragosFriendRoom) {
       setStatus(dom.xoCodeStatus, t('Модуль партии не загрузился. Обнови страницу.', 'The match module failed to load. Reload the page.'), 'error');
       return;
@@ -1883,6 +1888,13 @@ export function initFriendsPage({
 
   function launchRoom(inv, epoch) {
     if (state.destroyed || epoch !== state.authEpoch || !canUseSocialControls() || !inv.gameMeta.supported) return;
+    if (hasServerRoomsSupport()) {
+      if (!isRoomUuid(inv.roomId) || !isRoomUuid(inv.inviteId)) {
+        setStatus(dom.gameInvitesStatus,localizeRoomError('NOT_FOUND',t),'error');return;
+      }
+      win.location.assign('games.html?room='+inv.roomId.toLowerCase()+'&invite='+inv.inviteId.toLowerCase());
+      return;
+    }
     if (!win?.DragosFriendRoom) {
       setStatus(dom.gameInvitesStatus, t('Игра не загрузилась. Обнови страницу.', 'The game module failed to load. Reload the page.'), 'error');
       return;
@@ -2024,6 +2036,10 @@ export function initFriendsPage({
         if (inv.status === 'accepted' && inv.gameMeta.supported) {
           roomNote = addRoomAction(inv, actions);
         } else if (inv.status === 'pending' && hasServerRoomsSupport() && inv.roomId) {
+          if (isRoomUuid(inv.roomId) && isRoomUuid(inv.inviteId)) actions.append(createEl(doc,'a',{
+            href:'games.html?room='+inv.roomId.toLowerCase()+'&invite='+inv.inviteId.toLowerCase(),
+            text:t('Открыть комнату','Open room'),className:'again friends-btn-sm'
+          }));
           const cancel = createEl(doc, 'button', {
             type:'button', className:'again friends-btn-danger friends-btn-sm',
             text:t('Отозвать приглашение', 'Cancel invitation'),

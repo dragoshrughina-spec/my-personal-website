@@ -247,6 +247,10 @@ async function startOnline(){
   const actor=(await client.auth.getSession()).data.session?.user?.id;
   if(!actor)return; // Practice remains available; do not consume a guest invitation.
   signedIn=true;
+  const query=new URLSearchParams(location.search),direct=query.has('room')||query.has('invite');
+  if(direct && (location.hash || query.getAll('room').length!==1 || query.getAll('invite').length>1 ||
+    [...query.keys()].some(k=>!['room','invite'].includes(k)) || !isRoomUuid(query.get('room')) ||
+    (query.has('invite')&&!isRoomUuid(query.get('invite')))))throw Error('invalid private destination');
   try{link=linkFromHash();}catch{link={ok:false};}
   const resumed=client.takeLoginJoin?.('chess',actor);
   const friends=await friendsRpc(client,'friends_mvp',{operation:'friends'});
@@ -254,8 +258,7 @@ async function startOnline(){
   for(const peer of friends.data||[])select.add(new Option('@'+peer.username,peer.userId));
   if(!select.length)select.add(new Option(t('Нет друзей','No friends yet'),''));
   if(link && !link.ok)throw Error('invalid link');
-  const query=new URLSearchParams(location.search);
-  if(link||resumed||query.has('invite')||query.has('room')){
+  if(link||resumed||direct){
     const result=await friendsRpc(client,'native_chess_rating',{});
     rating=result.data?.rating;
   }
@@ -268,7 +271,7 @@ async function startOnline(){
     const target=query.get('room');
     if(!isRoomUuid(target))throw Error('invalid room');
     const {ok,data}=await admission({action:'get',room:target});
-    if(!ok || data.roomId!==target || (query.has('invite')&&query.get('invite')!==data.inviteId))throw Error('unavailable');
+    if(!ok || data.roomId!==target || (query.has('invite')&&(data.via!=='friend'||query.get('invite')!==data.inviteId)))throw Error('unavailable');
     if(data.via==='friend' && data.status==='waiting' && data.seat===2){requestToConfirm=data;return;}
     if(data.status==='declined' && data.seat===2)throw Error('closed');
     load(await send({action:'snapshot',room:target}));void watch();

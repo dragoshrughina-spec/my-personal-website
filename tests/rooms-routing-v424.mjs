@@ -91,7 +91,12 @@ async function admissions(){
   await notices.nth(1).waitFor();
   await notices.first().click();
   await b.waitForSelector('#decline');
-  assert.equal(id(b),id(a));
+  assert.equal(id(b),id(a));const exact=b.url();
+  for(const suffix of ['&room='+id(a),'&extra=1','#unexpected']){
+    await b.goto(exact+suffix);await b.locator('#seaNotice').filter({hasText:'Invalid room ID'}).waitFor();
+    assert.ok(await b.locator('#accept').isHidden());
+  }
+  await b.goto(exact);await b.waitForSelector('#decline');
   await click(b,'#decline');
   await phase(a,'Game cancelled');
   await phase(b,'Game cancelled');
@@ -153,7 +158,7 @@ async function admissions(){
   await phase(a,'Game cancelled');
   console.log('PASS explicit legacy adapter: direct Battleship create and cancel on local SQL');
   rpcHooks.delete(a.context());
-  await lateCancel(a,b,'friends','xo','#xoCreateCodeBtn','#xoCancelCodeBtn','#friendRoom[open]');
+  await lateCancel(a,b,'friends','xo','#xoCreateCodeBtn','#xoCancelCodeBtn','#netPanel:not([hidden]) #netBoard .cell');
   await lateCancel(b,a,'games','xo','#createRoom','#leaveRoom','#netBoard button:enabled');
   await lateCancel(a,b,'battleship','battleship','#seaCreateCode','#seaCancelCode','#placement');
   console.log('PASS real join beats cancel: Friends, Games and Battleship recover the exact active room');

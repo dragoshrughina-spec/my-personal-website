@@ -10,6 +10,17 @@ const $=id=>document.getElementById(id);
 const storage=(()=>{try{return window.sessionStorage;}catch{return null;}})();
 let api,uid,room,unsubscribe,current,busy=false;
 let previewClient=null,previewActor=null,previewRoom=null,previewPoll=null,pendingLink=null;
+// Named invitations are not room codes: only participants can even read the match.
+function readDirect(search){
+  const q=new URLSearchParams(search);
+  if(!q.has('room')&&!q.has('invite'))return null;
+  const room=q.get('room'),invite=q.get('invite');
+  if(!isRoomUuid(room)||q.getAll('room').length!==1||q.getAll('invite').length>1||
+      (q.has('invite')&&!isRoomUuid(invite))||[...q.keys()].some(k=>!['room','invite'].includes(k))||location.hash)return {invalid:true};
+  return {room:room.toLowerCase(),invite:invite?.toLowerCase()||null};
+}
+let directRoute=readDirect(location.search),friendPrompt=null;
+function clearDirect(){friendPrompt=null;if(directRoute){directRoute=null;history.replaceState(null,'',location.pathname);}}
 const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 const win=b=>lines.find(l=>b[l[0]]!=='-'&&l.every(i=>b[i]===b[l[0]]));
 const ended=b=>!!win(b)||!b.includes('-');
@@ -18,7 +29,7 @@ const symbol=(r,u)=>!r?null:r.x===u?(r.round%2===0?'X':'O'):r.o===u?(r.round%2==
 const buttons=Array.from({length:9},(_,i)=>{const b=document.createElement('button');b.className='cell';b.setAttribute('aria-label',t('Клетка ','Cell ')+(i+1));b.disabled=true;b.onclick=()=>handleCellClick(i);$('netBoard').append(b);return b});
 
 function useServerRooms(){
-  return isPreviewRoomsEnv();
+  return isPreviewRoomsEnv()||Boolean(directRoute);
 }
 function stopPreviewPoll(){clearTimeout(previewPoll);previewPoll=null;}
 function showNetPanel(){selectXoView('online');}
@@ -39,6 +50,7 @@ function renderPreview(){
   $('netAgain').hidden=!(st&&st.result);
   $('netAgain').disabled=busy;
   if(!pr){$('netStatus').textContent='';return;}
+  if(pr.status==='waiting'&&pr.via==='friend'){$('netStatus').textContent=t('Ожидаем ответа друга.','Waiting for your friend.');return;}
   if(pr.status==='waiting'){$('netStatus').textContent=t('Ждём соперника по коду…','Waiting for opponent by code…');return;}
   if(!st){$('netStatus').textContent=t('Загружаем партию…','Loading match…');return;}
   const resText=st.result==='draw'?t('Ничья 🤝','Draw 🤝'):st.result?(st.result===st.mark?t('Ты победил! 🎉','You won! 🎉'):t('Соперник победил!','Opponent won!')):st.turn===st.mark?t('Твой ход (','Your turn (')+st.mark+')':t('Ход соперника','Opponent’s turn');
@@ -65,7 +77,7 @@ async function ensurePreviewClient(){
       observeFriendsAuth(previewClient,(_ev,session)=>{
         const nextId=session?.user?.id||null;
         if(previewActor&&nextId!==previewActor){
-          clearGameRoomPointer(storage,'xo');
+          clearDirect();clearGameRoomPointer(storage,'xo');
           leavePreview({cancelServer:false});
           pendingLink=null;
           renderJoinConfirm();
@@ -81,7 +93,9 @@ async function ensurePreviewClient(){
 function renderJoinConfirm(){
   const box=$('netJoinConfirm');
   if(!box) return;
-  box.hidden=!pendingLink;
+  box.hidden=!pendingLink&&!friendPrompt;
+  if(friendPrompt){$('netJoinConfirmText').textContent=t('Друг приглашает сыграть в крестики-нолики. Принять приглашение?','Your friend invited you to play Tic-Tac-Toe. Accept the invitation?');$('netJoinConfirmBtn').textContent=t('Принять','Accept');$('netJoinCancelBtn').textContent=t('Отклонить','Decline');return;}
+  $('netJoinConfirmBtn').textContent=t('Войти в комнату','Confirm join');$('netJoinCancelBtn').textContent=t('Отмена','Cancel');
   if($('netJoinConfirmText')) {
     $('netJoinConfirmText').textContent=pendingLink
       ? t('Открыта ссылка в комнату Крестиков-ноликов. Подтверди вход.','Opened a Tic-Tac-Toe room link. Confirm to join.')
@@ -110,14 +124,14 @@ async function syncPreviewBoard(){
     target.state=data;
     target.status=data.result?'finished':'playing';
     if(data.result) clearGameRoomPointer(storage,'xo');
-    else if(previewActor&&target.roomId) saveGameRoomPointer(storage,'xo',previewActor,{roomId:target.roomId,inviteId:target.inviteId,via:'code'});
+    else if(previewActor&&target.roomId) saveGameRoomPointer(storage,'xo',previewActor,{roomId:target.roomId,inviteId:target.inviteId,via:target.via||'code'});
     renderPreview();
     schedulePreviewPoll();
   }catch(err){
     if(previewRoom!==target) return;
     const code=err?.code==='P0001'?err.message:(err?.code||err?.message||'UNAVAILABLE');
     $('netInfo').textContent=localizeRoomError(code,t);
-    if(['NOT_FOUND','EXPIRED','AUTH_REQUIRED','PROFILE_REQUIRED'].includes(code)){
+    if(['NOT_FOUND','EXPIRED','AUTH_REQUIRED','PROFILE_REQUIRED','FORBIDDEN','BLOCKED'].includes(code)){
       await leavePreview({cancelServer:false,keepInfo:true});
     }else schedulePreviewPoll();
   }
@@ -143,12 +157,13 @@ async function pollPreviewRoom(){
     schedulePreviewPoll();
     return;
   }
-  if(data.status==='playing'&&isRoomUuid(data.inviteId)){
-    target.status='playing';
+  if(['playing','finished'].includes(data.status)&&isRoomUuid(data.inviteId)){
+    if(target.via==='friend'&&target.inviteId!==data.inviteId){await leavePreview({cancelServer:false});return;}
+    target.status=data.status;
     target.inviteId=data.inviteId.toLowerCase();
     target.code=null;
     $('netInfo').textContent=t('Соперник вошёл в комнату.','Opponent joined the room.');
-    saveGameRoomPointer(storage,'xo',previewActor,{roomId:target.roomId,inviteId:target.inviteId,via:'code'});
+    saveGameRoomPointer(storage,'xo',previewActor,{roomId:target.roomId,inviteId:target.inviteId,via:target.via||'code'});
     await syncPreviewBoard();
     return;
   }
@@ -234,13 +249,14 @@ async function leavePreview({cancelServer=true,keepInfo=false}={}){
       }
     }finally{busy=false;renderPreview();}
   }
-  previewRoom=null;
+  previewRoom=null;clearDirect();
   clearGameRoomPointer(storage,'xo');
   if(!keepInfo) $('netInfo').textContent='';
   renderPreview();
 }
 
 function consumeJoinHash(){
+  if(directRoute)return; // Ambiguous direct query + code fragment never becomes a code join.
   const parsed=parseJoinHash(location.hash);
   if(!parsed) return;
   clearJoinHash();
@@ -270,10 +286,46 @@ function consumeJoinHash(){
   renderJoinConfirm();
 }
 
+async function readDirectRoom(client,route,actor){
+  showNetPanel();friendPrompt=null;renderJoinConfirm();
+  const unavailable=()=>{$('netInfo').textContent=localizeRoomError('NOT_FOUND',t);renderPreview();};
+  if(route.invalid){unavailable();return;}
+  if(!actor){$('netInfo').textContent=t('Войди в аккаунт, которому адресовано приглашение.','Sign in to the account that received this invitation.');return;}
+  if(client?.roomAdmission!=='game_room'){unavailable();return;}
+  const res=await callGameRoom(client,{action:'get',game:'xo',room:route.room},AbortSignal.timeout(10000));
+  if(route!==directRoute||actor!==previewActor)return;
+  const d=res.data;
+  if(!res.ok||d?.roomId!==route.room||![1,2].includes(d.seat)||
+     (route.invite?(d.via!=='friend'||d.inviteId!==route.invite):d.via!=='code')||
+     !['playing','waiting','finished'].includes(d.status)){unavailable();return;}
+  if(d.status==='waiting'&&d.via==='friend'&&d.seat===2){
+    friendPrompt={route,actor};$('netInfo').textContent='';renderJoinConfirm();return;
+  }
+  previewRoom={roomId:d.roomId,inviteId:d.inviteId||null,code:d.code||null,status:d.status,via:d.via,peer:d.peer||null,state:null};
+  saveGameRoomPointer(storage,'xo',actor,previewRoom);
+  if(d.status==='waiting'){
+    $('netInfo').textContent=d.via==='friend'?t('Личное приглашение другу.','Private invitation to your friend.'):t('Код комнаты: ','Room code: ')+(d.code||'');
+    renderPreview();schedulePreviewPoll();return;
+  }
+  await syncPreviewBoard();
+}
+async function answerDirect(action){
+  const p=friendPrompt;if(!p||busy||p.route!==directRoute||p.actor!==previewActor)return;
+  busy=true;$('netJoinConfirmBtn').disabled=$('netJoinCancelBtn').disabled=true;
+  try{
+    const res=await callGameRoom(previewClient,{action,game:'xo',room:p.route.room,request:crypto.randomUUID()},AbortSignal.timeout(10000));
+    if(p!==friendPrompt||p.actor!==previewActor)return;
+    if(!res.ok){friendPrompt=null;renderJoinConfirm();$('netInfo').textContent=localizeRoomError(res.code,t);return;}
+    if(action==='decline'){clearDirect();renderJoinConfirm();$('netInfo').textContent=t('Приглашение отклонено.','Invitation declined.');return;}
+    await readDirectRoom(previewClient,p.route,p.actor);
+  }finally{busy=false;$('netJoinConfirmBtn').disabled=$('netJoinCancelBtn').disabled=false;renderPreview();}
+}
+
 async function restorePreviewIfAny(){
-  if(!isPreviewRoomsEnv() || pendingLink) return;
+  if((!isPreviewRoomsEnv()&&!directRoute) || pendingLink) return;
   try{
     const client=await ensurePreviewClient();
+    if(directRoute){await readDirectRoom(client,directRoute,previewActor);return;}
     if(!client||!previewActor) return;
     const link=client.takeLoginJoin?.('xo',previewActor);
     if(link && !pendingLink){
@@ -287,6 +339,9 @@ async function restorePreviewIfAny(){
     const res=await callGameRoom(client,{action:'get',game:'xo',room:saved.roomId},AbortSignal.timeout(12000));
     if(!res.ok){if(res.code!=='UNAVAILABLE') clearGameRoomPointer(storage,'xo');return;}
     const data=res.data;
+    if(saved.via==='friend'&&isRoomUuid(saved.inviteId)&&data.via==='friend'&&data.inviteId===saved.inviteId){
+      directRoute={room:data.roomId,invite:data.inviteId};await readDirectRoom(client,directRoute,previewActor);return;
+    }
     if(data.status==='waiting'&&data.code){
       if($('localPanel').hidden) showNetPanel();
       previewRoom={roomId:data.roomId.toLowerCase(),code:data.code,inviteId:null,status:'waiting',state:null};
@@ -338,10 +393,23 @@ document.addEventListener('xo-viewchange',()=>{
 $('createRoom').onclick=()=>void enter(true);
 $('joinRoom').onclick=()=>void enter(false);
 $('leaveRoom').onclick=()=>{if(!busy)leave()};
-$('netAgain').onclick=()=>{if(useServerRooms()){void leavePreview({cancelServer:false}).then(()=>enterPreview({create:true}));}else void act(null);};
+$('netAgain').onclick=async()=>{
+  if(!useServerRooms())return void act(null);
+  if(!previewRoom||busy)return;
+  if(previewRoom.via!=='friend')return void leavePreview({cancelServer:false}).then(()=>enterPreview({create:true}));
+  const previous=previewRoom,actor=previewActor;
+  if(previous.status!=='finished'||!isRoomUuid(previous.peer))return;
+  busy=true;renderPreview();
+  try{
+    const res=await callGameRoom(previewClient,{action:'invite',game:'xo',peer:previous.peer,request:crypto.randomUUID()},AbortSignal.timeout(10000));
+    if(previewRoom!==previous||previewActor!==actor)return;
+    if(!res.ok||!isRoomUuid(res.data?.roomId)||!isRoomUuid(res.data?.inviteId)){$('netInfo').textContent=localizeRoomError(res.code||'NOT_FOUND',t);return;}
+    location.assign('games.html?room='+res.data.roomId+'&invite='+res.data.inviteId);
+  }finally{busy=false;renderPreview();}
+};
 if($('copyRoomLink')){$('copyRoomLink').onclick=async()=>{if(!previewRoom?.roomId||!previewRoom.code)return;const link=buildJoinUrl('xo',previewRoom.roomId,previewRoom.code);if(!await copyRoomText(link,t))return; $('netInfo').textContent=t('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.');};}
-if($('netJoinConfirmBtn')){$('netJoinConfirmBtn').onclick=()=>{if(!pendingLink)return;void enterPreview({create:false,roomId:pendingLink.roomId,code:pendingLink.code});};}
-if($('netJoinCancelBtn')){$('netJoinCancelBtn').onclick=()=>{pendingLink=null;renderJoinConfirm();$('netInfo').textContent=t('Вход по ссылке отменён.','Link join cancelled.');};}
+if($('netJoinConfirmBtn')){$('netJoinConfirmBtn').onclick=()=>{if(friendPrompt)return void answerDirect('accept');if(!pendingLink)return;void enterPreview({create:false,roomId:pendingLink.roomId,code:pendingLink.code});};}
+if($('netJoinCancelBtn')){$('netJoinCancelBtn').onclick=()=>{if(friendPrompt)return void answerDirect('decline');pendingLink=null;renderJoinConfirm();$('netInfo').textContent=t('Вход по ссылке отменён.','Link join cancelled.');};}
 window.addEventListener('hashchange',consumeJoinHash);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreviewPoll();else if(previewRoom)schedulePreviewPoll();});
 window.addEventListener('pagehide',stopPreviewPoll);

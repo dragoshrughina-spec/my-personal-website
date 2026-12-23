@@ -238,7 +238,7 @@ function entry(item) {
     if (resolution.type === 'chess' && client.nativeChess) {
       const check=await callGameRoom(client,{game:'chess',action:'get',room:resolution.roomId},AbortSignal.timeout(10000));
       if (owner !== generation || !dialog.open) return;
-      if (!check.ok || check.data.inviteId !== resolution.inviteId ||
+      if (!check.ok || check.data.roomId!==resolution.roomId || check.data.via!=='friend' || check.data.inviteId !== resolution.inviteId ||
           !['waiting','playing','finished'].includes(check.data.status)) {
         status.textContent=t('Приглашение уже закрыто или недоступно.', 'Invitation closed or unavailable.');
         return;
@@ -251,7 +251,8 @@ function entry(item) {
       if (resolution.exact && hasBattleshipSupport()) {
         const check = await callGameRoom(client, { action: 'get', game: 'battleship', room: resolution.roomId }, AbortSignal.timeout(10000));
         if (owner !== generation || !dialog.open) return;
-        if (!check.ok && ['NOT_FOUND', 'EXPIRED', 'ROUND_CLOSED'].includes(check.code)) {
+        if ((!check.ok && (client.roomAdmission==='game_room'||['NOT_FOUND','EXPIRED','ROUND_CLOSED'].includes(check.code))) ||
+            (check.ok&&client.roomAdmission==='game_room'&&(check.data.roomId!==resolution.roomId||check.data.via!=='friend'||![1,2].includes(check.data.seat)||!['waiting','placing','playing','finished'].includes(check.data.status)))) {
           status.textContent = t(
             'Это уведомление устарело — комната уже закрыта или недоступна.',
             'This alert is outdated — the room is closed or unavailable.'
@@ -279,6 +280,17 @@ function entry(item) {
     }
     if (resolution.type === 'xo' && isUuid(resolution.roomId)) {
       let verified = null;
+      if(client.roomAdmission==='game_room'){
+        const check=await callGameRoom(client,{action:'get',game:'xo',room:resolution.roomId},AbortSignal.timeout(10000));
+        if(owner!==generation || !dialog.open)return;
+        const d=check.data;
+        if(!check.ok || d?.roomId!==resolution.roomId || d.via!=='friend' ||
+            !isUuid(resolution.inviteId) || d.inviteId!==resolution.inviteId || ![1,2].includes(d.seat) ||
+            !['waiting','playing','finished'].includes(d.status)){
+          status.textContent=t('Приглашение уже закрыто или недоступно.','This invitation is closed or unavailable.');return;
+        }
+        window.location.assign('games.html?room='+d.roomId+'&invite='+d.inviteId);return;
+      }
       if (hasBattleshipSupport()) {
         const check = await callGameRoom(client, { action: 'get', game: 'xo', room: resolution.roomId }, AbortSignal.timeout(10000));
         if (owner !== generation || !dialog.open) return;
