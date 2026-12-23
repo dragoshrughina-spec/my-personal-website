@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {api,ui,ref,allowedHTTP,websocketOK,bodyOK,ticketFromPipe} from './scope.mjs';
-import {serve} from './build.mjs';
+import {serve,originalUI,promotionUI} from './build.mjs';
 import {runScenarios} from './scenarios.mjs';
 const mode=process.argv[2]||'--smoke',live=mode==='--live-confirmed';
 const pw=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
@@ -15,11 +15,15 @@ const note=(url,tag)=>{try{const u=new URL(url);if(u.origin===ui&&['/qa-entry.ht
 const step=async(label,fn)=>{stage=label;await fn();phase.push(label);console.log('PASS '+label);};
 try {
   assert.ok(live||mode==='--smoke');const resume=process.env.DSV427_RESUME_ONLY||'';assert.ok(['','chess','sea-code','sea-proof'].includes(resume));
-  if(live)assert.equal(process.env.DSV427_PREVIEW_GO,ref+':4bcbf6c:qa-pair-only','Explicit go required');
+  let reviewed=promotionUI;
+  if(live){
+    reviewed=[originalUI,promotionUI].find(sha=>process.env.DSV427_PREVIEW_GO===`${ref}:${sha.slice(0,7)}:qa-pair-only`);
+    assert.ok(reviewed,'Explicit go for a reviewed UI snapshot required');
+  }
   // No inherited verbose protocol logging, screenshots, HAR, traces or user browser profiles.
   assert.ok(!process.env.DEBUG&&!process.env.PWDEBUG&&!process.env.SSLKEYLOGFILE);
   const ticket=live?await ticketFromPipe():{key:'sb_publishable_offline_test',players:[{},{}]};
-  close=await serve(process.env.DSV427_SDK_UMD);
+  close=await serve(process.env.DSV427_SDK_UMD,reviewed);
   const transport=live&&(process.env.HTTPS_PROXY||process.env.https_proxy);
   const proxyArgs=transport?['--proxy-server='+transport,'--proxy-bypass-list=127.0.0.1;localhost']:[];
   let browserEnv;
