@@ -44,6 +44,13 @@ jobs:
       # Keep the room checks visible even if a later legacy browser test fails.
       - name: Rooms | disposable PostgreSQL concurrency
         run: node tests/rooms-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
+      - name: Rooms | staged migration and opt-in browser entry
+        shell: bash
+        run: |
+          pg_bin="$(pg_config --bindir)"
+          qa="$RUNNER_TEMP/qa/node_modules"
+          node tests/rooms-hosted-prep.mjs "$pg_bin" "$qa/pg"
+          PLAYWRIGHT_PATH="$qa/playwright/index.js" node tests/rooms-hosted-entry.mjs "$pg_bin" "$qa/pg" "$(command -v google-chrome)"
       - name: Rooms | PGlite and Preview RPC contract
         run: node tests/rooms-db.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js"
       - name: Rooms | Chromium HTTP sessions on loopback

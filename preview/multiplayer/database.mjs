@@ -50,7 +50,7 @@ export async function createDatabase(engine,prepareFixture,chessDir) {
       await db.exec(await fixture(path));
     }
     for (const file of files) await db.exec(await fixture('supabase/migrations/'+file));
-    for (const file of ['001_engines','002_admission']) await db.exec(await fixture('preview/rooms/'+file+'.sql'));
+    await db.exec(await fixture('supabase/migrations/20261223124927_unified_xo_battleship_rooms.sql'));
     for (const p of players) {
       await db.query('insert into auth.users(id,email_confirmed_at) values($1,now())',[p.id]);
       await db.query('insert into public.community_profiles(user_id,username,display_name,avatar) values ($1,$2,$3,$4)',

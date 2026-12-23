@@ -103,6 +103,12 @@ assets['js/friend-room.js'] = await read('js/friend-room.js');
 assets['js/friends-api.js'] = await read('js/friends-api.js');
 // The isolated Preview has no Firebase games page. Keep the game ID, omit the link.
 assets['js/friends-ui.js'] = await from('js/friends-ui.js', /href: 'games\.html#game'/, "href: ''");
+// Explicit build-time opt-in, not URL/localStorage flags on the public site.
+if (process.argv.includes('--rooms-check')) {
+  assets['rooms-check.html']=await read('preview/rooms/check.html');
+  assets['js/rooms-hosted-check.js']=await read('preview/rooms/check.js');
+  assets['account.html']=assets['account.html'].replace('</header>',' <a href="rooms-check.html">Тест комнат</a></header>');
+}
 for (const [path, content] of Object.entries(assets)) {
   if ((path !== 'js/preview-config.js' && content.includes(production))
       || /https?:\/\/(?:[\w.-]+\.)?(?:firebaseio\.com|firebasedatabase\.app|cloudinary\.com|dragosvsegda\.online)\b/i.test(content)) {

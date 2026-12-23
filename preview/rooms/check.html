@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Preview · Проверка игровых комнат</title><link rel="stylesheet" href="css/style.css"></head>
+<body><main><h1>Тестовые комнаты</h1>
+<p>Только Supabase Preview. Это проверка сервера, не публичное игровое лобби.
+<a href="account.html">Вход в тестовый аккаунт</a> · <a href="index.html">Настройка Preview</a>.</p>
+<p id="status" role="status">Проверяю доступ к комнатам…</p>
+<form id="roomForm"><fieldset disabled id="controls"><legend>Действие от имени вашего аккаунта</legend>
+<label>Игра <select id="game"><option value="xo">Крестики-нолики</option><option value="battleship">Морской бой</option></select></label>
+<p><button value="create">Создать комнату с кодом</button></p>
+<label>Код комнаты <input inputmode="numeric" id="code" maxlength="6" autocomplete="off"></label> <button value="join">Войти по коду</button>
+<p><label>UUID друга <input id="peer" autocomplete="off"></label> <button value="invite">Пригласить друга</button></p>
+<p><label>UUID комнаты <input id="room" autocomplete="off"></label> <button value="get">Обновить состояние</button></p>
+<button value="accept">Принять приглашение</button> <button value="decline">Отклонить приглашение</button> <button value="cancel">Отменить мою комнату</button>
+</fieldset></form>
+<p>Чтобы проверить приглашение, открой вкладку «Друзья» во второй сессии или передай второму тестировщику UUID комнаты. После F5 последнее состояние перечитывается с сервера; ход или вход не повторяется.</p></main><script type="module" src="./js/rooms-hosted-check.js"></script></body></html>

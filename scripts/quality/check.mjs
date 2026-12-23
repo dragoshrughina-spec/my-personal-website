@@ -48,9 +48,10 @@ for (const page of pages) {
       references++;
       try {
         const path = decodeURIComponent(url.trim().split(/[?#]/)[0]);
-        const base = ['preview/setup.html','preview/auth/account.html'].includes(page) ? '.' : posix.dirname(page);
+        const base = ['preview/setup.html','preview/auth/account.html','preview/rooms/check.html'].includes(page) ? '.' : posix.dirname(page);
         const target = posix.normalize(path.startsWith('/') ? path.slice(1) : posix.join(base,path));
         if (page === 'preview/setup.html' && target === 'js/preview-config.js' && files.has('preview/config.js')) continue;
+        if (page === 'preview/rooms/check.html' && target === 'js/rooms-hosted-check.js' && files.has('preview/rooms/check.js')) continue;
         if (page === 'preview/auth/account.html' && target === 'js/preview-start.js' && files.has('preview/start.js')) continue;
         if (!files.has(target) && !files.has(posix.join(target,'index.html')))
           fail(page,'missing ' + target);

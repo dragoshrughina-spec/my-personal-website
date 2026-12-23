@@ -17,7 +17,7 @@ export async function install(db, beforePreview) {
       [id,['alice','bobby','carol','david','eve'][i]]);
   }
   await beforePreview?.();
-  for(const name of ['001_engines','002_admission']) await run(await file('preview/rooms/'+name+'.sql'));
+  await run(await file('supabase/migrations/20261223124927_unified_xo_battleship_rooms.sql'));
 }
 
 export const value=async(db,sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0];
