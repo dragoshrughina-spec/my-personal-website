@@ -18,7 +18,7 @@ await isolatedBrowser(process.argv[2],async page=>{
       return route.fulfill({contentType:'text/javascript',body:''});
     if(!process.argv[3]&&p==='/js/community-session.js')
       return route.fulfill({contentType:'text/javascript',body:'export const client={auth:{onAuthStateChange(fn){fn("INITIAL_SESSION",null)}}}'});
-    if(!/^\/(games\.html|(?:games|js|css)\/[\w.-]+|play\/(?:js|css)\/game-focus-v429-[a-f0-9]{12}\.(?:js|css)|[\w.-]+\.(?:ico|png|json))$/.test(p))return route.abort();
+    if(!/^\/(tic-tac-toe\.html|(?:games|js|css)\/[\w.-]+|play\/(?:js|css)\/game-focus-v429-[a-f0-9]{12}\.(?:js|css)|[\w.-]+\.(?:ico|png|json))$/.test(p))return route.abort();
     const path=resolve(root,'.'+p);
     const type=p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.html')?'text/html; charset=utf-8':'application/octet-stream';
     return route.fulfill({contentType:type,body:await readFile(path)}).catch(()=>{});
@@ -27,7 +27,7 @@ await isolatedBrowser(process.argv[2],async page=>{
   for(const lang of ['ru','en']){
     const ru=lang==='ru';
     await page.setViewportSize({width:ru?320:390,height:844});
-    await page.goto('http://127.0.0.1/games.html?'+lang);
+    await page.goto('http://127.0.0.1/tic-tac-toe.html?'+lang);
     await page.waitForLoadState('networkidle');
     await page.context().setOffline(true);requests.length=0;
     const keys=()=>page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));

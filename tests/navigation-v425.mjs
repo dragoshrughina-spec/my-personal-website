@@ -50,7 +50,7 @@ try {
     p.on('dialog',d=>d.accept());
     await p.goto(origin+'/games.html#join=xo.11111111-1111-4111-8111-111111111111.000034');
     await p.waitForSelector('#board button');
-    assert.equal(new URL(p.url()).pathname,'/games.html');
+    assert.equal(new URL(p.url()).pathname,'/tic-tac-toe.html');
     assert.equal(await p.locator('#netJoinConfirm').isHidden(),true);
     assert.equal(await p.locator('#soloPanel').isVisible(),true);
     await p.selectOption('#botFirst','player');

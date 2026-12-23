@@ -6,7 +6,7 @@ import {readDirectRoom,directRoomQuery} from '../../js/auth-invite-return.js';
 const routes = [
   {path:'/chess.html', search:'?from=chess', game:'chess'},
   {path:'/friends.html', search:'?from=friends', game:'xo'},
-  {path:'/games.html', search:'?from=games', game:'xo'},
+  {path:'/tic-tac-toe.html', search:'?from=games', game:'xo'},
   {path:'/battleship.html', search:'?from=battleship', game:'battleship'}
 ];
 export const loginLifetime = 5 * 60 * 1000;
@@ -14,6 +14,9 @@ export const handoffLifetime = 30 * 1000;
 export const tabKey = 'dragos.preview.returnOnce';
 
 export function loginLocation(requestTarget) {
+  // Keep old GET links usable, but return only the canonical game destination.
+  if(requestTarget==='/games.html' || (typeof requestTarget==='string' && requestTarget.startsWith('/games.html?')))
+    requestTarget='/tic-tac-toe.html'+requestTarget.slice('/games.html'.length);
   const queryAt=typeof requestTarget==='string'?requestTarget.indexOf('?'):-1;
   if(queryAt>=0){
     const path=requestTarget.slice(0,queryAt), query=requestTarget.slice(queryAt), r=routes.find(x=>x.path===path);
@@ -42,7 +45,8 @@ export function invitation(search, hash) {
 
 // POST input is untrusted even if it looks like the login page's output.
 export function validateReturn(raw) {
-  const route=routes.find(r=>r.path===raw?.path && r.game===raw?.game);
+  const path=raw?.path==='/games.html' ? '/tic-tac-toe.html' : raw?.path;
+  const route=routes.find(r=>r.path===path && r.game===raw?.game);
   if(raw?.kind==='direct'){
     if(!route || !Object.hasOwn(raw,'inviteId') || Object.keys(raw).some(k=>!['path','game','kind','roomId','inviteId'].includes(k)))return null;
     const query=directRoomQuery(route.search.slice(6),raw.roomId,raw.inviteId);

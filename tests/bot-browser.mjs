@@ -23,7 +23,7 @@ await isolatedBrowser(process.argv[2], async page => {
       for (const id of ['netMode','soloMode']) document.getElementById(id).onclick = () => {
         document.getElementById('soloPanel').hidden = id === 'netMode';
       };`);
-    if (!/^\/(games\.html|css\/[a-z0-9-]+\.css|games\/(bot-engine|tic-tac-toe)\.js|js\/social-locale\.js)$/.test(url.pathname)) {
+    if (!/^\/(tic-tac-toe\.html|css\/[a-z0-9-]+\.css|games\/(bot-engine|tic-tac-toe)\.js|js\/social-locale\.js)$/.test(url.pathname)) {
       return route.fulfill({ body: '', contentType: 'text/javascript' });
     }
     return route.fulfill({ body: await readFile('.' + url.pathname),
@@ -39,7 +39,7 @@ await isolatedBrowser(process.argv[2], async page => {
   const select = (id, value) => page.selectOption('#bot' + id, value);
   const tick = () => page.clock.runFor(500);
   for (const language of ['ru', 'en']) {
-    await page.goto('http://127.0.0.1/games.html?' + language);
+    await page.goto('http://127.0.0.1/tic-tac-toe.html?' + language);
     await page.waitForFunction(() => !!window.changeBotUser, null, { polling: 30 });
     assert.equal(await page.getAttribute('#soloPanel', 'lang'), language);
     if (language === 'en') {

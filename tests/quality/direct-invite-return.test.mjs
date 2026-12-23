@@ -4,7 +4,7 @@ import {readDirectRoom,gameAccountHref,parseAccountInvite,buildSafeInviteDestina
 import {loginLocation,invitation,validateReturn,directDestination} from '../../preview/multiplayer/join-return.js';
 const room='fedcb123-0000-4000-8000-000000000abc', invite='fedcb123-0000-4000-8000-000000000def';
 for(const [tag,game] of [['games','xo'],['chess','chess'],['battleship','battleship']]){
-  const query='?room='+room+(tag==='battleship'?'':'&invite='+invite), path=tag+'.html';
+  const query='?room='+room+(tag==='battleship'?'':'&invite='+invite), path=(tag==='games'?'tic-tac-toe':tag)+'.html';
   test('exact direct login return for '+game,()=>{
     const raw=readDirectRoom(tag,query,'');
     const href=gameAccountHref(tag,query,'');assert.ok(href.startsWith('account.html?from='+tag+'#direct='));

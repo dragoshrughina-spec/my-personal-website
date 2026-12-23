@@ -14,7 +14,7 @@ async function check(tag,game){
     await db.query('insert into private_community.friend_links(sender,recipient,accepted_at) values($1,$2,now())',[players.alice,players.bobby]);
   }});
   const {origin,invitations}=preview, contexts=[],admissions=[];
-  const path='/'+tag+'.html';
+  const path='/'+(tag==='games'?'tic-tac-toe':tag)+'.html';
   async function pageFor(){
     const ctx=await browser.newContext({serviceWorkers:'block',locale:'en-US',viewport:{width:390,height:844}});
     contexts.push(ctx);ctx.setDefaultTimeout(14000);

@@ -279,7 +279,7 @@ test('v4.2.4 Friends live sync pulls incoming X/O invite without reload, respect
 });
 
 test('v4.2.4 UI connects Battleship and X/O to game_room RPC while preserving legacy Firebase public mode', () => {
-  const gamesHtml = readFileSync('games.html', 'utf8');
+  const gamesHtml = readFileSync('tic-tac-toe.html', 'utf8');
   const tttOnlineJs = readFileSync('games/tic-tac-toe-online.js', 'utf8');
   const battleshipHtml = readFileSync('battleship.html', 'utf8');
   const battleshipJs = readFileSync('js/battleship.js', 'utf8');

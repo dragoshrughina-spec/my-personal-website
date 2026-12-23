@@ -1,7 +1,40 @@
-.game-center{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:16px;margin:1rem 0 2rem}
+.game-center{display:grid;margin:1rem 0 2rem}
+/* Catalog only. A centred 3 + 2 layout on wide screens, two columns
+   on tablets and one on phones. All links share the same touch target. */
+.dsv-public .game-center{
+  grid-template-columns:minmax(0,1fr);
+  gap:clamp(1rem,2.2vw,1.6rem);
+}
+.game-center .game-card h2{margin:0;line-height:1.2;text-wrap:balance}
+.game-center .game-card p{margin:.7rem 0 1.25rem;min-height:0;line-height:1.45}
+.game-center .game-card:nth-child(4){background:var(--dsv-accent-sky)}
+.game-center .game-card:nth-child(5){background:var(--dsv-accent-peach)}
+.game-center .game-card a,.xo-back{
+  display:inline-flex;align-items:center;justify-content:center;gap:.6rem;
+  text-decoration:none;font-weight:700;min-height:44px;color:var(--dsv-ink);
+}
+.game-center .game-card a{min-width:8rem}
+.game-center .game-card a::after{
+  content:'';width:.55rem;height:.55rem;border-block-start:2px solid;
+  border-inline-end:2px solid;transform:rotate(45deg);
+}
+.game-center .game-card a:focus-visible,.xo-back:focus-visible{outline:3px solid var(--dsv-ink);outline-offset:4px}
+@media(min-width:640px){
+  .dsv-public .game-center{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1000px){
+  .dsv-public .game-center{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .game-center .game-card{grid-column:span 2}
+  .game-center .game-card:nth-child(4){grid-column:2 / span 2}
+}
 .game-card{padding:1.4rem;border:2px solid currentColor;border-radius:20px;background:#fff2cc;color:#292139;overflow-wrap:anywhere}
 .game-card:nth-child(2){background:#ffcce1}.game-card:nth-child(3){background:#cdeecf}
 .game-card h2{font-size:1.35rem}.game-card p{min-height:3em}
+@media(min-width:1000px) and (max-height:760px){
+  .dsv-public .game-center{row-gap:1rem}
+  .dsv-public .game-center .game-card{padding:.85rem 1.1rem}
+  .game-center .game-card p{margin:.4rem 0 .75rem}
+}
 .press-game{text-align:center}.press-game ol{list-style:none;padding:0}.press-game li{margin:.5rem}
 #pointButton{width:min(12rem,80%);aspect-ratio:1;border-radius:50%;border:5px solid #302038;background:#ff82b5;box-shadow:0 8px #302038;color:#271a27;font:700 2rem Rubik,sans-serif;cursor:pointer}
 #pointButton:active:enabled{transform:translateY(6px);box-shadow:0 2px #302038}#pointButton:disabled{opacity:.55}

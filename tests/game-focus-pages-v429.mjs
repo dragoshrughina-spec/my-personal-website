@@ -43,17 +43,17 @@ async function reenter(p){
 const sizes=[[1280,800,false],[320,690,true],[844,390,true]];
 try{
  for(const [w,h,mobile] of sizes){
-  for(const game of ['games','chess','battleship']){
+  for(const game of ['tic-tac-toe','chess','battleship']){
    const ctx=await browser.newContext({viewport:{width:w,height:h},isMobile:mobile,hasTouch:mobile,...(mobile?{userAgent:android}:{}),locale:'en-US',serviceWorkers:'block'});
    try{
     const page=await ctx.newPage();page.setDefaultTimeout(7500);await openGuest(ctx,page,game);
     assert.equal(await page.locator('[data-game-focus]').count(),1);assert.equal(await page.locator('[data-game-focus] > '+toggle).count(),1);
-    if(game==='games'){await page.locator('#botFirst').selectOption('player');await page.locator('#board button').first().waitFor();}
+    if(game==='tic-tac-toe'){await page.locator('#botFirst').selectOption('player');await page.locator('#board button').first().waitFor();}
     if(game==='chess'){await page.locator('[data-square=e2]').waitFor();}
     if(game==='battleship'){await page.locator('#login').waitFor();assert.ok(await page.locator('#bot').isHidden());}
     await page.evaluate(()=>{window.focusPageProbe={};window.originalFocusPanel=document.querySelector('[data-game-focus]');});
     await enter(page,mobile);
-    if(game==='games'){
+    if(game==='tic-tac-toe'){
      await page.locator('#board button').nth(0).click();await page.waitForFunction(()=>document.querySelectorAll('#board :is(.x,.o)').length===2);
      await leave(page,mobile);assert.equal(await page.locator('#board :is(.x,.o)').count(),2);
     }else if(game==='chess'){
@@ -68,16 +68,16 @@ try{
  }
  // The owner explicitly excludes iOS: no switch, no F shortcut, ordinary gameplay unchanged.
  iosBrowser=process.argv[4]?await webkit.launch({executablePath:process.argv[4]}):null;
- for(const game of ['games','chess','battleship']){
+ for(const game of ['tic-tac-toe','chess','battleship']){
   const ctx=await (iosBrowser||browser).newContext({userAgent:iphone,isMobile:true,hasTouch:true,viewport:{width:390,height:844},locale:'en-US'});
   try{
    const p=await ctx.newPage();await openGuest(ctx,p,game,false);
    if(game==='chess')await p.locator('[data-square=e2]').waitFor();
-   if(game==='games')await p.locator('#board button').first().waitFor();
+   if(game==='tic-tac-toe')await p.locator('#board button').first().waitFor();
    if(game==='battleship')await p.locator('#login').waitFor();
    assert.ok(await p.locator(toggle).isHidden());await p.keyboard.press('f');await state(p,false);
    if(game==='chess'){await p.locator('[data-square=e2]').tap();await p.locator('[data-square=e4]').tap();assert.ok((await p.locator('#chessMoves').innerText()).includes('e4'));}
-   if(game==='games'){await p.locator('#botFirst').selectOption('player');await p.locator('#board button').first().tap();await p.waitForFunction(()=>document.querySelectorAll('#board :is(.x,.o)').length===2);}
+   if(game==='tic-tac-toe'){await p.locator('#botFirst').selectOption('player');await p.locator('#board button').first().tap();await p.waitForFunction(()=>document.querySelectorAll('#board :is(.x,.o)').length===2);}
    console.log('PASS iPhone '+(iosBrowser?'WebKit':'UA emulation')+' '+game+': no switch or F action, ordinary page unchanged');
   }finally{await ctx.close();}
  }

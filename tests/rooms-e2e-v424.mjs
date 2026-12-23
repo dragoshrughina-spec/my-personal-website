@@ -76,7 +76,7 @@ try{
   console.log('PASS expired X/O code rejected on submit and host poll');
 
   for(const p of [a,b]){
-    await p.goto(origin+'/games.html');
+    await p.goto(origin+'/tic-tac-toe.html');
     await p.waitForSelector('#netBoard .cell',{state:'attached'});
     await p.click('#netMode');await p.click('#onlineMode');
     assert.ok(await p.locator('#netJoinConfirm').isHidden());
@@ -108,7 +108,7 @@ try{
   const next=(await saved(b,'xo')).roomId;
   assert.notEqual(next,xo);
   const nextCode=(await get(b,'xo',next)).code;
-  await a.goto(origin+'/games.html#join=xo.'+next+'.'+nextCode);
+  await a.goto(origin+'/tic-tac-toe.html#join=xo.'+next+'.'+nextCode);
   await a.waitForSelector('#netJoinConfirmBtn');
   assert.equal(new URL(a.url()).hash,'');
   assert.equal((await get(b,'xo',next)).status,'waiting');
@@ -126,7 +126,7 @@ try{
   let link;
   b.once('dialog',async dialog=>{link=dialog.defaultValue();await dialog.dismiss();});
   await b.click('#copyRoomLink');
-  assert.ok(link?.startsWith(origin+'/games.html#join=xo.'+linked+'.0'));
+  assert.ok(link?.startsWith(origin+'/tic-tac-toe.html#join=xo.'+linked+'.0'));
   await a.goto(link);
   await a.waitForSelector('#netJoinConfirmBtn');
   assert.equal(new URL(a.url()).hash,'');

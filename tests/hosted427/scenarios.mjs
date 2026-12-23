@@ -64,12 +64,12 @@ export async function runScenarios({a,b,players,scope,step,signals,resume}){
   }).catch(()=>{pixelOK=false;console.log('BLOCKED pixel-read-only; game QA continues');});
   let xo;
   await step('xo-create-and-auth-return',async()=>{
-    await a.goto(ui+'/games.html');await a.click('#netMode');await a.click('#onlineMode');
+    await a.goto(ui+'/tic-tac-toe.html');await a.click('#netMode');await a.click('#onlineMode');
     await a.click('#createRoom');await visible(a,'#copyRoomLink');
     xo=await a.evaluate(()=>JSON.parse(sessionStorage.getItem('dragos.gameRoom.v1.xo'))?.roomId);
     check(typeof xo==='string' && scope.rooms.has(xo),'Unrecognized new X/O room');
     const room=await get(a,'xo',xo);check(/^\d{6}$/.test(room.code),'Missing code');scope.codes.add(room.code);
-    await b.goto(ui+'/games.html#join=xo.'+xo+'.'+room.code);
+    await b.goto(ui+'/tic-tac-toe.html#join=xo.'+xo+'.'+room.code);
     const link=b.locator('a[href*="account.html?from="]').first();await link.click();
     await b.locator('#accountAuth [name=email]').fill(B.email);
     await b.locator('#accountAuth [name=password]').fill(B.password);

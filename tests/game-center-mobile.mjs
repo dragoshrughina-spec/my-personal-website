@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
 
 const [root, browser] = process.argv.slice(2);
-const pages = ['games','button'];
+const pages = ['tic-tac-toe','button'];
 const driver = `
 try {
 const frames = [...document.querySelectorAll('iframe')];
@@ -14,7 +14,7 @@ await Promise.all(frames.map(frame => new Promise(resolve => {
   else frame.addEventListener('load',resolve,{once:true});
 })));
 const docs = Object.fromEntries(frames.map(f => [f.dataset.page,f.contentDocument]));
-const games = docs.games;
+const games = docs['tic-tac-toe'];
 // The default is random. Explicitly exercise the player-first reset path here.
 const first = games.querySelector('#botFirst');
 first.value='player';

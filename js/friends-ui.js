@@ -42,7 +42,7 @@ export const IMPLEMENTED_GAMES = Object.freeze([
     id: SUPPORTED_GAME_ID,
     name: t('Крестики-нолики (онлайн)', 'Tic-Tac-Toe (online)'),
     icon: '🎮',
-    href: 'games.html#game',
+    href: 'tic-tac-toe.html',
     supported: true,
     description: t(
       'После принятия откройте партию прямо в списке приглашений.',
@@ -921,7 +921,7 @@ export function initFriendsPage({
     if (!entry || !isRoomUuid(entry.inviteId)) return;
     if (hasServerRoomsSupport() && isRoomUuid(entry.roomId)) {
       saveGameRoomPointer(getRoomStorage(),'xo',state.currentAuthUserId,{...entry,via:'code'});
-      win.location.assign('games.html?room='+encodeURIComponent(entry.roomId.toLowerCase()));
+      win.location.assign('tic-tac-toe.html?room='+encodeURIComponent(entry.roomId.toLowerCase()));
       return;
     }
     if (!win?.DragosFriendRoom) {
@@ -1892,7 +1892,7 @@ export function initFriendsPage({
       if (!isRoomUuid(inv.roomId) || !isRoomUuid(inv.inviteId)) {
         setStatus(dom.gameInvitesStatus,localizeRoomError('NOT_FOUND',t),'error');return;
       }
-      win.location.assign('games.html?room='+inv.roomId.toLowerCase()+'&invite='+inv.inviteId.toLowerCase());
+      win.location.assign('tic-tac-toe.html?room='+inv.roomId.toLowerCase()+'&invite='+inv.inviteId.toLowerCase());
       return;
     }
     if (!win?.DragosFriendRoom) {
@@ -2037,7 +2037,7 @@ export function initFriendsPage({
           roomNote = addRoomAction(inv, actions);
         } else if (inv.status === 'pending' && hasServerRoomsSupport() && inv.roomId) {
           if (isRoomUuid(inv.roomId) && isRoomUuid(inv.inviteId)) actions.append(createEl(doc,'a',{
-            href:'games.html?room='+inv.roomId.toLowerCase()+'&invite='+inv.inviteId.toLowerCase(),
+            href:'tic-tac-toe.html?room='+inv.roomId.toLowerCase()+'&invite='+inv.inviteId.toLowerCase(),
             text:t('Открыть комнату','Open room'),className:'again friends-btn-sm'
           }));
           const cancel = createEl(doc, 'button', {

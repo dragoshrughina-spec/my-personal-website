@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 
 const [browser, shots] = process.argv.slice(2);
 const temp = await mkdtemp(join(tmpdir(),'dragos-demo-check-'));
-const pages = ['index','account','friends','links','games','button','pixel','chess','posts','chats'];
+const pages = ['index','account','friends','links','games','tic-tac-toe','button','pixel','chess','posts','chats'];
 let server;
 try {
   if (shots) await mkdir(shots, {recursive:true});
@@ -68,7 +68,11 @@ try {
     await page.locator('.chat-answer').first().click();
     await page.fill('#chatSend textarea','Мой ответ @demo');
     await page.click('#chatSend [type="submit"]');
-    await page.locator('#chatMessages .for-me .chat-parent').waitFor();
+    // Since 4.2.6 a self-mention keeps the author's colour and the mention label.
+    const own=page.locator('#chatMessages .chat-mine').filter({hasText:'Мой ответ @demo'});
+    await own.locator('.chat-parent').waitFor();
+    await own.locator('.chat-personal').filter({hasText:'Тебя упомянули'}).waitFor();
+    assert.equal(await own.evaluate(el=>el.classList.contains('for-me')),false);
     await page.locator('#chatRooms button').nth(1).click();
     await page.locator('#chatMessages').filter({hasText:'Тестовая комната легенд'}).waitFor();
     assert.ok(await page.locator('#chatReply').isHidden());

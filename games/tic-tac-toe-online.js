@@ -404,7 +404,7 @@ $('netAgain').onclick=async()=>{
     const res=await callGameRoom(previewClient,{action:'invite',game:'xo',peer:previous.peer,request:crypto.randomUUID()},AbortSignal.timeout(10000));
     if(previewRoom!==previous||previewActor!==actor)return;
     if(!res.ok||!isRoomUuid(res.data?.roomId)||!isRoomUuid(res.data?.inviteId)){$('netInfo').textContent=localizeRoomError(res.code||'NOT_FOUND',t);return;}
-    location.assign('games.html?room='+res.data.roomId+'&invite='+res.data.inviteId);
+    location.assign('tic-tac-toe.html?room='+res.data.roomId+'&invite='+res.data.inviteId);
   }finally{busy=false;renderPreview();}
 };
 if($('copyRoomLink')){$('copyRoomLink').onclick=async()=>{if(!previewRoom?.roomId||!previewRoom.code)return;const link=buildJoinUrl('xo',previewRoom.roomId,previewRoom.code);if(!await copyRoomText(link,t))return; $('netInfo').textContent=t('Ссылка скопирована. Передай её сопернику.','Invite link copied. Share it with your opponent.');};}

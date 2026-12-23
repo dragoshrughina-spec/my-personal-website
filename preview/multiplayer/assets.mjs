@@ -11,8 +11,8 @@ import { policy as offline } from '../demo/policy.mjs';
 export const policy = offline.replace("connect-src 'none'","connect-src 'self'");
 export const pagePolicy=(name,live)=>live && name==='pixel.html'
   ? policy.replace("connect-src 'self'","connect-src 'self' https://main.realtime.ably.net") : policy;
-const pages=['friends','chats','pixel','button','games','chess','battleship','account'];
-const navigation=pages.slice(0,-2).map((page,i)=>'<a href="'+page+'.html" data-en="'+['Friends','Chats','Pixel Battle','Button','Games','Chess'][i]+'">'+['Друзья','Чаты','Pixel Battle','Кнопка','Сыграть','Шахматы'][i]+'</a>').join('');
+const pages=['friends','chats','pixel','button','games','chess','tic-tac-toe','battleship','account'];
+const navigation=pages.slice(0,-3).map((page,i)=>'<a href="'+page+'.html" data-en="'+['Friends','Chats','Pixel Battle','Button','Games','Chess'][i]+'">'+['Друзья','Чаты','Pixel Battle','Кнопка','Сыграть','Шахматы'][i]+'</a>').join('');
 const login=`<!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>DRAGOSVSEGDA · Multiplayer Preview</title>
 <style>body{font:1rem/1.6 system-ui;background:#f7f3ff;color:#231335}main{max-width:28rem;margin:10vh auto;padding:1rem}input,button{display:block;font:inherit;max-width:100%;box-sizing:border-box;padding:.65rem 1rem;border-radius:1rem;margin:.5rem 0}input{width:100%}button{background:#c9b8ff;color:inherit}</style></head>
@@ -52,13 +52,13 @@ export async function assets(live=false) {
       } else if (name==='js/chats.js') {
         const chats=await readFile(join(path,name),'utf8');
         cache.set(url,chats+'\nsetInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);\n');
-      } else if (!name.startsWith('js/') || /^js\/(?:account|auth-invite-return|my-statistics|avatar-picker|username-availability|account-indicator|social-locale|friend[\w-]*|button-game|battleship(?:-engine)?|game-revision|game-focus|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
+      } else if (!name.startsWith('js/') || /^js\/(?:account|auth-invite-return|my-statistics|avatar-picker|username-availability|account-indicator|social-locale|friend[\w-]*|button-game|battleship(?:-engine)?|game-revision|game-focus|game-catalog|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
         cache.set(url,await readFile(join(path,name)));
       }
     }
   } finally { await rm(path,{recursive:true,force:true}); }
   if (pages.some(p=>!cache.has('/'+p+'.html'))) throw Error('Missing multiplayer preview page');
-  for(const module of ['pixel','pixel-delta','game-revision']) {
+  for(const module of ['pixel','pixel-delta','game-revision','game-catalog']) {
     if(!cache.has('/js/'+module+'.js')) throw Error('Missing multiplayer module: '+module);
   }
   // The public guest adapter stays outside the local asset set. Fail closed

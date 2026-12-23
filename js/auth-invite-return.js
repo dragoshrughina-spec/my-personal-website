@@ -8,7 +8,7 @@ export const AUTH_INVITE_STORAGE_KEY = 'dragos.authInviteReturn.v1';
 export const INVITE_RETURN_TTL_MS = 10 * 60 * 1000;
 
 export const INVITE_RETURN_ROUTES = Object.freeze([
-  Object.freeze({ tag: 'games', path: 'games.html', game: 'xo' }),
+  Object.freeze({ tag: 'games', path: 'tic-tac-toe.html', game: 'xo' }),
   Object.freeze({ tag: 'friends', path: 'friends.html', game: 'xo' }),
   Object.freeze({ tag: 'battleship', path: 'battleship.html', game: 'battleship' }),
   Object.freeze({ tag: 'chess', path: 'chess.html', game: 'chess' }),
@@ -153,7 +153,9 @@ export function validateStoredInvite(raw, now = Date.now(), expectedUserId = und
     return { ok: false, reason: 'INVALID' };
   }
   const route = ROUTE_BY_TAG.get(raw.tag);
-  if (!route || raw.path !== route.path || raw.game !== route.game) {
+  // Normalize unexpired v1 bookmarks saved before the catalog split.
+  const legacyXO = raw.tag === 'games' && raw.path === 'games.html';
+  if (!route || (!legacyXO && raw.path !== route.path) || raw.game !== route.game) {
     return { ok: false, reason: 'INVALID' };
   }
   if (typeof raw.roomId !== 'string' || raw.roomId.length !== 36 || !isRoomUuid(raw.roomId)) {
@@ -194,7 +196,7 @@ export function buildSafeInviteDestination(invite, now = Date.now(), expectedUse
   if (!checked.ok) return null;
   const { path, game, roomId, code } = checked.invite;
   // Relative allowlisted path only — guaranteed same-origin, zero open-redirect surface.
-  if (!/^(?:games|friends|battleship|chess)\.html$/.test(path)) return null;
+  if (!/^(?:tic-tac-toe|friends|battleship|chess)\.html$/.test(path)) return null;
   if (checked.invite.kind==='direct') return path+directRoomQuery(checked.invite.tag,roomId,checked.invite.inviteId);
   return `${path}#join=${game}.${roomId}.${code}`;
 }

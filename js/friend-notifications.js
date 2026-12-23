@@ -289,7 +289,7 @@ function entry(item) {
             !['waiting','playing','finished'].includes(d.status)){
           status.textContent=t('Приглашение уже закрыто или недоступно.','This invitation is closed or unavailable.');return;
         }
-        window.location.assign('games.html?room='+d.roomId+'&invite='+d.inviteId);return;
+        window.location.assign('tic-tac-toe.html?room='+d.roomId+'&invite='+d.inviteId);return;
       }
       if (hasBattleshipSupport()) {
         const check = await callGameRoom(client, { action: 'get', game: 'xo', room: resolution.roomId }, AbortSignal.timeout(10000));

@@ -236,10 +236,10 @@ try {
   // Explicit click navigates to exact xo room and consumes storage
   navUrls.length = 0;
   await Promise.all([
-    page.waitForURL(u => u.pathname === '/games.html'),
+    page.waitForURL(u => u.pathname === '/tic-tac-toe.html'),
     page.click('#authInviteContinue'),
   ]);
-  assert.ok(navUrls.some(u => new URL(u).pathname === '/games.html' && new URL(u).hash === `#join=xo.${ROOM_ID}.${CODE}`));
+  assert.ok(navUrls.some(u => new URL(u).pathname === '/tic-tac-toe.html' && new URL(u).hash === `#join=xo.${ROOM_ID}.${CODE}`));
   assert.equal(await page.evaluate(() => sessionStorage.getItem('dragos.authInviteReturn.v1')), null);
 
   // Account switch clears previous user's bound invite
@@ -326,7 +326,10 @@ try {
   await pPage.locator('a.account-entry[href="account.html"]').waitFor({state:'visible'});
   assert.equal(new URL(pPage.url()).pathname,'/games.html');
   assert.equal(await pPage.locator('a[href^="account.html?from="]').count(),0);
-  console.log('PASS guest without invitation stays on games page; normal account link remains plain.');
+  assert.equal(await pPage.locator('#game,#board,#netBoard').count(),0);
+  assert.deepEqual(await pPage.locator('.game-card a').evaluateAll(els=>els.map(el=>el.getAttribute('href'))),
+    ['tic-tac-toe.html','chess.html','battleship.html']);
+  console.log('PASS scoped room catalog has only bundled games; normal account link remains plain.');
   for(const [tag,game,confirm] of [['battleship','battleship','#seaJoinConfirm'],['games','xo','#netJoinConfirm'],
     ['friends','xo','#xoJoinConfirm'],['chess','chess','#chessConfirm']]){
     await pPage.goto(prevSrv.origin+'/index.html');
@@ -344,7 +347,7 @@ try {
     await pPage.waitForSelector('#authInviteContinue:visible');
     assert.equal(new URL(pPage.url()).pathname,'/account.html');
     pNavUrls.length=0;
-    await Promise.all([pPage.waitForURL(u=>u.pathname==='/'+tag+'.html'),pPage.click('#authInviteContinue')]);
+    await Promise.all([pPage.waitForURL(u=>u.pathname==='/'+(tag==='games'?'tic-tac-toe':tag)+'.html'),pPage.click('#authInviteContinue')]);
     assert.ok(pNavUrls.some(u=>new URL(u).hash==='#join='+game+'.'+ROOM_ID+'.'+CODE));
     await pPage.locator(confirm).waitFor({state:'visible',timeout:8000});
     const state=await pPage.evaluate(()=>[sessionStorage.getItem('dragos.authInviteReturn.v1'),sessionStorage.getItem('fixture.join.count')]);
@@ -365,7 +368,7 @@ try {
     await pPage.fill('#emailAuth input[name="password"]','password123');
     await pPage.click('#emailAuth button[type="submit"]');await pPage.waitForSelector('#authInviteContinue:visible');
     assert.ok(!(await pPage.locator('#authInviteConfirm').innerText()).includes('undefined'));
-    await Promise.all([pPage.waitForURL(u=>u.pathname==='/'+tag+'.html'&&u.search===query),pPage.click('#authInviteContinue')]);
+    await Promise.all([pPage.waitForURL(u=>u.pathname==='/'+(tag==='games'?'tic-tac-toe':tag)+'.html'&&u.search===query),pPage.click('#authInviteContinue')]);
     assert.equal(await pPage.evaluate(()=>sessionStorage.getItem('fixture.join.count')),null);
     console.log('PASS hosted guest+email+reload+explicit Continue: exact direct '+tag+' URI, no automatic join');
   }

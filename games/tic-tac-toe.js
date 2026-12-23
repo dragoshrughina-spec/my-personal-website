@@ -20,7 +20,7 @@ const lang = t('ru', 'en');
 panel.lang = lang;
 document.documentElement.lang = lang;
 if (lang === 'en') {
-  document.title = 'Games · DRAGOSVSEGDA';
+  document.title = 'Tic-Tac-Toe · DRAGOSVSEGDA';
   for (const node of document.querySelectorAll('[data-en]')) node.textContent = node.dataset.en;
   for (const node of document.querySelectorAll('[data-en-placeholder]')) node.setAttribute('placeholder', node.dataset.enPlaceholder);
   for (const node of document.querySelectorAll('[data-en-aria-label]')) node.setAttribute('aria-label', node.dataset.enAriaLabel);

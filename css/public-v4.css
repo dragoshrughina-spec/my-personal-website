@@ -103,7 +103,7 @@
 .dsv-public .game-card a:hover { box-shadow: var(--dsv-shadow-xs); }
 .dsv-public .game-card strong { background: transparent; border-style: dashed; }
 .dsv-public .game-card h2 { font-size: clamp(1rem, 2vw, 1.25rem); }
-.dsv-public .game-center { grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); }
+
 .dsv-public .score div { min-width: 0; }
 .dsv-public .dsv-card--friends { --card-accent: var(--dsv-accent-peach); }
 .dsv-public .dsv-card--account { --card-accent: var(--dsv-surface-tint); }

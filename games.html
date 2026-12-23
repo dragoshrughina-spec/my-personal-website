@@ -18,8 +18,6 @@
 <link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
-<link rel="stylesheet" href="css/bot-game.css">
-<link rel="stylesheet" href="css/game-focus.css?v=429-1">
 </head>
 <body class="dsv-public dsv-games-page">
 <div class="wrap">
@@ -40,84 +38,41 @@
   </nav>
 </header>
 
-<main id="games" class="panel on"><h1 data-en="Games">Сыграть</h1><div class="game-center">
-<section class="game-card"><h2 data-en="Tic-Tac-Toe">Крестики-нолики</h2><p data-en="Three in a row against the bot or a friend.">Три в ряд против бота или друга.</p><a href="#game" data-en="Play ↓">Играть ↓</a></section>
-<section class="game-card"><h2 data-en="The Pointless Button">Кнопка бессмысленности</h2><p data-en="Every press counts.">Каждое нажатие считается.</p><a href="button.html" data-en="Press!">Жать!</a></section>
-<section class="game-card"><h2 data-en="Pixel Battle">Пиксель Батл</h2><p data-en="One shared canvas. One pixel per move.">Общее поле, один пиксель за ход.</p><a href="pixel.html" data-en="Play">Играть</a></section>
-<section class="game-card"><h2 data-en="Chess">Шахматы</h2><p data-en="Ratings and games on Chess.com and Lichess.">Рейтинги и партии на Chess.com и Lichess.</p><a href="chess.html" data-en="Profiles and games">Профили и игры</a></section>
-<section class="game-card"><h2 data-en="Battleship">Морской бой</h2><p data-en="Hide your fleet and challenge a friend or the bot.">Расставь флот и вызови друга или бота.</p><a href="battleship.html" data-en="Play">Играть</a></section></div><section id="game" data-game-focus>
-  <button type="button" data-game-focus-toggle hidden title="На весь экран" aria-label="На весь экран" aria-pressed="false" aria-keyshortcuts="F Escape"><span aria-hidden="true">⛶</span></button>
-  <h2 data-en="Tic-Tac-Toe">Крестики-нолики</h2>
-  <div class="online-controls xo-mode-switch" role="group" aria-label="Соперник" data-en-aria-label="Opponent"><button class="again" id="soloMode" type="button" aria-controls="soloPanel" aria-pressed="true" data-en="Vs Bot">Против бота</button><div class="xo-friend-branch"><button class="again" id="netMode" type="button" aria-controls="friendModes" aria-expanded="false" data-en="Play with a friend">Играть с другом</button>
-<div id="friendModes" hidden>
-  <p id="xoFriendFormat" class="xo-mode-caption" data-en="Where will you play?">Где играем?</p>
-  <div class="online-controls" role="group" aria-labelledby="xoFriendFormat">
-    <button type="button" class="again" id="localMode" aria-controls="localPanel" aria-pressed="false" data-en="On one device">На одном устройстве</button>
-    <button type="button" class="again" id="onlineMode" aria-controls="netPanel" aria-pressed="false" data-en="Online">Онлайн</button>
-  </div>
-</div></div></div>
-<section id="localPanel" hidden aria-labelledby="localTitle">
-  <h3 id="localTitle" data-en="Two players · One device">Два игрока · Одно устройство</h3>
-  <p data-en="Take turns on this board. No account or rating.">Ходите по очереди на одном поле. Без аккаунта и рейтинга.</p>
-  <p id="localStatus" role="status" aria-live="polite" aria-atomic="true"></p>
-  <div id="localBoard" role="group" aria-label="Локальное игровое поле" data-en-aria-label="Local game board" aria-describedby="localStatus"></div>
-  <button class="again" type="button" id="localAgain" data-en="Start over">Начать заново</button>
-</section>
-<div id="netPanel" hidden><div class="online-controls room-actions-bar"><a class="again" id="inviteFriendLink" href="friends.html" data-en="Invite a friend">Пригласить друга</a><button class="again" id="createRoom" data-en="Create room">Создать комнату</button><input id="roomInput" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Код комнаты" data-en-placeholder="Room code" aria-label="Код комнаты" data-en-aria-label="Room code"><button class="again" id="joinRoom" data-en="Join by code">Войти по коду</button><button class="again" id="copyRoomLink" hidden data-en="Copy link">Скопировать ссылку</button><button class="again" id="leaveRoom" hidden data-en="Leave">Выйти</button></div><div id="netJoinConfirm" class="online-controls" hidden><span id="netJoinConfirmText" role="status" aria-live="polite"></span><button type="button" class="again" id="netJoinConfirmBtn" data-en="Confirm join">Войти в комнату</button><button type="button" class="again" id="netJoinCancelBtn" data-en="Cancel">Отмена</button></div><p class="room-actions-hint" data-en="Invite a friend for a private match in Friends, or use a 6-digit code room here.">Пригласи друга в приватную партию в «Друзьях» или используй здесь комнату по 6-значному коду.</p><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden data-en="New round">Новая партия</button></div>
-<div id="soloPanel">
-  <div class="bot-settings">
-    <label><span data-en="Difficulty">Сложность</span>
-      <select id="botDifficulty">
-        <option value="easy" data-en="Easy">Лёгкий</option>
-        <option value="medium" selected data-en="Medium">Средний</option>
-        <option value="impossible" data-en="Impossible">Невозможно</option>
-      </select>
-    </label>
-    <label><span data-en="First move">Первый ход</span>
-      <select id="botFirst">
-        <option value="random" data-en="Random">Случайно</option>
-        <option value="player" data-en="You">Ты</option>
-        <option value="bot" data-en="Bot">Бот</option>
-      </select>
-    </label>
-    <label><span data-en="Mode">Режим</span>
-      <select id="botMode">
-        <option value="match" data-en="Competition">Соревнование</option>
-        <option value="single" data-en="Single game">Одна партия</option>
-      </select>
-    </label>
-    <label><span data-en="Rounds">Раундов</span>
-      <select id="botRounds"><option>3</option><option selected>5</option><option>7</option><option>10</option></select>
-    </label>
-  </div>
-  <div class="bot-layout">
-    <div class="bot-play">
-      <p id="botRound"></p>
-      <div class="score">
-        <div><span id="botPlayer"></span><em id="sp">0</em></div>
-        <div><span data-en="Draws">Ничьи</span><em id="sd">0</em></div>
-        <div><span id="botOpponent"></span><em id="sb">0</em></div>
-      </div>
-      <p id="status" role="status" aria-atomic="true"></p>
-      <div id="board" role="group" aria-describedby="status"></div>
-      <button class="again" id="again" type="button">Начать заново</button>
-    </div>
-    <details class="bot-record" id="botRecord">
-      <summary data-en="Your record against the bot">Твои результаты против бота</summary>
-      <p id="botStorage"></p>
-      <div id="botStats"></div>
-    </details>
-  </div>
+<main id="games" class="panel on">
+<h1 data-en="Games">Сыграть</h1>
+<div class="game-center">
+  <section class="game-card">
+    <h2 id="title-tic-tac-toe" data-en="Tic-Tac-Toe">Крестики-нолики</h2>
+    <p data-en="Get three in a row against a bot or a friend.">Собери три в ряд. Играй с ботом или другом.</p>
+    <a href="tic-tac-toe.html" id="play-tic-tac-toe" aria-labelledby="play-tic-tac-toe title-tic-tac-toe" data-en="Play">Играть</a>
+  </section>
+  <section class="game-card">
+    <h2 id="title-button" data-en="The Pointless Button">Кнопка бессмысленности</h2>
+    <p data-en="Press the button and climb the leaderboard.">Нажимай на кнопку и поднимайся в рейтинге.</p>
+    <a href="button.html" id="play-button" aria-labelledby="play-button title-button" data-en="Play">Играть</a>
+  </section>
+  <section class="game-card">
+    <h2 id="title-pixel" data-en="Pixel Battle">Пиксель Батл</h2>
+    <p data-en="Draw on a shared canvas, one pixel at a time.">Рисуй на общем поле по одному пикселю за ход.</p>
+    <a href="pixel.html" id="play-pixel" aria-labelledby="play-pixel title-pixel" data-en="Play">Играть</a>
+  </section>
+  <section class="game-card">
+    <h2 id="title-chess" data-en="Chess">Шахматы</h2>
+    <p data-en="Share a board and checkmate your opponent.">Сыграй с другом на одной доске и поставь мат.</p>
+    <a href="chess.html" id="play-chess" aria-labelledby="play-chess title-chess" data-en="Play">Играть</a>
+  </section>
+  <section class="game-card">
+    <h2 id="title-battleship" data-en="Battleship">Морской бой</h2>
+    <p data-en="Place your ships and sink the opposing fleet. Requires a server.">Расставь корабли и потопи флот соперника. Для игры нужен сервер.</p>
+    <a href="battleship.html" id="play-battleship" aria-labelledby="play-battleship title-battleship" data-en="Play">Играть</a>
+  </section>
 </div>
-</section></main>
+</main>
 
 <footer class="dsv-footer"><p class="dsv-footer-copy" data-en="© 2026 — Dragos. Made out of boredom.">© 2026 — Драгош. Сделано от скуки.</p></footer>
 </div>
-<script type="module" src="games/tic-tac-toe-local.js"></script>
-<script type="module" src="games/tic-tac-toe.js"></script>
-<script type="module" src="games/tic-tac-toe-online.js"></script>
+<script type="module" src="js/game-catalog.js"></script>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
-<script type="module" src="js/game-focus.js?v=429-1"></script>
 </body>
 </html>

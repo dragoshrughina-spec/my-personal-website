@@ -101,7 +101,7 @@ try {
           const {projectUrl}=await import('/js/preview-config.js');
           return [projectUrl,client?.roomAdmission,client?.chessAdmission,typeof client?.auth?.signInWithPassword];
         });assert.deepEqual(x,[api,'game_room','chess_room','function']);
-        for(const [path,id] of [['rooms-check.html','#roomForm'],['games.html','#netBoard'],['battleship.html','#battleshipGame'],['chess.html','#chessBoard']]){
+        for(const [path,id] of [['rooms-check.html','#roomForm'],['games.html','.game-card a[href="tic-tac-toe.html"]'],['tic-tac-toe.html','#netBoard'],['battleship.html','#battleshipGame'],['chess.html','#chessBoard']]){
           await p.goto(ui+'/'+path);await p.locator(id).waitFor({state:'attached'});
         }
       }

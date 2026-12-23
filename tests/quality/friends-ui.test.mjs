@@ -641,7 +641,7 @@ test('normalizers parse exact Sprint 04A response structures cleanly', () => {
   ]);
   assert.equal(invites.incoming.length, 1);
   assert.equal(invites.incoming[0].gameMeta.supported, true);
-  assert.equal(invites.incoming[0].gameMeta.href, 'games.html#game');
+  assert.equal(invites.incoming[0].gameMeta.href, 'tic-tac-toe.html');
   assert.equal(invites.outgoing.length, 1);
   assert.equal(invites.outgoing[0].gameMeta.supported, false);
   assert.equal(invites.outgoing[0].gameMeta.href, '');

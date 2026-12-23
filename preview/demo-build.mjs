@@ -8,7 +8,7 @@ const source = fileURLToPath(new URL('../',import.meta.url));
 const out = resolve(process.argv[2] || join(tmpdir(),'dragos-v42-demo'));
 const read = async p => (await readFile(join(source,p),'utf8')).replaceAll('\r\n','\n');
 const files = new Map();
-const pages=['index','account','friends','chats','posts','games','button','pixel','chess','battleship','links'];
+const pages=['index','account','friends','chats','posts','games','tic-tac-toe','button','pixel','chess','battleship','links'];
 for(const page of pages) {
   const html=(await read(page+'.html'))
     .replace(/<link\b[^>]*https?:[^>]*>/g,'')
@@ -29,7 +29,7 @@ for(const page of pages) {
 for(const file of ['game-focus','style','bot-game','button-game','pixel','chess','battleship','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
-for(const file of ['game-focus','account-indicator','auth-invite-return','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','battleship','battleship-engine','pixel','game-revision','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
+for(const file of ['game-catalog','game-focus','account-indicator','auth-invite-return','social-locale','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','battleship','battleship-engine','pixel','game-revision','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
 // Keep only the local profile form. No third-party URLs, credentials or network code.

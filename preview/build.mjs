@@ -102,7 +102,7 @@ assets['js/friend-notifications.js'] = await read('js/friend-notifications.js');
 assets['js/friend-room.js'] = await read('js/friend-room.js');
 assets['js/friends-api.js'] = await read('js/friends-api.js');
 // The isolated Preview has no Firebase games page. Keep the game ID, omit the link.
-assets['js/friends-ui.js'] = process.argv.slice(3).includes('--rooms-check') ? await read('js/friends-ui.js') : await from('js/friends-ui.js', /href: 'games\.html#game'/, "href: ''");
+assets['js/friends-ui.js'] = process.argv.slice(3).includes('--rooms-check') ? await read('js/friends-ui.js') : await from('js/friends-ui.js', /href: 'tic-tac-toe\.html'/, "href: ''");
 // Explicit build-time opt-in, not URL/localStorage flags on the public site.
 if (process.argv.includes('--rooms-check')) {
   const {addHostedRoomGames}=await import('./rooms/game-assets.mjs');
@@ -118,6 +118,15 @@ if (process.argv.slice(3).includes('--chess-check')) {
 if (process.argv.slice(3).some(flag=>['--rooms-check','--chess-check'].includes(flag))) {
   for(const p of ['css/game-focus.css','js/game-focus.js'])assets[p]=await read(p);
   const {attachGuestEntry}=await import('./rooms/game-assets.mjs');await attachGuestEntry(assets,read);
+}
+// The scoped room QA package does not ship Pixel Battle or the button.
+// Keep the full five-card catalog in the website, demo and multiplayer build.
+if (assets['games.html']) {
+  assets['games.html'] = assets['games.html'].replace(/<section class="game-card">[\s\S]*?<\/section>/g, card => {
+    const target = card.match(/<a href="([a-z-]+\.html)"/)?.[1];
+    if (!target) throw Error('Review catalog card');
+    return Object.hasOwn(assets,target) ? card : '';
+  });
 }
 for (const [path, content] of Object.entries(assets)) {
   if ((path !== 'js/preview-config.js' && content.includes(production))

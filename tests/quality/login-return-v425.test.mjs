@@ -8,7 +8,7 @@ const xo='#join=xo.'+roomId+'.000034';
 const sea=xo.replace('xo','battleship');
 
 test('each login tag owns exactly one path and game, leading zeros preserved',()=>{
-  for(const [path,game,fragment] of [['/friends.html','xo',xo],['/games.html','xo',xo],
+  for(const [path,game,fragment] of [['/friends.html','xo',xo],['/tic-tac-toe.html','xo',xo],
       ['/battleship.html','battleship',sea],['/chess.html','chess',xo.replace('xo','chess')]]){
     const search=loginLocation(path).slice('/login'.length);
     const expected={game,path,roomId,code:'000034'};

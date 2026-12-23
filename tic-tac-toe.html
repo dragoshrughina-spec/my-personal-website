@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Крестики-нолики — Драгош всегда онлайн</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#C9B8FF">
+<meta property="og:site_name" content="Драгош всегда онлайн">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Rubik+Mono+One&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=ux31">
+<link rel="stylesheet" href="css/game-center.css">
+<link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
+<link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
+<link rel="stylesheet" href="css/public-v4.css?v=42-1">
+<link rel="stylesheet" href="css/bot-game.css">
+<link rel="stylesheet" href="css/game-focus.css?v=429-1">
+</head>
+<body class="dsv-public dsv-games-page">
+<div class="wrap">
+
+<header class="site-navigation">
+  <a class="dsv-skip-link" href="#game" data-en="Skip to content">Перейти к содержимому</a>
+  <div class="dsv-nav-lead">
+    <a class="account-entry" href="account.html">Войти</a>
+    <span class="dsv-brand-stamp">DRAGOSVSEGDA</span>
+  </div>
+  <nav class="dsv-nav-links" aria-label="Разделы" data-en-aria-label="Sections">
+    <a href="index.html" data-en="Home">Привет</a>
+    <a href="links.html" data-en="Links">Ссылки</a>
+    <a href="games.html" data-en="Games">Сыграть</a>
+    <a href="posts.html" data-en="Posts">Посты</a>
+    <a href="chats.html" data-en="Chats">Чаты</a>
+    <a href="friends.html" data-en="Friends">Друзья</a>
+  </nav>
+</header>
+
+<main id="games" class="panel on">
+<a href="games.html" class="xo-back"><span aria-hidden="true">←</span><span data-en="Back to games">К играм</span></a>
+<section id="game" data-game-focus>
+  <button type="button" data-game-focus-toggle hidden title="На весь экран" aria-label="На весь экран" aria-pressed="false" aria-keyshortcuts="F Escape"><span aria-hidden="true">⛶</span></button>
+  <h1 data-en="Tic-Tac-Toe">Крестики-нолики</h1>
+  <div class="online-controls xo-mode-switch" role="group" aria-label="Соперник" data-en-aria-label="Opponent"><button class="again" id="soloMode" type="button" aria-controls="soloPanel" aria-pressed="true" data-en="Vs Bot">Против бота</button><div class="xo-friend-branch"><button class="again" id="netMode" type="button" aria-controls="friendModes" aria-expanded="false" data-en="Play with a friend">Играть с другом</button>
+<div id="friendModes" hidden>
+  <p id="xoFriendFormat" class="xo-mode-caption" data-en="Where will you play?">Где играем?</p>
+  <div class="online-controls" role="group" aria-labelledby="xoFriendFormat">
+    <button type="button" class="again" id="localMode" aria-controls="localPanel" aria-pressed="false" data-en="On one device">На одном устройстве</button>
+    <button type="button" class="again" id="onlineMode" aria-controls="netPanel" aria-pressed="false" data-en="Online">Онлайн</button>
+  </div>
+</div></div></div>
+<section id="localPanel" hidden aria-labelledby="localTitle">
+  <h3 id="localTitle" data-en="Two players · One device">Два игрока · Одно устройство</h3>
+  <p data-en="Take turns on this board. No account or rating.">Ходите по очереди на одном поле. Без аккаунта и рейтинга.</p>
+  <p id="localStatus" role="status" aria-live="polite" aria-atomic="true"></p>
+  <div id="localBoard" role="group" aria-label="Локальное игровое поле" data-en-aria-label="Local game board" aria-describedby="localStatus"></div>
+  <button class="again" type="button" id="localAgain" data-en="Start over">Начать заново</button>
+</section>
+<div id="netPanel" hidden><div class="online-controls room-actions-bar"><a class="again" id="inviteFriendLink" href="friends.html" data-en="Invite a friend">Пригласить друга</a><button class="again" id="createRoom" data-en="Create room">Создать комнату</button><input id="roomInput" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Код комнаты" data-en-placeholder="Room code" aria-label="Код комнаты" data-en-aria-label="Room code"><button class="again" id="joinRoom" data-en="Join by code">Войти по коду</button><button class="again" id="copyRoomLink" hidden data-en="Copy link">Скопировать ссылку</button><button class="again" id="leaveRoom" hidden data-en="Leave">Выйти</button></div><div id="netJoinConfirm" class="online-controls" hidden><span id="netJoinConfirmText" role="status" aria-live="polite"></span><button type="button" class="again" id="netJoinConfirmBtn" data-en="Confirm join">Войти в комнату</button><button type="button" class="again" id="netJoinCancelBtn" data-en="Cancel">Отмена</button></div><p class="room-actions-hint" data-en="Invite a friend for a private match in Friends, or use a 6-digit code room here.">Пригласи друга в приватную партию в «Друзьях» или используй здесь комнату по 6-значному коду.</p><p id="netInfo" aria-live="polite"></p><p id="netStatus" aria-live="polite"></p><div id="netBoard" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:360px"></div><button class="again" id="netAgain" hidden data-en="New round">Новая партия</button></div>
+<div id="soloPanel">
+  <div class="bot-settings">
+    <label><span data-en="Difficulty">Сложность</span>
+      <select id="botDifficulty">
+        <option value="easy" data-en="Easy">Лёгкий</option>
+        <option value="medium" selected data-en="Medium">Средний</option>
+        <option value="impossible" data-en="Impossible">Невозможно</option>
+      </select>
+    </label>
+    <label><span data-en="First move">Первый ход</span>
+      <select id="botFirst">
+        <option value="random" data-en="Random">Случайно</option>
+        <option value="player" data-en="You">Ты</option>
+        <option value="bot" data-en="Bot">Бот</option>
+      </select>
+    </label>
+    <label><span data-en="Mode">Режим</span>
+      <select id="botMode">
+        <option value="match" data-en="Competition">Соревнование</option>
+        <option value="single" data-en="Single game">Одна партия</option>
+      </select>
+    </label>
+    <label><span data-en="Rounds">Раундов</span>
+      <select id="botRounds"><option>3</option><option selected>5</option><option>7</option><option>10</option></select>
+    </label>
+  </div>
+  <div class="bot-layout">
+    <div class="bot-play">
+      <p id="botRound"></p>
+      <div class="score">
+        <div><span id="botPlayer"></span><em id="sp">0</em></div>
+        <div><span data-en="Draws">Ничьи</span><em id="sd">0</em></div>
+        <div><span id="botOpponent"></span><em id="sb">0</em></div>
+      </div>
+      <p id="status" role="status" aria-atomic="true"></p>
+      <div id="board" role="group" aria-describedby="status"></div>
+      <button class="again" id="again" type="button">Начать заново</button>
+    </div>
+    <details class="bot-record" id="botRecord">
+      <summary data-en="Your record against the bot">Твои результаты против бота</summary>
+      <p id="botStorage"></p>
+      <div id="botStats"></div>
+    </details>
+  </div>
+</div>
+</section></main>
+
+<footer class="dsv-footer"><p class="dsv-footer-copy" data-en="© 2026 — Dragos. Made out of boredom.">© 2026 — Драгош. Сделано от скуки.</p></footer>
+</div>
+<script type="module" src="games/tic-tac-toe-local.js"></script>
+<script type="module" src="games/tic-tac-toe.js"></script>
+<script type="module" src="games/tic-tac-toe-online.js"></script>
+<script type="module" src="js/site-settings.js?v=pages-1"></script>
+<script type="module" src="js/account-indicator.js?v=ux31"></script>
+<script type="module" src="js/game-focus.js?v=429-1"></script>
+</body>
+</html>

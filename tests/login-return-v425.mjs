@@ -15,7 +15,7 @@ async function scenario(name,game,button,active,width) {
   let db;
   const server=await startPreview({engine:process.argv[2],port:0,prepareFixture(pg){db=pg;}});
   const {origin,invitations}=server;
-  const path='/'+name+'.html';
+  const path='/'+(name==='games'?'tic-tac-toe':name)+'.html';
   const contexts=[],joins=[],errors=[];
   let proof,otherAccepted;
   async function tab(){
@@ -80,6 +80,7 @@ async function scenario(name,game,button,active,width) {
     },game));
     assert.equal((await rpc(b,{p_action:'get',p_game:game,p_room:id})).error.message,'NOT_FOUND');
     await b.click(button);
+    if(name==='friends')await b.waitForURL(origin+'/tic-tac-toe.html?room='+id);
     await b.waitForSelector(active);
     assert.equal(joins.length,1);
     assert.ok(joins[0].p_room===id && joins[0].p_code==='000034' && joins[0].p_game===game);
@@ -129,7 +130,7 @@ async function scenario(name,game,button,active,width) {
   }
 }
 try{
-  await scenario('friends','xo','#xoJoinConfirmBtn','#friendRoom[open]',390);
+  await scenario('friends','xo','#xoJoinConfirmBtn','#netPanel:not([hidden]) #netBoard .cell',390);
   await scenario('games','xo','#netJoinConfirmBtn','#netStatus',1280);
   await scenario('battleship','battleship','#seaJoinConfirmBtn','#placement',320);
 } finally { await browser.close(); }

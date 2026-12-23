@@ -148,6 +148,7 @@ jobs:
           node tests/friends-integration.mjs "$RUNNER_TEMP/friends-preview" "$pg" "$browser"
           node tests/friends-regressions.mjs "$RUNNER_TEMP/friends-preview" "$browser"
           node tests/ultra-preview.mjs "$browser"
+          node tests/game-catalog-v4213.mjs "$browser"
           node tests/demo-invites.mjs "$browser"
           node tests/mega-mobile.mjs "$browser"
           node tests/pixel-browser.mjs "$browser"

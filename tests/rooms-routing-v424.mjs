@@ -159,7 +159,7 @@ async function admissions(){
   console.log('PASS explicit legacy adapter: direct Battleship create and cancel on local SQL');
   rpcHooks.delete(a.context());
   await lateCancel(a,b,'friends','xo','#xoCreateCodeBtn','#xoCancelCodeBtn','#netPanel:not([hidden]) #netBoard .cell');
-  await lateCancel(b,a,'games','xo','#createRoom','#leaveRoom','#netBoard button:enabled');
+  await lateCancel(b,a,'tic-tac-toe','xo','#createRoom','#leaveRoom','#netBoard button:enabled');
   await lateCancel(a,b,'battleship','battleship','#seaCreateCode','#seaCancelCode','#placement');
   console.log('PASS real join beats cancel: Friends, Games and Battleship recover the exact active room');
   await click(a,'#auto');
@@ -175,7 +175,7 @@ async function admissions(){
 // responses are from the real Preview. No client status is fabricated.
 async function lateCancel(host,guest,page,game,create,cancel,active){
   await host.goto(origin+'/'+page+'.html');
-  if(page==='games'){await host.click('#netMode');await host.click('#onlineMode');}
+  if(page==='tic-tac-toe'){await host.click('#netMode');await host.click('#onlineMode');}
   await host.click(create);
   await host.waitForSelector(cancel+':enabled');
   const pointer=()=>host.evaluate(g=>JSON.parse(sessionStorage.getItem('dragos.gameRoom.v1.'+g)),game);
@@ -226,7 +226,7 @@ async function guests(){
   const context=await browser.newContext({locale:'en-US',serviceWorkers:'block'});
   context.setDefaultTimeout(10000);
   const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
-  const html=(await read('games.html')).replace(/<script[^>]*><\/script>|<link[^>]*>/g,'')
+  const html=(await read('tic-tac-toe.html')).replace(/<script[^>]*><\/script>|<link[^>]*>/g,'')
     .replace('</body>','<script type="module" src="games/tic-tac-toe-online.js"></script></body>');
   const scripts=new Map();
   for(const path of ['games/tic-tac-toe-online.js','games/tic-tac-toe-local.js','games/bot-engine.js','js/social-locale.js','js/friend-session.js'])
@@ -234,7 +234,7 @@ async function guests(){
   await context.route('**/*',route=>{
     const {origin:host,pathname}=new URL(route.request().url());
     const js=body=>route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body});
-    if(host===origin && pathname==='/games.html') return route.fulfill({contentType:'text/html',body:html});
+    if(host===origin && pathname==='/tic-tac-toe.html') return route.fulfill({contentType:'text/html',body:html});
     if(host===origin && scripts.has(pathname)) return js(scripts.get(pathname));
     if(host==='https://www.gstatic.com' && pathname.endsWith('/firebase-app.js')) return js('export const initializeApp=()=>({});');
     if(host==='https://www.gstatic.com' && pathname.endsWith('/firebase-auth.js')) return js(`
@@ -247,7 +247,7 @@ async function guests(){
   const [a,b]=await Promise.all([context.newPage(),context.newPage()]);
   for(const p of [a,b]){
     p.on('pageerror',e=>errors.push(e.name));
-    await p.goto(origin+'/games.html');
+    await p.goto(origin+'/tic-tac-toe.html');
     await p.click('#netMode');await p.click('#onlineMode');
   }
   await a.click('#createRoom');
