@@ -25,7 +25,7 @@ jobs:
         with:
           deno-version: v2.9.9
       - run: deno check --lock=deno.lock --frozen supabase/functions/site-posts/index.ts
-      - run: deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ABLY_PIXEL_KEY,ABLY_PIXEL_PREFIX,ABLY_PIXEL_DRAIN_SECRET tests/*edge*.test.ts
+      - run: deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ABLY_PIXEL_KEY,ABLY_PIXEL_PREFIX,ABLY_PIXEL_DRAIN_SECRET,CHESS_HOSTED_PREVIEW tests/*edge*.test.ts
 
   friends:
     runs-on: ubuntu-latest
@@ -44,6 +44,8 @@ jobs:
       # Keep the room checks visible even if a later legacy browser test fails.
       - name: Rooms | disposable PostgreSQL concurrency
         run: node tests/rooms-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
+      - name: Chess | isolated multi-worker PostgreSQL match contract
+        run: node tests/chess-hosted-match-v425.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
       - name: Rooms | PGlite and Preview RPC contract
         run: node tests/rooms-db.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js"
       - name: Rooms | Chromium HTTP sessions on loopback
