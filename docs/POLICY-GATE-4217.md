@@ -21,7 +21,14 @@ by this local development work.
 - An active Telegram link plus the current accepted agreement is necessary for
   online/game mutations, game entry, the clicker and Pixel activity, and public
   chat writing. Phone verification is separate, optional, and never used by this
-  requirement. General Friends (non-game), ordinary profile comments and owner
+  requirement. Ordinary linking or ordinary replacement requests only
+  `openid profile`, without phone scope. A linked user may voluntarily
+  initiate a separate verification action later, with separate informed
+  permission in Telegram. The legal text informs about that choice; accepting
+  terms does not grant phone permission. A successful replacement without
+  phone or unlink removes the previous mask/verification from the active
+  link. Refusal does not deny game or public chat access merely for lack of a
+  phone number. General Friends (non-game), ordinary profile comments and owner
   post authoring need current terms but not Telegram.
 - Public chat no longer requires an application when enabled: verified Telegram
   plus accepted terms is the condition; an old manual/SMS approval is not used

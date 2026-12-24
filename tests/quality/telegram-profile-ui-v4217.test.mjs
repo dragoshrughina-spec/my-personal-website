@@ -88,6 +88,23 @@ test('validateTelegramAuthUrl enforces the exact Edge redirect, PKCE, nonce, sco
   assert.deepEqual(parseTelegramResponse('start',200,expired,{origin:ORIGIN}),{ok:false,error:'UNAVAILABLE'});
 });
 
+test('phone disclosure is separate from ordinary profile linking and has localized privacy copy',async()=>{
+  const html=await readRepo('account.html');
+  const card=html.slice(html.indexOf('id="accountTelegram"'),html.indexOf('id="accountSupport"'));
+  assert.doesNotMatch(card,/type="checkbox"|data-telegram-phone-consent|data-telegram-replace-phone/);
+  const linkPanel=card.slice(card.indexOf('data-telegram-link-panel'),card.indexOf('data-telegram-linked-actions'));
+  assert.match(linkPanel,/aria-describedby="telegramPrivacyNote"/);
+  assert.match(linkPanel,/data-telegram-privacy-link/);
+  assert.doesNotMatch(linkPanel,/data-telegram-confirm-phone|data-telegram-verify-phone/);
+  assert.match(card,/data-telegram-confirm="phone"/);
+  assert.match(card,/aria-describedby="telegramPhoneConfirmCopy telegramPhoneReplacementCopy" data-telegram-confirm-phone/);
+  for(const lang of ['ru','en','ro']){
+    for(const key of ['profileDataNote','profileDataLink','phoneConfirmTitle','phoneConfirmCopy','phoneConfirmReplacement','phoneConfirmSubmit']){
+      assert.ok(TELEGRAM_COPY[lang][key].length>12,lang+': '+key);
+    }
+  }
+});
+
 test('sanitizeTelegramLink validates contract and strips telegramId and unexpected fields', () => {
   assert.equal(sanitizeTelegramLink(null), null);
 

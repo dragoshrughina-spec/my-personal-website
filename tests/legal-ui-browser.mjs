@@ -81,6 +81,21 @@ try{
  await blocked.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
  const bp=await blocked.newPage();await bp.goto(origin+'/index.html');await bp.locator('[data-storage-notice] button').click();assert(await bp.locator('[data-storage-notice]').isHidden());await bp.reload();await bp.locator('[data-storage-notice]').waitFor();await blocked.close();console.log('PASS storage denied: dismiss for current page; no gate');
  const c=await browser.newContext({javaScriptEnabled:false});const p=await c.newPage();
- await p.goto(origin+'/legal/en.html#privacy');assert(await p.locator('h1').isVisible());await c.close();
- console.log('PASS legal disclosures without JavaScript');
+ await c.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ await p.goto(origin+'/legal/en.html#privacy');assert(await p.locator('h1').isVisible());
+ for(const lang of ['ru','en','ro']){
+   for(const width of [320,390,1280]){
+     await p.setViewportSize({width,height:800});
+     await p.goto(origin+'/legal/'+lang+'.html#telegram-privacy');
+     for(const id of ['telegram-privacy','telegram-phone','telegram-terms']){
+       assert.equal(await p.locator('#'+id).count(),1);
+       assert(await p.locator('#'+id).isVisible());
+     }
+     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),lang+'/'+width+' legal text overflow');
+     await p.locator('#telegram-terms + p a[href="#telegram-privacy"]').click();
+     assert.equal(new URL(p.url()).hash,'#telegram-privacy');
+   }
+ }
+ await c.close();
+ console.log('PASS legal disclosures and Telegram deep links without JavaScript, RU/EN/RO at 320/390/1280');
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
