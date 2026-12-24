@@ -1,0 +1,14 @@
+/* Small announcement in the greeting, not a modal, sticky bar or release gate. */
+.release-countdown[hidden], .release-countdown [hidden] { display: none; }
+.release-countdown {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .75rem;
+  max-width: 100%; width: fit-content; box-sizing: border-box;
+  margin: 1.25rem 0 0; padding: .5rem .8rem;
+  border-inline-start: 3px solid #8d70c2; border-radius: 0 .5rem .5rem 0;
+  color: #30283e; background: #f2edf9;
+  font: inherit; font-size: .875rem; line-height: 1.4;
+  text-align: start; overflow-wrap: anywhere;
+}
+.release-countdown strong { font-size: inherit; font-weight: 700; }
+.release-countdown [data-release-clock] { font-weight: 600; font-variant-numeric: tabular-nums; }
+.release-countdown time { flex-basis: 100%; color: #51485f; font-size: .8125rem; }
