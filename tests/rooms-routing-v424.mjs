@@ -1,3 +1,4 @@
+import {anonymousDisabledPolicyClient} from './fixtures/disabled-policy.mjs';
 // Chromium: real local admission, isolated fault injection and offline Firebase SDK double.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -227,10 +228,11 @@ async function guests(){
   context.setDefaultTimeout(10000);
   const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
   const html=(await read('tic-tac-toe.html')).replace(/<script[^>]*><\/script>|<link[^>]*>/g,'')
-    .replace('</body>','<script type="module" src="games/tic-tac-toe-online.js"></script></body>');
+    .replace('</body>','<script type="module" src="games/tic-tac-toe-online.js"></script><script type="module" src="js/policy-game-entry.js"></script></body>');
   const scripts=new Map();
-  for(const path of ['games/tic-tac-toe-online.js','games/tic-tac-toe-local.js','games/bot-engine.js','js/social-locale.js','js/friend-session.js'])
+  for(const path of ['games/tic-tac-toe-online.js','games/tic-tac-toe-local.js','games/bot-engine.js','js/social-locale.js','js/friend-session.js','js/policy-state.js','js/policy-game-entry.js'])
     scripts.set('/'+path,await read(path));
+  scripts.set('/js/community-session.js',anonymousDisabledPolicyClient);
   await context.route('**/*',route=>{
     const {origin:host,pathname}=new URL(route.request().url());
     const js=body=>route.fulfill({contentType:'text/javascript',headers:{'Access-Control-Allow-Origin':'*'},body});
@@ -248,6 +250,8 @@ async function guests(){
   for(const p of [a,b]){
     p.on('pageerror',e=>errors.push(e.name));
     await p.goto(origin+'/tic-tac-toe.html');
+    await p.locator('main[data-policy-game]').waitFor();
+    assert.ok(await p.locator('#policyGameAccess').isHidden());
     await p.click('#netMode');await p.click('#onlineMode');
   }
   await a.click('#createRoom');

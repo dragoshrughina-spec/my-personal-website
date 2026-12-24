@@ -1,3 +1,4 @@
+import {disabledPolicyFixture} from './fixtures/disabled-policy.mjs';
 // node tests/button-integration.mjs ABSOLUTE_PGLITE_PATH CHROMIUM_EXECUTABLE
 // Real page, IndexedDB transactions, tabs and PostgreSQL functions. Only the SDK transport,
 // identities and injected network failures are simulated. No hosted requests.
@@ -92,8 +93,8 @@ try {
   await context.route('**/*',route=>{
     const url = new URL(route.request().url());
     if (url.origin!==origin) return route.abort();
-    if(url.pathname==='/js/community-session.js') return route.fulfill({body:sdk,contentType:'text/javascript'});
-    if(!/^\/(button\.html|css\/[\w.-]+\.css|js\/(button-game|social-locale)\.js)$/.test(url.pathname)) return route.abort();
+    if(url.pathname==='/js/community-session.js') return route.fulfill({body:disabledPolicyFixture(sdk),contentType:'text/javascript'});
+    if(!/^\/(button\.html|css\/[\w.-]+\.css|js\/(button-game|social-locale|policy-state|policy-game-entry)\.js)$/.test(url.pathname)) return route.abort();
     return route.fulfill({path:resolve(url.pathname.slice(1))});
   });
   async function open() {
