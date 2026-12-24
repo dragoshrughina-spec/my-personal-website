@@ -1,4 +1,6 @@
 import {bindAccountPolicy} from './account-policy.js';
+import {bindAccountTelegram} from './account-telegram.js';
+import {isUnsafeTelegramCallback,isTelegramCallbackLocation,TELEGRAM_CALLBACK_BLOCKED_SYMBOL} from './telegram-link.js';
 import { createUsernameCheck, normalizeUsername, usernameProblem } from './username-availability.js';
 import { client } from './community-session.js';
 import { uiLabel, refreshUiLabel } from './social-ui-copy.js';
@@ -52,6 +54,20 @@ function localizeAccountContent() {
 }
 
 function initAccountPage() {
+  // If the blocking head script failed or couldn't run, neither the SDK
+  // nor the manual Supabase callback path may see Telegram authorization data.
+  if (isUnsafeTelegramCallback()) {
+    const notice = document.getElementById('authInviteNotice');
+    if (notice) {
+      notice.textContent = t('Не удалось безопасно завершить привязку Telegram. Открой профиль заново.',
+        'Could not safely finish linking Telegram. Open your profile again.');
+      notice.hidden = false;
+    }
+    if (!globalThis[TELEGRAM_CALLBACK_BLOCKED_SYMBOL] && isTelegramCallbackLocation()) {
+      try { location.replace(location.pathname); } catch {}
+    }
+    return;
+  }
   const main = document.getElementById('account');
   const profileForm = document.getElementById('communityProfile');
   if (!main || !profileForm || !client?.auth) return;
@@ -63,6 +79,17 @@ function initAccountPage() {
   const status = document.getElementById('accountStatus');
   const guestCard = document.getElementById('guestAccountCard');
   const guestStatus = document.getElementById('guestStatus');
+  const accountTelegram = bindAccountTelegram(client, {
+    onGuestNotice: message => {
+      if (guestStatus && !guestStatus.textContent) guestStatus.textContent = message;
+    },
+    onLinkChanged: () => {
+      if (currentSession) {
+        accountPolicy.setSession(currentSession);
+        showAccess(accessRequest);
+      }
+    },
+  });
   const hero = document.getElementById('playerProfileHero');
   const privateSection = document.getElementById('accountPrivateSection');
   const heroAvatarEmoji = document.getElementById('playerAvatarEmoji');
@@ -649,6 +676,7 @@ function initAccountPage() {
     const isRecoveryEvent = event === 'PASSWORD_RECOVERY' || (recoveryCallbackPending && Boolean(session));
     if (isRecoveryEvent && session?.user) {
       accountPolicy.setSession(null);
+      accountTelegram.setSession(null);
       enterRecoveryMode(session.user);
       return;
     }
@@ -727,6 +755,7 @@ function initAccountPage() {
       syncHeroCard();
       renderInviteCard();
     }
+    accountTelegram.setSession(session);
   }
 
   window.addEventListener('dsv:languagechange', () => {

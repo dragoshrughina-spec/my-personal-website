@@ -53,6 +53,8 @@ jobs:
           tools="$RUNNER_TEMP/qa/node_modules"
           node tests/community-policy-db.mjs "$tools/@electric-sql/pglite/dist/index.js"
           PLAYWRIGHT_PATH="$tools/playwright/index.js" node tests/community-policy-browser.mjs "$(command -v google-chrome)"
+      - name: Telegram | isolated account-linking, policy and masked admin browser
+        run: PLAYWRIGHT_PATH="$RUNNER_TEMP/qa/node_modules/playwright/index.js" node tests/telegram-profile-ui-browser.mjs "$(command -v google-chrome)"
       # Push on codex/v424-integration already matches codex/*integration*.
       # Keep the room checks visible even if a later legacy browser test fails.
       - name: Rooms | disposable PostgreSQL concurrency

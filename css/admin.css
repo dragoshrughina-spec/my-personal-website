@@ -39,6 +39,21 @@
 #pixelAdmin canvas { width:min(100%,400px);display:block;image-rendering:pixelated;background:white;margin-top:14px }
 
 
+.admin-telegram-card {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+.admin-telegram-card h4 { margin: 0 0 6px; }
+.admin-telegram-card p { margin: 6px 0; }
+.admin-telegram-note { font-size: 0.9rem; }
+.admin-telegram-card .again { min-height: 44px; max-width: 100%; white-space: normal; }
+.admin-telegram-card dl { margin: 8px 0 0; }
+.admin-telegram-card [hidden] { display: none !important; }
+
 @media (max-width: 768px) {
   .admin-layout { grid-template-columns:minmax(0,1fr); gap:12px; }
   .admin-sidebar { position:static; }

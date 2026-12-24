@@ -3,6 +3,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, setPersistence
 import { socialText as t } from './social-locale.js';
 import { client } from './community-session.js';
 import { communityRequest } from './community-api.js?v=42-pixel';
+import { createAdminTelegramCard } from './admin-telegram.js';
 
 const auth = getAuth(initializeApp({apiKey:'AIzaSyDcsvb23Ew8ujucXauYVXUrovoUkzgT760',authDomain:'ndnmdnm-4a4da.firebaseapp.com',databaseURL:'https://ndnmdnm-4a4da-default-rtdb.europe-west1.firebasedatabase.app',projectId:'ndnmdnm-4a4da',appId:'1:992915207854:web:8701cd5e381d00e0031f3f'}, 'cms'));
 const ownerId = 'j8tdNlMHZjPpkNWJLch9F2l5TCw1';
@@ -20,6 +21,7 @@ const moderatorToggle = $('moderatorLoginToggle');
 const controls = $('communityOwner');
 const accountList = $('accountsList');
 const profile = $('accountProfile');
+let activeAdminTelegram = null;
 
 // Invalidate each panel independently: a list refresh and a role lookup can run together.
 const reads = new Map();
@@ -32,6 +34,8 @@ function ownerRead(panel) {
 
 function clearPrivatePanels() {
   reads.clear();
+  activeAdminTelegram?.clear();
+  activeAdminTelegram = null;
   state.roles = []; state.permissions = [];
   state.query = {}; state.auditQuery = {};
   profile.hidden = true;
@@ -277,6 +281,8 @@ function infoList(entries) {
 async function showProfile(id) {
   if (!state.owner) return;
   const current = ownerRead('profile');
+  activeAdminTelegram?.clear();
+  activeAdminTelegram = null;
   async function reload() {
     if (!current()) return;
     await loadAccounts({ reset: true, keepProfile: true });
@@ -344,6 +350,13 @@ async function showProfile(id) {
       try { await communityRequest('accounts', { user: state.actor, id, action }); await reload(); }
       catch (error) { feedback.textContent = error.message; }
     }
+    const telegramCard = createAdminTelegramCard({
+      userId: id,
+      getActor: () => state.actor,
+      isCurrent: current,
+      client,
+    });
+    activeAdminTelegram = telegramCard;
     const support = document.createElement('fieldset'); support.className = 'admin-support-form';
     support.append(make('legend', 'Запрос ограниченной поддержки'));
     const readLabel = make('label'); const read = document.createElement('input'); read.type = 'checkbox'; read.checked = true; readLabel.append(read, document.createTextNode(' Читать имя, username и эмодзи'));
@@ -369,7 +382,7 @@ async function showProfile(id) {
         [t('Поражения','Losses'),stats.losses],
       ]));
     } else game.append(make('p',t('Статистика недоступна.','Statistics unavailable.')));
-    profile.replaceChildren(heading, details, roleLine, roleActions, actions, feedback, support, make('h4', 'История действий'), historyList, game);
+    profile.replaceChildren(heading, details, telegramCard.element, roleLine, roleActions, actions, feedback, support, make('h4', 'История действий'), historyList, game);
   } catch (error) { if (current()) profile.replaceChildren(make('p', error.message)); }
 }
 
