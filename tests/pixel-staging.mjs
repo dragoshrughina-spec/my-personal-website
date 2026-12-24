@@ -12,7 +12,7 @@ const html=(await read('pixel.html')).replace(/<script[^>]*src="js\/(?:site-sett
 files.set('/pixel.html',html);
 files.set('/login.html','<!doctype html><title>Preview Auth</title>');
 for(const m of html.matchAll(/href="(css\/[^"?]+)/g)) files.set('/'+m[1],await read(m[1]));
-for(const name of ['pixel','pixel-network','game-revision','pixel-delta','friend-session','social-locale','realtime'])
+for(const name of ['pixel','pixel-network','game-revision','pixel-delta','friend-session','social-locale','realtime','legal-ui'])
   files.set('/js/'+name+'.js',await read('js/'+name+'.js'));
 files.set('/js/community-session.js',await read('preview/auth/community-session.js'));
 files.set('/js/preview-config.js',await read('preview/config.js'));
@@ -21,7 +21,7 @@ for(const body of files.values()){
   assert(!/iekbkygmbhaogjlewnfk|dragosvsegda\.online|firebaseio|service_role|sb_secret_/i.test(body));
   for(const m of body.matchAll(/from ['"]\.\/([^'"]+)['"]/g)) assert(files.has('/js/'+m[1]),m[1]);
 }
-assert.deepEqual([...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m=>m[1]),['js/pixel.js']);
+assert.deepEqual([...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m=>m[1]),['js/social-locale.js','js/pixel.js','js/legal-ui.js']);
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const live=process.argv[2]==='--live';
 const spectator=process.argv[2]==='--spectator';

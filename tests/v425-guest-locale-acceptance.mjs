@@ -62,10 +62,14 @@ try {
         assert.equal(await status(),'waiting'); assert.equal(new URL(guest.url()).hash,'');
       });
       await guest.click('#'+prefix+'JoinConfirmBtn');
-      await guest.waitForSelector(game==='xo'?'#friendRoom[open]':'#placement');
+      const gamePath=game==='xo'?'/tic-tac-toe.html':'/battleship.html';
+      await guest.waitForURL(origin+gamePath+'?room='+id);
+      await guest.waitForSelector(game==='xo'?'#netBoard button':'#placement');
       await check(game+' confirmed guest entered original room',async()=>{
-        const actual=game==='xo' ? await guest.evaluate(()=>JSON.parse(sessionStorage.getItem('dragos.gameRoom.v1.xo')).roomId) : new URL(guest.url()).searchParams.get('room');
-        assert.equal(actual,id); assert.equal(new URL(guest.url()).origin,origin);
+        const current=new URL(guest.url());
+        assert.equal(current.pathname,gamePath);
+        assert.equal(current.searchParams.get('room'),id); assert.equal(current.origin,origin);
+        assert.notEqual(await status(),'waiting');
       });
     } finally {await ctx.close();}
   }

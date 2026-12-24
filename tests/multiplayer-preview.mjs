@@ -82,27 +82,46 @@ try {
   await a.click('#quickGameInviteSubmit');
   await see(a,'#outgoingGameInvites','@bobby');
   await b.reload();
+  const pending=(await rpc(a,'room_invites')).data[0];
+  assert.ok(pending?.roomId && pending.id!==pending.roomId);
+  const matchUrl=origin+'/tic-tac-toe.html?room='+pending.roomId+'&invite='+pending.id;
   await click(b,'#incomingGameInvites','Принять');
-  await see(b,'#friendRoomStatus','ход соперника');
+  await b.waitForURL(matchUrl);
+  await see(b,'#netStatus','Ход соперника');
   await a.reload();
-  await click(a,'#outgoingGameInvites','Открыть партию');
-  await see(a,'#friendRoomStatus','Твой ход');
+  await a.locator('#outgoingGameInvites button').filter({hasText:'Открыть партию'}).click();
+  await a.waitForURL(matchUrl);
+  await see(a,'#netStatus','Твой ход');
   const invitation=(await rpc(a,'friends_mvp',{operation:'invites'})).data[0];
+  assert.equal(invitation.id,pending.id);
   const outsider=await rpc(c,'friend_room',{p_invite_id:invitation.id});
   assert.equal(outsider.error.message,'NOT_FOUND');
-  for(const [p,cell,mark] of [[a,4,'X'],[b,0,'O'],[a,2,'X'],[b,1,'O'],[a,6,'X']]) {
-    if(!(await p.locator('#friendRoomBoard [data-cell="'+cell+'"]').isEnabled())) await p.click('#friendRoomRefresh');
-    await see(p,'#friendRoomStatus','Твой ход');
-    const selector='#friendRoomBoard [data-cell="'+cell+'"]';
-    await p.click(selector);
-    await see(p,selector,mark);
+  for(const [p,cell,mark] of [[a,4,'x'],[b,0,'o'],[a,2,'x'],[b,1,'o'],[a,6,'x']]) {
+    await see(p,'#netStatus','Твой ход');
+    const target=p.locator('#netBoard button').nth(cell);
+    await target.click();
+    for(const viewer of [a,b]){
+      await viewer.waitForFunction(([idx,value])=>document.querySelectorAll('#netBoard button')[idx]?.classList.contains(value),[cell,mark]);
+    }
   }
-  await see(a,'#friendRoomRecord',/Победы 1|Wins 1/);
+  await see(a,'#netStatus','Ты победил');
+  assert.equal((await rpc(a,'friend_match_record')).data.wins,1);
   assert.equal((await rpc(b,'friend_match_record')).data.losses,1);
-  await b.click('#friendRoomClose');
-  await a.click('#friendRoomReplay');
-  await see(a,'#inviteDialogRecipient','@bobby');
-  await a.click('#inviteDialogSubmitBtn');
+  // The aggregate visible in the profile replaces the old embedded dialog record.
+  await a.goto(origin+'/account.html');
+  const wins=a.locator('[data-stat-game="xo"] .player-stat-metric').filter({hasText:'Победы'});
+  await wins.locator('dd').filter({hasText:/^1$/}).waitFor();
+  await a.goto(matchUrl);
+  await a.locator('#netAgain:enabled').waitFor();
+  await a.click('#netAgain');
+  await a.waitForURL(u=>u.pathname==='/tic-tac-toe.html' && u.searchParams.get('room')!==pending.roomId);
+  const rematchId=new URL(a.url()).searchParams.get('room');
+  const rematchInvite=new URL(a.url()).searchParams.get('invite');
+  assert.ok(rematchId && rematchInvite);
+  assert.notEqual(rematchInvite,invitation.id);
+  const rematch=(await rpc(a,'game_room',{p_game:'xo',p_action:'get',p_room:rematchId})).data;
+  assert.equal(rematch.via,'friend'); assert.equal(rematch.status,'waiting');
+  await Promise.all([a.goto(origin+'/friends.html'),b.goto(origin+'/friends.html')]);
   await see(a,'#outgoingGameInvites','Ожидает ответа');
   await b.reload();
   await click(b,'#incomingGameInvites','Отклонить');

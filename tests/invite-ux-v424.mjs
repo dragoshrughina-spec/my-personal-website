@@ -114,53 +114,77 @@ try {
   await c.goto(`${origin}/friends.html#join=xo.${xoRoomId}.${xoCode}`);
   await c.locator('#xoJoinConfirm:not([hidden])').waitFor();
   assert.equal(await c.evaluate(() => location.hash), '');
-  assert.equal(await c.locator('#friendRoom[open]').count(), 0, 'Link must never auto-join');
+  assert.equal(new URL(c.url()).pathname, '/friends.html', 'Link must never auto-join');
+  const waitingXo = await rpc(a, 'game_room', { p_action: 'get', p_game: 'xo', p_room: xoRoomId });
+  assert.equal(waitingXo.data?.status, 'waiting');
+  const unconfirmedXo = await rpc(c, 'game_room', { p_action: 'get', p_game: 'xo', p_room: xoRoomId });
+  assert.equal(unconfirmedXo.error?.message, 'NOT_FOUND');
 
-  // Concurrent join race: carol confirms link join while bobby submits manual code simultaneously.
+  // Concurrent join race: Carol confirms link join while Bobby submits manual code simultaneously.
   await b.fill('#xoJoinCodeInput', xoCode);
-  await Promise.all([
-    c.click('#xoJoinConfirmBtn'),
-    b.click('#xoJoinCodeBtn'),
-  ]);
-  const [cOpen, bOpen] = await Promise.all([
-    c.locator('#friendRoom[open]').waitFor({ timeout: 6000 }).then(() => true).catch(() => false),
-    b.locator('#friendRoom[open]').waitFor({ timeout: 6000 }).then(() => true).catch(() => false),
-  ]);
+  await Promise.all([c.click('#xoJoinConfirmBtn'), b.click('#xoJoinCodeBtn')]);
+  const matchUrl = origin + '/tic-tac-toe.html?room=' + xoRoomId;
+  const wonAdmission = p => p.waitForURL(matchUrl, { timeout: 12000 }).then(() => true).catch(() => false);
+  const [cOpen, bOpen] = await Promise.all([wonAdmission(c), wonAdmission(b)]);
   assert.equal(Number(cOpen) + Number(bOpen), 1, 'Exactly one player must win the join race');
   const xoGuest = cOpen ? c : b;
   const xoLoser = cOpen ? b : c;
+  assert.equal(new URL(xoLoser.url()).pathname, '/friends.html');
   await xoLoser.locator('#xoCodeStatus').filter({ hasText: /Код недоступен|Code unavailable/ }).waitFor();
 
-  // Outsider cannot read the code room via game_room get.
+  // Outsider cannot read the code room via RPC or open the winner's game URL.
   const outsiderXo = await rpc(xoLoser, 'game_room', { p_action: 'get', p_game: 'xo', p_room: xoRoomId });
-  assert.equal(outsiderXo.error.message, 'NOT_FOUND');
+  assert.equal(outsiderXo.error?.message, 'NOT_FOUND');
+  await xoLoser.goto(matchUrl);
+  await xoLoser.locator('#netInfo').filter({ hasText: /не найдена|недоступ|not found|unavailable/i }).waitFor();
+  assert.equal(await xoLoser.locator('#netBoard button:enabled').count(), 0, 'Outsider must not gain a playable board');
+  await xoLoser.goto(origin + '/friends.html');
 
-  // Host (alice) automatically transitions into the exact same X/O match room via waiting poll.
-  await a.locator('#friendRoom[open]').waitFor({ timeout: 8000 });
-  await a.locator('#friendRoomStatus').filter({ hasText: 'Твой ход' }).waitFor();
-  // Verify NO auto-friending between alice and carol!
+  // Host automatically enters the exact same canonical X/O match via the waiting poll.
+  await a.waitForURL(matchUrl, { timeout: 12000 });
+  await a.locator('#netBoard button:enabled').first().waitFor();
+  await xoGuest.locator('#netBoard button').first().waitFor();
+  assert.equal((await rpc(a, 'game_room', { p_action: 'get', p_game: 'xo', p_room: xoRoomId })).data.status, 'playing');
+  await fit(a, '#netPanel'); await fit(xoGuest, '#netPanel');
+  // Joining the code did not grant an automatic friendship between Alice and Carol.
   assert.equal((await rpc(a, 'friends_mvp', { operation: 'friends' })).data.some(f => f.username === 'carol'), false);
 
-  // Play move, F5 on guest, verify match restores with exact board & turn without creating a new room.
-  await a.click('#friendRoomBoard [data-cell="4"]');
-  await a.locator('#friendRoomBoard [data-cell="4"][data-value="X"]').waitFor();
+  const xoCell = (player, i) => player.locator('#netBoard button').nth(i);
+  await xoCell(a, 4).click();
+  await a.waitForSelector('#netBoard button.x');
   await xoGuest.reload();
-  await xoGuest.locator('#friendRoom[open]').waitFor({ timeout: 8000 });
-  await xoGuest.locator('#friendRoomBoard [data-cell="4"][data-value="X"]').waitFor();
+  assert.equal(xoGuest.url(), matchUrl);
+  await xoGuest.locator('#netBoard button.x').waitFor();
+  assert.match(await xoCell(xoGuest, 4).getAttribute('class'), /\bx\b/);
+  await xoGuest.locator('#netStatus').filter({ hasText: /Твой ход|Your turn/i }).waitFor();
+  await a.locator('#netStatus').filter({ hasText: /Ход соперника/ }).waitFor();
+  assert.equal(await a.locator('#netBoard button:enabled').count(), 0);
+  assert.equal((await rpc(a, 'game_room', { p_action: 'get', p_game: 'xo', p_room: xoRoomId })).data.status, 'playing');
 
-  // Finish the full X/O code match (X wins on 4, 2, 6).
-  for (const [player, cell, mark] of [[xoGuest, 0, 'O'], [a, 2, 'X'], [xoGuest, 1, 'O'], [a, 6, 'X']]) {
-    const sel = '#friendRoomBoard [data-cell="' + cell + '"]';
-    if (await player.locator(sel).getAttribute('aria-disabled') === 'true') {
-      await player.click('#friendRoomRefresh');
+  // Finish the entire game. Both views must converge after every real move.
+  for (const [player, i, mark] of [[xoGuest, 0, 'o'], [a, 2, 'x'], [xoGuest, 1, 'o'], [a, 6, 'x']]) {
+    await xoCell(player, i).click();
+    for (const viewer of [a, xoGuest]) {
+      await viewer.waitForFunction(([idx, cls]) => document.querySelectorAll('#netBoard button')[idx]?.classList.contains(cls), [i, mark]);
     }
-    await player.locator(sel + '[aria-disabled="false"]').waitFor();
-    await player.click(sel);
-    await player.locator(sel + '[data-value="' + mark + '"]').waitFor();
   }
-  await a.locator('#friendRoomStatus').filter({ hasText: 'Ты победил!' }).waitFor();
-  await a.click('#friendRoomClose');
-  await xoGuest.click('#friendRoomClose');
+  await a.locator('#netStatus').filter({ hasText: 'Ты победил!' }).waitFor();
+  await xoGuest.locator('#netStatus').filter({ hasText: /Соперник победил|Opponent won/ }).waitFor();
+  assert.equal((await rpc(a, 'game_room', { p_action: 'get', p_game: 'xo', p_room: xoRoomId })).data.status, 'finished');
+  // New round creates a distinct waiting code room, never grants access to the previous opponent.
+  await a.click('#netAgain');
+  await a.locator('#copyRoomLink').waitFor();
+  const newXo = await a.evaluate(() => JSON.parse(sessionStorage.getItem('dragos.gameRoom.v1.xo')).roomId);
+  assert.notEqual(newXo, xoRoomId);
+  const newState = (await rpc(a, 'game_room', { p_action: 'get', p_game: 'xo', p_room: newXo })).data;
+  assert.equal(newState.status, 'waiting');
+  assert.match(newState.code, /^[0-9]{6}$/);
+  assert.equal((await rpc(xoGuest, 'game_room', { p_action: 'get', p_game: 'xo', p_room: newXo })).error?.message, 'NOT_FOUND');
+  await a.click('#leaveRoom');
+  await a.waitForFunction(() => !sessionStorage.getItem('dragos.gameRoom.v1.xo'));
+  assert.equal((await rpc(a, 'game_room', { p_action: 'get', p_game: 'xo', p_room: newXo })).data.status, 'cancelled');
+  await Promise.all([a.goto(origin + '/friends.html'), xoGuest.goto(origin + '/friends.html')]);
+  await a.locator('#friendsList').filter({ hasText: '@bobby' }).waitFor();
 
   // 2) Live incoming X/O friend invite arrives in already-open Friends without F5.
   await b.goto(origin + '/friends.html');
