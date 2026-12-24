@@ -1,0 +1,61 @@
+// Source entry points with local synthetic Auth. No remote SDK, credentials, provider request or live database.
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
+const root=fileURLToPath(new URL('../',import.meta.url)), ok=/^\/(?:(?:index|account|friends)\.html|legal\/(?:ru|en|ro)\.html|(?:css|js)\/[\w-]+\.(?:css|js)|(?:favicon|icon-192)\.(?:ico|png))$/;
+const types={js:'text/javascript',css:'text/css',html:'text/html',ico:'image/x-icon',png:'image/png'};
+const auth="const calls=window.fixtureCalls=[];const stub=n=>async()=>{calls.push(n);return {data:{session:null},error:null};};export const client={auth:{onAuthStateChange(fn){queueMicrotask(()=>fn('INITIAL_SESSION',null));return {data:{subscription:{unsubscribe(){}}}}},getSession:async()=>({data:{session:null}}),signInWithPassword:stub('login'),resetPasswordForEmail:stub('reset'),signUp:stub('register'),signInWithOAuth:stub('oauth')},rpc:async()=>({data:null,error:null})};";
+const server=createServer(async(req,res)=>{
+ const name=new URL(req.url,'http://localhost').pathname;
+ if(!ok.test(name))return res.writeHead(404).end();
+ try{
+ const body=name==='/js/community-session.js'?auth:name==='/js/site-settings.js'?'export {};':await readFile(root+name.slice(1));
+ res.writeHead(200,{'content-type':types[name.split('.').pop()]+';charset=utf-8'}).end(body);
+ }catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port;
+let browser;
+try{
+ browser=await chromium.launch({headless:true,executablePath:process.argv[2]});
+ for(const [width,locale,lang] of [[320,'ru-RU','ru'],[390,'en-US','en'],[1280,'ru-RU','ru']]){
+ const ctx=await browser.newContext({locale,viewport:{width,height:850},serviceWorkers:'block'});
+ await ctx.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ const p=await ctx.newPage();
+ await p.goto(origin+'/index.html');
+ const footer=p.locator('footer'), note=footer.locator('[data-storage-notice]');
+ await note.waitFor();assert(await footer.locator('.dsv-footer-copy').evaluate(e=>e.compareDocumentPosition(e.parentElement.querySelector('.legal-links'))&Node.DOCUMENT_POSITION_FOLLOWING));
+ assert.equal(await footer.locator('[data-legal-section="privacy"]').getAttribute('href'),'legal/'+lang+'.html#privacy');
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.equal(await p.evaluate(()=>localStorage.getItem('dsv-storage-notice-v1')),null);
+ await note.locator('a').click();assert.equal(new URL(p.url()).hash,'#storage');
+ await p.locator('a[lang="ro"]').click();assert.equal(await p.locator('html').getAttribute('lang'),'ro');
+ for(const section of ['privacy','terms','storage'])assert.equal(await p.locator('#'+section+' h2').count(),1);
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await p.goto(origin+'/index.html');await note.locator('button').click();await p.reload();assert(await note.isHidden());
+ await p.goto(origin+'/account.html');await p.locator('#accountAuth').waitFor();
+ const f=p.locator('#emailAuth'),check=f.locator('[name=terms]');
+ await p.locator('[data-auth-mode=register]').click();
+ assert(await check.isVisible());assert(!(await check.isChecked()));
+ await f.locator('[name=email]').fill('fixture@example.invalid');await f.locator('[name=password]').fill('fixture-only-42');
+ await f.locator('button[type=submit]').click();assert.deepEqual(await p.evaluate(()=>window.fixtureCalls),[]);
+ await check.check();await f.locator('button[type=submit]').click();await p.waitForFunction(()=>window.fixtureCalls.includes('register'));
+ await p.locator('[data-auth-mode=reset]').click();assert(await check.isDisabled());await f.locator('button[type=submit]').click();
+ await p.waitForFunction(()=>window.fixtureCalls.includes('reset'));await p.locator('[data-auth-mode=login]').click();assert(await check.isDisabled());
+ await f.locator('[name=password]').fill('fixture-only-42');await f.locator('button[type=submit]').click();await p.waitForFunction(()=>window.fixtureCalls.includes('login'));
+ await p.locator('#googleSignIn').click();const oauth=p.locator('#oauthLegal');await oauth.waitFor();
+ await oauth.locator('button[type=submit]').click();assert(!(await p.evaluate(()=>window.fixtureCalls.includes('oauth'))));
+ await oauth.locator('[data-oauth-cancel]').click();assert(await oauth.isHidden());
+ await p.locator('#googleSignIn').click();await oauth.locator('[name=terms]').check();await oauth.locator('button[type=submit]').click();await p.waitForFunction(()=>window.fixtureCalls.includes('oauth'));
+ await ctx.close();console.log('PASS legal entry, guest, reload, form and OAuth gates '+width+'/'+lang);
+ }
+ const blocked=await browser.newContext();await blocked.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Disabled','SecurityError');}}));
+ await blocked.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ const bp=await blocked.newPage();await bp.goto(origin+'/index.html');await bp.locator('[data-storage-notice] button').click();assert(await bp.locator('[data-storage-notice]').isHidden());await bp.reload();await bp.locator('[data-storage-notice]').waitFor();await blocked.close();console.log('PASS storage denied: dismiss for current page; no gate');
+ const c=await browser.newContext({javaScriptEnabled:false});const p=await c.newPage();
+ await p.goto(origin+'/legal/en.html#privacy');assert(await p.locator('h1').isVisible());await c.close();
+ console.log('PASS legal disclosures without JavaScript');
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

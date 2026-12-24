@@ -35,6 +35,11 @@ const ownerId=process.env.PREVIEW_FIREBASE_OWNER_UID || (apiKey ? previewFirebas
 if (projectId && (projectId !== previewFirebase.projectId || ownerId !== previewFirebase.ownerUid)) throw Error('Invalid preview identity');
 if ([projectId,apiKey,ownerId].some(Boolean) && ![projectId,apiKey,ownerId].every(Boolean)) throw Error('Incomplete preview Firebase configuration');
 if(projectId && !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) throw Error('Invalid Firebase project');
+for(const name of ['js/legal-ui.js','css/legal.css']) assets[name]=await read(name);
+for(const lang of ['ru','en','ro']) {
+  const name='legal/'+lang+'.html';
+  assets[name]=(await read(name)).replace(/<a href="\.\.\/links\.html">([^<]+)<\/a>/g,'$1'); // No public contact page in the test harness.
+}
 const installOwner=projectId
   ? 'const auth=getAuth(initializeApp('+JSON.stringify({projectId,apiKey,authDomain:projectId+'.firebaseapp.com'})+",'cms'));"
   : 'const auth=null;';
@@ -142,4 +147,5 @@ await mkdir(join(output, 'js'));
 if (assets['js/vendor/chess-1.4.0.mjs']) await mkdir(join(output,'js/vendor'));
 if(assets['games/tic-tac-toe-online.js']) await mkdir(join(output,'games'));
 await mkdir(join(output, 'css'));
+await mkdir(join(output, 'legal'));
 await Promise.all(Object.entries(assets).map(([path, content]) => writeFile(join(output, path), content)));

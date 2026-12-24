@@ -392,6 +392,7 @@ function initAccountPage() {
   const emailInput = emailForm?.elements.namedItem('email');
   const passwordInput = emailForm?.elements.namedItem('password');
   const emailSubmit = emailForm?.querySelector('[type="submit"]');
+  const termsCheck = emailForm?.elements.namedItem('terms');
   const authModeButtons = main.querySelectorAll('[data-auth-mode]');
   const recoveryForm = document.getElementById('newPassword');
   const recoveryStatus = document.getElementById('recoveryStatus');
@@ -539,6 +540,11 @@ function initAccountPage() {
   function changeAuthMode(nextMode) {
     if (!emailForm || !emailSubmit || !passwordInput) return;
     authMode = nextMode;
+    const legal = document.getElementById('registerLegal');
+    if (legal && termsCheck) {
+      legal.hidden = nextMode !== 'register'; termsCheck.disabled = legal.hidden;
+      termsCheck.required = !legal.hidden; termsCheck.checked = false;
+    }
     renderAuthModeLabels();
     const needsPassword = authMode !== 'reset';
     const pwLabel = document.getElementById('emailPasswordLabel');
@@ -787,6 +793,10 @@ function initAccountPage() {
     emailForm.onsubmit = async event => {
       event.preventDefault();
       if (authBusy || authPanel?.hidden) return;
+      if (authMode === 'register' && !termsCheck?.checked) {
+        if (emailStatus) emailStatus.textContent = t('Для регистрации прими условия использования.', 'Accept the terms to register.');
+        termsCheck?.focus(); return;
+      }
       const address = emailInput.value.trim();
       const credentials = { email: address, password: passwordInput.value };
       setAuthBusy(true);
@@ -893,7 +903,7 @@ function initAccountPage() {
     };
   }
 
-  signIn.onclick = async () => {
+  const beginOAuth = async () => {
     if (authBusy) return;
     signIn.disabled = true;
     try {
@@ -909,6 +919,24 @@ function initAccountPage() {
       signIn.disabled = false;
     }
   };
+
+  const oauthLegal = document.getElementById('oauthLegal');
+  signIn.onclick = () => {
+    if (authBusy) return;
+    if (document.querySelector('[data-demo-banner]')) return beginOAuth();
+    if (!oauthLegal) return;
+    oauthLegal.reset(); oauthLegal.hidden = false; oauthLegal.elements.namedItem('terms')?.focus();
+  };
+  if (oauthLegal) {
+    oauthLegal.onsubmit = event => {
+      event.preventDefault();
+      if (oauthLegal.hidden || !oauthLegal.elements.namedItem('terms')?.checked) return;
+      oauthLegal.hidden = true; beginOAuth();
+    };
+    oauthLegal.querySelector('[data-oauth-cancel]').onclick = () => {
+      oauthLegal.hidden = true; oauthLegal.reset(); signIn.focus();
+    };
+  }
 
   signOut.onclick = async () => {
     signOut.disabled = true;

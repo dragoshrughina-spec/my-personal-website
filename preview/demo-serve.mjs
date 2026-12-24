@@ -12,7 +12,8 @@ for(const name of JSON.parse(await readFile(join(root,'.demo-files.json'),'utf8'
   const path=join(root,name);
   const type=types[extname(name)];
   const chessAsset=['js/vendor/chess-1.4.0.mjs','js/vendor/chess-LICENSE.txt'].includes(name);
-  if((!chessAsset&&!/^(?:(?:js|css|games)\/)?[\w-]+\.\w+$/.test(name))||!type||await realpath(path)!==path) throw Error('Invalid demo file');
+  const legalAsset=/^legal\/(?:ru|en|ro)\.html$/.test(name);
+  if((!chessAsset&&!legalAsset&&!/^(?:(?:js|css|games)\/)?[\w-]+\.\w+$/.test(name))||!type||await realpath(path)!==path) throw Error('Invalid demo file');
   const body=await readFile(path);
   if(name.endsWith('.html') && !body.includes('data-demo-banner')) throw Error('Wrong build type');
   cache.set('/'+name,{type,body});

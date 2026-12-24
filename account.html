@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
+<link rel="stylesheet" href="css/legal.css">
 </head>
 <body class="dsv-public dsv-account-page">
 <div class="wrap">
@@ -74,12 +75,14 @@
       <form class="account-form" id="emailAuth" method="post">
         <label><span data-en="Email">Электронная почта</span><input type="email" name="email" autocomplete="username" maxlength="254" required></label>
         <label id="emailPasswordLabel"><span data-en="Password">Пароль</span><input type="password" name="password" autocomplete="current-password" required></label>
+        <div class="legal-form" id="registerLegal" hidden><label><input type="checkbox" name="terms" disabled><span><span data-en="I accept the">Принимаю</span> <a href="legal/ru.html#terms" data-legal-section="terms" data-en="terms of use" target="_blank" rel="noopener">условия использования</a>.</span></label><p><a href="legal/ru.html#privacy" data-legal-section="privacy" data-en="How my information is used" target="_blank" rel="noopener">Как используются мои данные</a></p></div>
         <button class="again player-btn-primary" type="submit" data-en="Sign in">Войти</button>
       </form>
       <p id="emailAuthStatus" role="status" aria-live="polite"></p>
     </div>
     <p id="guestStatus" role="status" aria-live="polite"></p>
-    <div class="player-guest-actions">
+    <form class="legal-form" id="oauthLegal" hidden><p><span data-en="Google sign-in can create an account on your first visit.">При первом входе через Google может быть создан аккаунт.</span></p><label><input type="checkbox" name="terms" required><span><span data-en="I accept the">Принимаю</span> <a href="legal/ru.html#terms" data-legal-section="terms" data-en="terms of use" target="_blank" rel="noopener">условия использования</a>.</span></label><p><a href="legal/ru.html#privacy" data-legal-section="privacy" data-en="How my information is used" target="_blank" rel="noopener">Как используются мои данные</a></p><button class="again" type="submit" data-en="Continue with Google">Продолжить с Google</button> <button class="again" type="button" data-oauth-cancel data-en="Cancel">Отмена</button></form>
+      <div class="player-guest-actions">
       <button class="again" id="googleSignIn" type="button" hidden>Войти через Google</button>
       <a class="again player-btn-secondary" href="games.html" data-en="Play as guest">Играть как гость</a>
     </div>
@@ -184,10 +187,13 @@
   </section>
 </main>
 
-<footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p></footer>
+<footer class="dsv-footer"><p class="dsv-footer-copy">© 2026 — Драгош. Сделано от скуки.</p>
+  <nav class="legal-links" aria-label="О сайте и данных" data-en-aria-label="Terms and privacy"><a href="legal/ru.html#privacy" data-legal-section="privacy" data-en="Privacy">Конфиденциальность</a><a href="legal/ru.html#terms" data-legal-section="terms" data-en="Terms">Правила</a><a href="legal/ru.html#storage" data-legal-section="storage" data-en="Browser storage">Хранилище</a></nav>
+  <p class="storage-note" data-storage-notice hidden><span data-en="Your browser remembers sign-in, games and preferences when you use them.">Браузер запоминает вход, игру и настройки, когда ты ими пользуешься.</span> <a href="legal/ru.html#storage" data-legal-section="storage" data-en="Details">Подробнее</a> <button type="button" data-en="Got it">Понятно</button></p></footer>
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
-<script type="module" src="js/account.js?v=ux41"></script>
+<script type="module" src="js/account.js?v=rc-legal1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
+<script type="module" src="js/legal-ui.js"></script>
 </body>
 </html>

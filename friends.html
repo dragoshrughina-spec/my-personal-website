@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="css/design-tokens-v4.css?v=42-1">
 <link rel="stylesheet" href="css/navigation-v4.css?v=42-1">
 <link rel="stylesheet" href="css/public-v4.css?v=42-1">
+<link rel="stylesheet" href="css/legal.css">
 </head>
 <body class="dsv-public dsv-friends-page friends-page">
 <div class="wrap">
@@ -46,7 +47,7 @@
     <div class="friends-hero-copy">
       <span class="friends-eyebrow" data-en="My circle">Моя компания</span>
       <h1 data-en="Friends">Друзья</h1>
-      <p class="friends-lead" data-en="Find friends by exact @username, respond to requests, and invite a friend to a game.">Ищи знакомых по точному <code>@username</code>, принимай заявки и приглашай друзей в игры.</p>
+      <p class="friends-lead"><span data-en="Find friends by exact">Ищи знакомых по точному</span> <code>@username</code><span data-en=", respond to requests, and invite a friend to a game.">, принимай заявки и приглашай друзей в игры.</span></p>
     </div>
     <div class="friends-hero-actions">
       <button type="button" class="again friends-btn-primary" id="friendAlerts" aria-haspopup="dialog" hidden>
@@ -299,7 +300,9 @@
   </form>
 </dialog>
 
-<footer class="dsv-footer"><p class="dsv-footer-copy" data-en="© 2026 — Dragos. Made out of boredom.">© 2026 — Драгош. Сделано от скуки.</p></footer>
+<footer class="dsv-footer"><p class="dsv-footer-copy" data-en="© 2026 — Dragos. Made out of boredom.">© 2026 — Драгош. Сделано от скуки.</p>
+  <nav class="legal-links" aria-label="О сайте и данных" data-en-aria-label="Terms and privacy"><a href="legal/ru.html#privacy" data-legal-section="privacy" data-en="Privacy">Конфиденциальность</a><a href="legal/ru.html#terms" data-legal-section="terms" data-en="Terms">Правила</a><a href="legal/ru.html#storage" data-legal-section="storage" data-en="Browser storage">Хранилище</a></nav>
+  <p class="storage-note" data-storage-notice hidden><span data-en="Your browser remembers sign-in, games and preferences when you use them.">Браузер запоминает вход, игру и настройки, когда ты ими пользуешься.</span> <a href="legal/ru.html#storage" data-legal-section="storage" data-en="Details">Подробнее</a> <button type="button" data-en="Got it">Понятно</button></p></footer>
 </div>
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
@@ -311,5 +314,6 @@
   try { await import("./js/friends-api.js?v=42-blocks"); } catch { /* handled by friends-ui */ }
   await import("./js/friends-ui.js?v=42-4&rooms=6-replay");
 </script>
+<script type="module" src="js/legal-ui.js"></script>
 </body>
 </html>

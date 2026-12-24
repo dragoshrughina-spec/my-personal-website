@@ -1,5 +1,5 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { policy } from './demo/policy.mjs';
@@ -26,10 +26,16 @@ for(const page of pages) {
   if (!html.includes('data-demo-banner') || !html.includes(policy)) throw Error('Missing demo markers on '+page);
   files.set(page+'.html',html);
 }
-for(const file of ['game-focus','style','bot-game','button-game','pixel','chess','battleship','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
+for (const lang of ['ru','en','ro']) {
+  const name='legal/'+lang+'.html';
+  // Offline copies do not navigate to or load external services.
+  const html=(await read(name)).replace(/<a href="https:[^"]+">([^<]+)<\/a>/g,'$1').replaceAll('dragosvsegda.online','DRAGOSVSEGDA').replace('<head>','<head><meta http-equiv="Content-Security-Policy" content="'+policy+'">').replace('<main>','<main><div id="demo" data-demo-banner>Local preview · Test data</div>');
+  files.set(name,html);
+}
+for(const file of ['legal','game-focus','style','bot-game','button-game','pixel','chess','battleship','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
-for(const file of ['game-catalog','game-focus','account-indicator','auth-invite-return','social-locale','social-ui-copy','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','battleship','battleship-engine','pixel','game-revision','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
+for(const file of ['legal-ui','game-catalog','game-focus','account-indicator','auth-invite-return','social-locale','social-ui-copy','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','battleship','battleship-engine','pixel','game-revision','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
 // Keep only the local profile form. No third-party URLs, credentials or network code.
@@ -69,7 +75,7 @@ for(const [path,text] of files){
   if(/https?:\/\/|dragosvsegda\.online|firebaseapp|firebasedatabase|supabase\.co|cloudinary\.com|AIza[\w-]{30}|sb_(?:publishable|secret)_|BEGIN .*PRIVATE KEY|(?:fetch|WebSocket|XMLHttpRequest)\s*\(/i.test(text)) throw Error('Unexpected network or configuration marker: '+path);
   if(!path.endsWith('.html')) continue;
   for (const [,url] of text.matchAll(/(?:src|href)="([^"]+)"/g)) {
-    if(!url.startsWith('#') && !files.has(url.split(/[?#]/)[0])) throw Error('Missing local demo reference in '+path);
+    if(!url.startsWith('#') && !files.has(posix.join(posix.dirname(path),url.split(/[?#]/)[0]))) throw Error('Missing local demo reference in '+path);
   }
 }
 await mkdir(out,{recursive:true});
