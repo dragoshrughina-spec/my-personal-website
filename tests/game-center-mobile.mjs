@@ -1,3 +1,4 @@
+import {disabledPolicyFixture} from './fixtures/disabled-policy.mjs';
 import { snapshot } from './browser.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -13,6 +14,8 @@ await Promise.all(frames.map(frame => new Promise(resolve => {
   if (frame.contentDocument.readyState === 'complete' && frame.contentWindow.location.pathname.endsWith('.html')) resolve();
   else frame.addEventListener('load',resolve,{once:true});
 })));
+for(let attempt=0;attempt<50 && frames.some(f=>f.contentDocument.querySelector('main[data-policy-game]')?.hidden);attempt++)await new Promise(r=>setTimeout(r,20));
+if(frames.some(f=>f.contentDocument.querySelector('main[data-policy-game]')?.hidden))throw Error('Disabled policy status did not open the game');
 const docs = Object.fromEntries(frames.map(f => [f.dataset.page,f.contentDocument]));
 const games = docs['tic-tac-toe'];
 // The default is random. Explicitly exercise the player-first reset path here.
@@ -60,7 +63,7 @@ const server = createServer(async(req,res)=>{
     if(!/^\/(?:[a-z-]+\.html|(?:css|js|games)\/[a-z0-9.-]+)$/i.test(u.pathname)){res.writeHead(404).end();return;}
     if(u.pathname==='/js/community-session.js'){
       res.setHeader('Content-Type','text/javascript');
-      res.end("export const client={auth:{onAuthStateChange:f=>f('INITIAL_SESSION',null)},rpc:async()=>({data:{total:55,mine:0,place:null,leaders:Array.from({length:10},(_,i)=>({username:'fixture'+i,avatar:'🐾',score:10-i}))}})}");
+      res.end(disabledPolicyFixture("export const client={auth:{onAuthStateChange:f=>f('INITIAL_SESSION',null)},rpc:async()=>({data:{total:55,mine:0,place:null,leaders:Array.from({length:10},(_,i)=>({username:'fixture'+i,avatar:'🐾',score:10-i}))}})}"));
       return;
     }
     const file=join(root,u.pathname.slice(1));

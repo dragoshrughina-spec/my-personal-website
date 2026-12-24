@@ -1,3 +1,4 @@
+import {anonymousDisabledPolicyClient} from './fixtures/disabled-policy.mjs';
 import assert from 'node:assert/strict';import {readFile,mkdir} from 'node:fs/promises';import {resolve} from 'node:path';import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
 const [bin,target,shots]=process.argv.slice(2),root=resolve(target||'.'),origin='http://127.0.0.1:8799';
@@ -8,7 +9,7 @@ try{for(const [width,locale] of [[320,'ru'],[390,'en'],[1280,'ru']]){
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await c.route('**/*',async r=>{const u=new URL(r.request().url()),f=u.pathname.slice(1);if(u.origin!==origin)return r.abort();
   if(!target&&['js/site-settings.js','js/account-indicator.js'].includes(f))return r.fulfill({contentType:'text/javascript',body:''});
-  if(!target&&f==='js/community-session.js')return r.fulfill({contentType:'text/javascript',body:'export const client={auth:{onAuthStateChange(fn){fn("INITIAL_SESSION",null)}}};'});
+  if(!target&&f==='js/community-session.js')return r.fulfill({contentType:'text/javascript',body:anonymousDisabledPolicyClient});
   if(!f||f.includes('..')||!/^[\w./-]+$/.test(f))return r.abort();
   try{const body=await readFile(resolve(root,f));return r.fulfill({contentType:f.endsWith('.css')?'text/css':f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':'application/octet-stream',body});}catch{return r.fulfill({status:404,body:''});}});
  const get=x=>p.locator('#'+x),net=get('netMode'),child=get('localMode'),online=get('onlineMode'),solo=get('soloMode');

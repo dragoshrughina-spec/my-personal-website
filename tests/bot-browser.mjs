@@ -1,3 +1,4 @@
+import {disabledPolicyFixture} from './fixtures/disabled-policy.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isolatedBrowser } from './browser.mjs';
@@ -14,16 +15,16 @@ await isolatedBrowser(process.argv[2], async page => {
     const url = new URL(route.request().url());
     if (url.hostname !== '127.0.0.1') return route.abort();
     const script = body => route.fulfill({ body, contentType: 'text/javascript' });
-    if (url.pathname === '/js/community-session.js') return script(`
+    if (url.pathname === '/js/community-session.js') return script(disabledPolicyFixture(`
       export const client = { auth: { onAuthStateChange(fn) {
         window.changeBotUser = id => fn(id ? 'SIGNED_IN' : 'SIGNED_OUT', id ? { user: { id } } : null);
         fn('INITIAL_SESSION', { user: { id: 'fixture-a' } });
-      } } };`);
+      } } };`));
     if (url.pathname === '/games/tic-tac-toe-online.js') return script(`
       for (const id of ['netMode','soloMode']) document.getElementById(id).onclick = () => {
         document.getElementById('soloPanel').hidden = id === 'netMode';
       };`);
-    if (!/^\/(tic-tac-toe\.html|css\/[a-z0-9-]+\.css|games\/(bot-engine|tic-tac-toe)\.js|js\/social-locale\.js)$/.test(url.pathname)) {
+    if (!/^\/(tic-tac-toe\.html|css\/[a-z0-9-]+\.css|games\/(bot-engine|tic-tac-toe)\.js|js\/(?:social-locale|policy-state|policy-game-entry)\.js)$/.test(url.pathname)) {
       return route.fulfill({ body: '', contentType: 'text/javascript' });
     }
     return route.fulfill({ body: await readFile('.' + url.pathname),
@@ -41,6 +42,8 @@ await isolatedBrowser(process.argv[2], async page => {
   for (const language of ['ru', 'en']) {
     await page.goto('http://127.0.0.1/tic-tac-toe.html?' + language);
     await page.waitForFunction(() => !!window.changeBotUser, null, { polling: 30 });
+    await page.clock.runFor(5);
+    await page.locator('main[data-policy-game]').waitFor();
     assert.equal(await page.getAttribute('#soloPanel', 'lang'), language);
     if (language === 'en') {
       assert.match(await page.textContent('#status'), /thinking/);

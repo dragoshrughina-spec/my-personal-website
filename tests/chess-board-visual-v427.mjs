@@ -1,3 +1,4 @@
+import {disabledPolicyFixture} from './fixtures/disabled-policy.mjs';
 import assert from 'node:assert/strict';
 import {readFile,mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
@@ -22,7 +23,7 @@ try{for(const [width,locale,flipped] of [[320,'ru',false],[390,'en',true],[1280,
   const u=new URL(r.request().url()),path=u.pathname.slice(1);if(u.origin!==base)return r.abort();
   let body;let contentType=path.endsWith('.css')?'text/css':path.endsWith('.html')?'text/html':'text/javascript';
   if(path==='js/chess-transport.js')body="export const send=(d,s)=>d.action==='wait'?new Promise((_,no)=>s.addEventListener('abort',()=>no(s.reason),{once:true})):window.localChessCommand(d);";
-  else if(path==='js/community-session.js')body="const user={id:'deadbeef-abcd-4abc-8abc-012345678901'};export const client={auth:{onAuthStateChange(f){queueMicrotask(()=>f('INITIAL_SESSION',{user}));return{}},async getSession(){return{data:{session:{user}}}}},rpc(){return Promise.resolve({data:[],error:null})}};";
+  else if(path==='js/community-session.js')body=disabledPolicyFixture("const user={id:'deadbeef-abcd-4abc-8abc-012345678901'};export const client={auth:{onAuthStateChange(f){queueMicrotask(()=>f('INITIAL_SESSION',{user}));return{}},async getSession(){return{data:{session:{user}}}}},rpc(){return Promise.resolve({data:[],error:null})}};");
   else if(['js/site-settings.js','js/account-indicator.js','js/chess.js'].includes(path))body='';
   else {try{body=await readFile(new URL(path,root));}catch{return r.fulfill({status:404,body:''});}}
   return r.fulfill({contentType,body});

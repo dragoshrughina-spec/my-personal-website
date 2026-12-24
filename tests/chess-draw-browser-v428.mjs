@@ -1,3 +1,4 @@
+import {disabledPolicyFixture} from './fixtures/disabled-policy.mjs';
 // Browser entry point + actual candidate game handler; in-memory synthetic repository only.
 // Use CHESS_CANDIDATE_MODULE for out-of-tree Edge review. No hosted calls or credentials.
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ try{
   await c.route('**/*',async r=>{
    const u=new URL(r.request().url()),path=u.pathname.slice(1);if(u.origin!==base)return r.abort();
    let body;if(path==='js/chess-transport.js')body="export const send=(d,s)=>d.action==='wait'?new Promise((_,no)=>s.addEventListener('abort',()=>no(s.reason),{once:true})):window.candidate(d);";
-   else if(path==='js/community-session.js')body='const user={id:'+JSON.stringify(actor)+'};export const client={auth:{onAuthStateChange(fn){queueMicrotask(()=>fn("INITIAL_SESSION",{user}));return{};},getSession:async()=>({data:{session:{user}}})},rpc:async()=>({data:[],error:null})};';
+   else if(path==='js/community-session.js')body=disabledPolicyFixture('const user={id:'+JSON.stringify(actor)+'};export const client={auth:{onAuthStateChange(fn){queueMicrotask(()=>fn("INITIAL_SESSION",{user}));return{};},getSession:async()=>({data:{session:{user}}})},rpc:async()=>({data:[],error:null})};');
    else if(['js/site-settings.js','js/account-indicator.js','js/chess.js'].includes(path))body='';
    else {try{body=await readFile(new URL(path,root));}catch{return r.fulfill({status:404,body:''});}}
    return r.fulfill({body,contentType:path.endsWith('.css')?'text/css':path.endsWith('.html')?'text/html':'text/javascript'});

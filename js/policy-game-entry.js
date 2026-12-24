@@ -4,7 +4,8 @@ import {socialText as t,LANGUAGE_EVENT} from './social-locale.js';
 const main=document.querySelector('main[data-policy-game]');
 const notice=document.getElementById('policyGameAccess');
 if(main&&notice){
-  const message=notice.querySelector('[role=status]'),account=notice.querySelector('a[href="account.html"]');
+  // Preview guest-entry may rewrite the account link to preserve an invitation.
+  const message=notice.querySelector('[role=status]'),account=notice.querySelector('a.again');
   let session=null,generation=0,reason='checking';
   function render(){
     const texts={
@@ -17,7 +18,7 @@ if(main&&notice){
     const allowed=reason==='allowed';
     main.hidden=!allowed;main.inert=!allowed;notice.hidden=allowed;
     message.textContent=texts[reason]||'';
-    account.textContent=t('Открыть аккаунт','Open account');
+    if(account)account.textContent=t('Открыть аккаунт','Open account');
   }
   async function check(){
     const epoch=++generation,current=session;

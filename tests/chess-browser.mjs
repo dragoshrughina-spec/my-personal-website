@@ -1,3 +1,4 @@
+import {disabledPolicyFixture} from './fixtures/disabled-policy.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isolatedBrowser } from './browser.mjs';
@@ -13,12 +14,12 @@ await isolatedBrowser(process.argv[2], async page => {
     const url = new URL(req.url());
     const script = body => route.fulfill({ body, contentType: 'text/javascript' });
     if (url.hostname === '127.0.0.1') {
-      if (url.pathname === '/js/community-session.js') return script(`
+      if (url.pathname === '/js/community-session.js') return script(disabledPolicyFixture(`
         export const client = { auth: { onAuthStateChange(fn) {
           window.mockUser = id => fn(id ? 'SIGNED_IN' : 'SIGNED_OUT', id ? { user: { id } } : null);
           if (location.search !== '?ru') fn('INITIAL_SESSION', { user: { id: 'fixture-a' } });
-        } } };`);
-      if (!/^\/(chess\.html|css\/[a-z0-9-]+\.css|js\/(chess|social-locale)\.js)$/.test(url.pathname)) return script('');
+        } } };`));
+      if (!/^\/(chess\.html|css\/[a-z0-9-]+\.css|js\/(chess|social-locale|policy-state|policy-game-entry)\.js)$/.test(url.pathname)) return script('');
       return route.fulfill({ body: await readFile('.' + url.pathname),
         contentType: url.pathname.endsWith('.html') ? 'text/html; charset=utf-8'
           : url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript' });

@@ -12,7 +12,7 @@ const html=(await read('pixel.html')).replace(/<script[^>]*src="js\/(?:site-sett
 files.set('/pixel.html',html);
 files.set('/login.html','<!doctype html><title>Preview Auth</title>');
 for(const m of html.matchAll(/href="(css\/[^"?]+)/g)) files.set('/'+m[1],await read(m[1]));
-for(const name of ['pixel','pixel-network','game-revision','pixel-delta','friend-session','social-locale','realtime','legal-ui'])
+for(const name of ['pixel','pixel-network','game-revision','pixel-delta','friend-session','social-locale','realtime','legal-ui','policy-state','policy-game-entry'])
   files.set('/js/'+name+'.js',await read('js/'+name+'.js'));
 files.set('/js/community-session.js',await read('preview/auth/community-session.js'));
 files.set('/js/preview-config.js',await read('preview/config.js'));
@@ -21,7 +21,7 @@ for(const body of files.values()){
   assert(!/iekbkygmbhaogjlewnfk|dragosvsegda\.online|firebaseio|service_role|sb_secret_/i.test(body));
   for(const m of body.matchAll(/from ['"]\.\/([^'"]+)['"]/g)) assert(files.has('/js/'+m[1]),m[1]);
 }
-assert.deepEqual([...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m=>m[1]),['js/social-locale.js','js/pixel.js','js/legal-ui.js']);
+assert.deepEqual([...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m=>m[1]),['js/social-locale.js','js/pixel.js','js/legal-ui.js','js/policy-game-entry.js']);
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 const live=process.argv[2]==='--live';
 const spectator=process.argv[2]==='--spectator';
@@ -107,7 +107,7 @@ try{
         (url.origin===ably && url.pathname==='/event-stream'))){
         try{
           if(spectator && req.method()!=='OPTIONS'){
-            const read=url.origin===db && /^\/rest\/v1\/rpc\/pixel_(board|stats)$/.test(url.pathname) && req.method()==='POST';
+            const read=url.origin===db && /^\/rest\/v1\/rpc\/(?:pixel_(board|stats)|community_policy_status)$/.test(url.pathname) && req.method()==='POST';
             const ticket=url.href===endpoint+'?mode=pixel-ticket' && req.method()==='POST';
             const asset=url.origin==='https://esm.sh' && req.method()==='GET';
             assert(read || ticket || asset || url.origin===ably);

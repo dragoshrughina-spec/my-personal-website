@@ -1,3 +1,4 @@
+import {anonymousDisabledPolicyClient} from './fixtures/disabled-policy.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
@@ -17,7 +18,7 @@ await isolatedBrowser(process.argv[2],async page=>{
     if(!process.argv[3]&&['/js/site-settings.js','/js/account-indicator.js'].includes(p))
       return route.fulfill({contentType:'text/javascript',body:''});
     if(!process.argv[3]&&p==='/js/community-session.js')
-      return route.fulfill({contentType:'text/javascript',body:'export const client={auth:{onAuthStateChange(fn){fn("INITIAL_SESSION",null)}}}'});
+      return route.fulfill({contentType:'text/javascript',body:anonymousDisabledPolicyClient});
     if(!/^\/(tic-tac-toe\.html|(?:games|js|css)\/[\w.-]+|play\/(?:js|css)\/game-focus-v429-[a-f0-9]{12}\.(?:js|css)|[\w.-]+\.(?:ico|png|json))$/.test(p))return route.abort();
     const path=resolve(root,'.'+p);
     const type=p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.html')?'text/html; charset=utf-8':'application/octet-stream';

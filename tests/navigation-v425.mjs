@@ -1,4 +1,5 @@
-// Serve the repository bytes as-is. No demo build, substituted SDK or translated fixture.
+import {anonymousDisabledPolicyClient} from './fixtures/disabled-policy.mjs';
+// Serve real repository pages/scripts; only the isolated auth/RPC seam states policy is disabled.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
@@ -15,6 +16,7 @@ try {
       const url=new URL(route.request().url());
       if(url.origin!==origin || !/^\/(?:js\/(?:vendor\/)?|css\/|games\/)?[\w.-]+\.(html|mjs|js|css|png|ico|webmanifest)$/.test(url.pathname))
         return route.abort();
+      if(url.pathname==='/js/community-session.js')return route.fulfill({body:anonymousDisabledPolicyClient,contentType:'text/javascript'});
       const path=resolve(url.pathname.slice(1));
       return existsSync(path)?route.fulfill({path,contentType:path.endsWith('.mjs')?'text/javascript':undefined}):route.fulfill({status:404});
     });
@@ -64,5 +66,5 @@ try {
     await context.close();
   }
   assert.deepEqual(failures,[]);
-  console.log('PASS unmodified static HTML and JS, external requests blocked, navigation and lang RU/EN on seven pages plus guest X/O bot and offline chess');
+  console.log('PASS real static HTML/JS with isolated disabled-policy auth, external requests blocked, navigation and lang RU/EN on seven pages plus guest X/O bot and offline chess');
 } finally { await browser.close(); }

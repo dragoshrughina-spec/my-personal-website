@@ -1,3 +1,4 @@
+import {disabledPolicyFixture} from './fixtures/disabled-policy.mjs';
 import assert from 'node:assert/strict';import{readFile}from'node:fs/promises';
 import{createRequire}from'node:module';import{fixture,promo,castle,start,finalIndex}from'./chess-special-moves-v427.mjs';
 import{Chess}from'../js/vendor/chess-1.4.0.mjs';
@@ -11,7 +12,7 @@ await p.exposeBinding('chessTest',async(_,args)=>{
  if(args.action==='me'){const r=await f.api(f.w,{action:'snapshot'});return{room:r.data,rated:false,rating:1200};}
  const r=await f.api(f.w,args);calls.push({args,status:r.status,data:r.data});if(r.status!==200)throw Error(r.error);return r.data;
 });
-const included=new Set(['chess.html','js/native-chess.js','js/vendor/chess-1.4.0.mjs','js/friend-session.js','js/social-locale.js','js/chess.js','css/chess.css','css/design-tokens-v4.css','css/game-center.css','css/style.css','css/navigation-v4.css','css/public-v4.css']);
+const included=new Set(['chess.html','js/native-chess.js','js/vendor/chess-1.4.0.mjs','js/friend-session.js','js/social-locale.js','js/policy-state.js','js/policy-game-entry.js','js/chess.js','css/chess.css','css/design-tokens-v4.css','css/game-center.css','css/style.css','css/navigation-v4.css','css/public-v4.css','css/legal.css']);
 await ctx.route('**/*',async route=>{
  const u=new URL(route.request().url()),path=u.pathname.slice(1);
  if(u.origin!==base)return route.abort();
@@ -19,7 +20,7 @@ await ctx.route('**/*',async route=>{
  if(included.has(path))body=await readFile(new URL(path,root),'utf8');
  else if(path==='js/chess-transport.js' && practice)body='export const send=null;';
  else if(path==='js/chess-transport.js')body="export const send=(args,signal)=>args.action==='wait'?new Promise((_,no)=>signal.addEventListener('abort',()=>no(signal.reason),{once:true})):window.chessTest(args);";
- else if(path==='js/community-session.js')body=`const user={id:${JSON.stringify(f.w)}};export const client={auth:{onAuthStateChange(f){queueMicrotask(()=>f('INITIAL_SESSION',{user}));return{}},async getSession(){return{data:{session:{user}}}}},rpc(){return Promise.resolve({data:[],error:null})}};`;
+ else if(path==='js/community-session.js')body=disabledPolicyFixture(`const user={id:${JSON.stringify(f.w)}};export const client={auth:{onAuthStateChange(f){queueMicrotask(()=>f('INITIAL_SESSION',{user}));return{}},async getSession(){return{data:{session:{user}}}}},rpc(){return Promise.resolve({data:[],error:null})}};`);
  const contentType=path==='chess.html'?'text/html':path.endsWith('.css')?'text/css':'text/javascript';
  return route.fulfill({contentType,body});
 });

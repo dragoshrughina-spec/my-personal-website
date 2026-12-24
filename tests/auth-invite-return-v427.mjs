@@ -147,11 +147,18 @@ function makeClient() {
       if(['game_room','chess_room'].includes(name) && args?.p_action==='join'){
         sessionStorage.setItem('fixture.join.count',String(1+Number(sessionStorage.getItem('fixture.join.count')||0)));
       }
+      let policyHeader=null;
       const builder = {
-        setHeader() { return builder; },
+        setHeader(key,value) { if(key==='Authorization')policyHeader=value; return builder; },
         abortSignal() { return builder; },
         then(resolve, reject) {
-          const out = name === 'community_account_can_participate' ? { data: true, error: null }
+          const actor=currentSession?.user?.id??null;
+          const policyExpected=actor?'Bearer '+currentSession.access_token:null;
+          const out = name==='community_policy_status' ? (policyHeader===policyExpected?{
+              data:{userId:actor,enabled:false,version:'dsv-policy-2026-12-24.1',acceptanceAvailable:false,
+                accepted:false,acceptedAt:null,telegramLinked:false,fullAccess:true},error:null
+            }:{data:null,error:{code:'INVALID_FIXTURE_SESSION'}})
+            : name === 'community_account_can_participate' ? { data: true, error: null }
             : name === 'profile_is_site_owner' ? { data: false, error: null }
             : name === 'community_my_support_requests' ? { data: [], error: null }
             : name==='battleship' && args?.p_action==='list' ? {data:[],error:null}
@@ -278,15 +285,16 @@ try {
   await page.evaluate(() => { window.__MOCK_OAUTH_AUTOCOMPLETE__ = true; });
   await page.click('#googleSignIn');
   await page.waitForSelector('#oauthLegal:not([hidden])');
-  assert.equal(await page.locator('#oauthLegal [name="terms"]').isChecked(), false);
-  await page.click('#oauthLegal button[type="submit"]');
+  // The 4.2.17 agreement is acknowledged by the verified account, not as
+  // a repeated pre-auth OAuth checkbox. Keep the explicit continue/cancel step.
+  assert.equal(await page.locator('#oauthLegal [name="terms"]').count(),0);
+  assert.equal(await page.locator('#oauthLegal a[href*="#terms"]').isVisible(),true);
   assert.equal(await page.evaluate(()=>window.__MOCK_AUTH_CALLS__.filter(x=>x[0]==='oauth').length),0);
   assert.equal(await page.locator('#authInviteConfirm').isVisible(),true);
   await page.click('#oauthLegal [data-oauth-cancel]');
   assert.equal(await page.locator('#oauthLegal').isHidden(),true);
   assert.equal(await page.evaluate(()=>window.__MOCK_AUTH_CALLS__.filter(x=>x[0]==='oauth').length),0);
   await page.click('#googleSignIn');
-  await page.check('#oauthLegal [name="terms"]');
   await Promise.all([
     page.waitForSelector('#authInviteContinue:visible'),
     page.click('#oauthLegal button[type="submit"]'),

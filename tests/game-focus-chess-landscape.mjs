@@ -1,3 +1,4 @@
+import {anonymousDisabledPolicyClient} from './fixtures/disabled-policy.mjs';
 // Exercises the real chess.html + scripts and styles. Sibling path optional before integration.
 // Usage: PLAYWRIGHT_PATH=… node tests/game-focus-chess-landscape.mjs /path/to/chromium [wired checkout]
 import assert from 'node:assert/strict';import{readFile,mkdir}from'node:fs/promises';import{resolve}from'node:path';import{fileURLToPath}from'node:url';import{createRequire}from'node:module';
@@ -7,7 +8,8 @@ try{const c=await b.newContext({locale:'ru',viewport:{width:844,height:390},isMo
  await c.addInitScript(()=>{Object.defineProperty(document,'fullscreenEnabled',{value:false});Object.defineProperty(document,'webkitFullscreenEnabled',{value:false});});
  const p=await c.newPage();p.setDefaultTimeout(5000);
  await c.route('**/*',async r=>{const u=new URL(r.request().url());if(u.origin!==origin)return r.abort();const f=u.pathname.slice(1);
-  // Only the two focus assets are supplied by this checkout. Real page and game code use the wired checkout.
+  if(f==='js/community-session.js')return r.fulfill({body:anonymousDisabledPolicyClient,contentType:'text/javascript'});
+  // Apart from the synthetic auth seam, only the two focus assets come from this checkout. Page and game code use the wired checkout.
   const source=['js/game-focus.js','css/game-focus.css'].includes(f)?repo:htmlRoot;
   if(f.includes('..')||!/^[-\w./]+\.(?:html|css|m?js|png|ico|json)$/.test(f))return r.fulfill({status:404,body:''});
   try{const body=await readFile(resolve(source,f));await r.fulfill({body,contentType:f.endsWith('.css')?'text/css':f.endsWith('.html')?'text/html':f.endsWith('.js')||f.endsWith('.mjs')?'text/javascript':'application/octet-stream'});}catch{return r.fulfill({status:404,body:''});}});

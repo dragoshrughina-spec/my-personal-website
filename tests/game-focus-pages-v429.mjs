@@ -1,3 +1,4 @@
+import {anonymousDisabledPolicyClient} from './fixtures/disabled-policy.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
@@ -10,7 +11,7 @@ const iphone='Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit
 let preview,iosBrowser;const toggle='[data-game-focus-toggle]';
 // Auth seam for uncredentialed public page: real renderer / bot / rules, anonymous identity.
 // No production auth, Firebase or other external request is ever sent.
-const anonymous='export const client={auth:{async getSession(){return{data:{session:null}}},onAuthStateChange(f){queueMicrotask(()=>f("INITIAL_SESSION",null));return{data:{subscription:{unsubscribe(){}}}}}}};';
+const anonymous=anonymousDisabledPolicyClient;
 async function openGuest(ctx,p,file,focusEnabled=true){
  await ctx.route('**/*',async r=>{
   const u=new URL(r.request().url());if(u.origin!==guest)return r.abort();
