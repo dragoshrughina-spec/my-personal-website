@@ -212,10 +212,6 @@
           <dd data-telegram-handle></dd>
         </div>
         <div class="telegram-detail-row">
-          <dt data-telegram-copy="labelPhone">Телефон (маска)</dt>
-          <dd data-telegram-phone></dd>
-        </div>
-        <div class="telegram-detail-row">
           <dt data-telegram-copy="labelLinkedAt">Дата привязки</dt>
           <dd data-telegram-linked-at></dd>
         </div>
@@ -225,31 +221,20 @@
         <div class="telegram-actions">
           <button class="again player-btn-primary" type="button" aria-describedby="telegramPrivacyNote" data-telegram-link data-telegram-copy="linkButton">Привязать Telegram</button>
         </div>
-        <p class="telegram-privacy-note" id="telegramPrivacyNote"><span data-telegram-copy="profileDataNote">При подключении Telegram сайту будут доступны данные вашего профиля. Номер телефона не запрашивается.</span> <a href="legal/ru.html#privacy" data-telegram-privacy-link data-telegram-copy="profileDataLink">Подробнее в политике конфиденциальности.</a></p>
+        <p class="telegram-privacy-note" id="telegramPrivacyNote"><span data-telegram-copy="profileDataNote">При подключении Telegram сайту будут доступны данные вашего профиля.</span> <a href="legal/ru.html#privacy" data-telegram-privacy-link data-telegram-copy="profileDataLink">Подробнее в политике конфиденциальности.</a></p>
       </div>
 
       <div class="telegram-actions" data-telegram-linked-actions hidden>
-        <button class="again player-btn-secondary" type="button" data-telegram-verify-phone data-telegram-copy="phoneVerifyButton">Подтвердить номер</button>
         <button class="again player-btn-secondary" type="button" data-telegram-replace data-telegram-copy="replaceButton">Заменить Telegram</button>
         <button class="again player-btn-danger" type="button" data-telegram-unlink data-telegram-copy="unlinkButton">Отвязать Telegram</button>
       </div>
 
       <div class="telegram-confirm" data-telegram-confirm="replace" hidden role="region" aria-labelledby="telegramReplaceTitle">
         <h4 id="telegramReplaceTitle" data-telegram-copy="replaceConfirmTitle">Подтверди замену Telegram</h4>
-        <p id="telegramReplaceConfirmCopy" data-telegram-copy="replaceConfirmCopy">При успешной замене прежняя маска номера удаляется; новый номер не запрашивается. Если отменить авторизацию, просрочить попытку или выбрать недоступный Telegram, текущая привязка и маска сохранятся.</p>
+        <p id="telegramReplaceConfirmCopy" data-telegram-copy="replaceConfirmCopy">Если отменить авторизацию, просрочить попытку или выбрать недоступный Telegram, текущая привязка сохранится.</p>
         <div class="telegram-actions">
           <button class="again player-btn-primary" type="button" aria-describedby="telegramReplaceConfirmCopy" data-telegram-confirm-replace data-telegram-copy="replaceConfirmSubmit">Подтвердить замену и перейти в Telegram</button>
           <button class="again player-btn-secondary" type="button" data-telegram-cancel-replace data-telegram-copy="cancelButton">Отмена</button>
-        </div>
-      </div>
-
-      <div class="telegram-confirm" data-telegram-confirm="phone" hidden role="region" aria-labelledby="telegramPhoneTitle">
-        <h4 id="telegramPhoneTitle" data-telegram-copy="phoneConfirmTitle">Подтвердить номер через Telegram</h4>
-        <p id="telegramPhoneConfirmCopy" data-telegram-copy="phoneConfirmCopy">Номер не нужен для игр и чата. Если Telegram подтвердит номер, сайт сохранит только маску последних 4 цифр и факт проверки. Полный номер не хранится.</p>
-        <p id="telegramPhoneReplacementCopy" data-telegram-copy="phoneConfirmReplacement">Нужно заново авторизоваться в Telegram. Выбор другого аккаунта заменит привязку; отмена сохранит текущую связь и маску.</p>
-        <div class="telegram-actions">
-          <button class="again player-btn-primary" type="button" aria-describedby="telegramPhoneConfirmCopy telegramPhoneReplacementCopy" data-telegram-confirm-phone data-telegram-copy="phoneConfirmSubmit">Подтвердить номер и перейти</button>
-          <button class="again player-btn-secondary" type="button" data-telegram-cancel-phone data-telegram-copy="cancelButton">Отмена</button>
         </div>
       </div>
 

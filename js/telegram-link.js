@@ -1,5 +1,5 @@
 // Core Telegram identity-link client helpers, validators, and RU/EN/RO wording.
-// Privacy boundary: never persist or expose raw phone numbers, Telegram IDs,
+// Privacy boundary: never persist or expose contact data, provider secrets,
 // auth codes, states, tokens, or authorization URLs in DOM, storage, or logs.
 
 export const TELEGRAM_CALLBACK_SYMBOL = Symbol.for('dsv.telegram.callback.v1');
@@ -23,7 +23,6 @@ const B64URL43 = /^[A-Za-z0-9_-]{43}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TELEGRAM_ID_RE = /^[1-9][0-9]{0,19}$/;
 const TELEGRAM_USERNAME_RE = /^[A-Za-z0-9_]{1,32}$/;
-const MASKED_PHONE_RE = /^••••[0-9]{4}$/;
 const PRINTABLE_ASCII_RE = /^[\x21-\x7e]{1,2048}$/;
 
 const PROVIDER_PROTOCOL = 'https:';
@@ -122,7 +121,6 @@ export function consumeTelegramCallback(
 
 export function validateTelegramAuthUrl(raw, {
   origin = globalThis.location?.origin,
-  phoneConsent = false,
 } = {}) {
   if (typeof raw !== 'string' || !raw || raw.length > 4096 || typeof origin !== 'string') return null;
   let url, expectedOrigin;
@@ -149,31 +147,23 @@ export function validateTelegramAuthUrl(raw, {
   if (q.get('response_type') !== 'code') return null;
   if (!/^[1-9][0-9]{0,31}$/.test(q.get('client_id') || '')) return null;
   if (q.get('redirect_uri') !== origin + '/account.html?telegram=callback') return null;
-  if (q.get('scope') !== (phoneConsent === true ? 'openid profile phone' : 'openid profile')) return null;
+  if (q.get('scope') !== 'openid profile') return null;
   if (!isValidTelegramState(q.get('state')) || !B64URL43.test(q.get('nonce') || '') ||
     !B64URL43.test(q.get('code_challenge') || '') || q.get('code_challenge_method') !== 'S256') return null;
   return url.href;
 }
 
-// Validates backend link shape and projects ONLY non-sensitive UI fields.
-// telegramId is validated for contract integrity and then explicitly omitted
-// so numeric Telegram IDs are never placed in UI state, DOM, storage, or logs.
-export function sanitizeTelegramLink(raw) {
+// Profile-only projection. The numeric Telegram ID is visible only in an
+// explicitly authorized admin-status response, never on the self card.
+export function sanitizeTelegramLink(raw, { admin = false } = {}) {
   if (raw === null) return null;
   if (!isPlainObject(raw)) return undefined;
-  const validId = raw.telegramId === null || (typeof raw.telegramId === 'string' && TELEGRAM_ID_RE.test(raw.telegramId));
   const validUser = raw.username === null || (typeof raw.username === 'string' && TELEGRAM_USERNAME_RE.test(raw.username));
-  const validPhone = raw.phoneMasked === null || (typeof raw.phoneMasked === 'string' && MASKED_PHONE_RE.test(raw.phoneMasked));
-  const validVerified = typeof raw.phoneVerified === 'boolean' && raw.phoneVerified === (raw.phoneMasked !== null);
-  if (!validId || !validUser || !validPhone || !validVerified || !isValidIsoDate(raw.linkedAt)) {
-    return undefined;
-  }
-  return Object.freeze({
-    username: raw.username,
-    phoneVerified: raw.phoneVerified,
-    phoneMasked: raw.phoneMasked,
-    linkedAt: raw.linkedAt,
-  });
+  const validId = raw.telegramId === null || (typeof raw.telegramId === 'string' && TELEGRAM_ID_RE.test(raw.telegramId));
+  if (!validUser || !isValidIsoDate(raw.linkedAt) || (admin && !validId)) return undefined;
+  return Object.freeze(admin
+    ? { telegramId: raw.telegramId, username: raw.username, linkedAt: raw.linkedAt }
+    : { username: raw.username, linkedAt: raw.linkedAt });
 }
 
 export function normalizeTelegramErrorCode(code, httpStatus = 0) {
@@ -191,9 +181,11 @@ export function buildTelegramRequestBody(action, params = {}) {
     case 'status':
       return { action: 'status' };
     case 'start':
+      // Legacy clients may send false; affirmative or malformed scope is not allowed.
+      if (params?.phoneConsent !== undefined && params.phoneConsent !== false) return null;
       return {
         action: 'start',
-        phoneConsent: params?.phoneConsent === true,
+        phoneConsent: false,
         replace: params?.replace === true,
       };
     case 'finish': {
@@ -214,7 +206,7 @@ export function buildTelegramRequestBody(action, params = {}) {
 }
 
 export function parseTelegramResponse(action, httpStatus, payload, {
-  origin = globalThis.location?.origin, phoneConsent = false, now = Date.now(),
+  origin = globalThis.location?.origin, now = Date.now(),
 } = {}) {
   if (!isPlainObject(payload)) {
     return { ok: false, error: normalizeTelegramErrorCode(null, httpStatus) };
@@ -226,7 +218,7 @@ export function parseTelegramResponse(action, httpStatus, payload, {
     return { ok: false, error: normalizeTelegramErrorCode(payload.error, httpStatus) };
   }
   if (action === 'start') {
-    const safeUrl = validateTelegramAuthUrl(payload.authorizationUrl, { origin, phoneConsent });
+    const safeUrl = validateTelegramAuthUrl(payload.authorizationUrl, { origin });
     if (!safeUrl || !isValidIsoDate(payload.expiresAt) || Date.parse(payload.expiresAt) <= now) {
       return { ok: false, error: 'UNAVAILABLE' };
     }
@@ -236,7 +228,7 @@ export function parseTelegramResponse(action, httpStatus, payload, {
     if (typeof payload.enabled !== 'boolean') {
       return { ok: false, error: 'UNAVAILABLE' };
     }
-    const link = sanitizeTelegramLink(payload.link);
+    const link = sanitizeTelegramLink(payload.link, { admin: action === "admin-status" });
     if (link === undefined) {
       return { ok: false, error: 'UNAVAILABLE' };
     }
@@ -313,7 +305,7 @@ export function createTelegramClient({ endpoint = null, apiKey = null, fetchImpl
         } catch {
           payload = null;
         }
-        return parseTelegramResponse(action, response.status, payload, { phoneConsent: body.phoneConsent });
+        return parseTelegramResponse(action, response.status, payload);
       } catch {
         return { ok: false, error: 'UNAVAILABLE' };
       }
@@ -342,25 +334,16 @@ export const TELEGRAM_COPY = Object.freeze({
     badgeError: 'Ошибка',
     labelHandle: 'Аккаунт Telegram',
     handleFallback: 'Привязан (без @username)',
-    labelPhone: 'Телефон (маска)',
-    phoneNotShared: 'Не передан (необязательно)',
-    phoneVerifiedSuffix: ' · подтверждён Telegram',
     labelLinkedAt: 'Дата привязки',
-    profileDataNote: 'При подключении Telegram сайту будут доступны данные вашего профиля. Номер телефона не запрашивается.',
+    profileDataNote: 'При подключении Telegram сайту будут доступны данные вашего профиля.',
     profileDataLink: 'Подробнее в политике конфиденциальности.',
-    phoneVerifyButton: 'Подтвердить номер',
-    phoneUpdateButton: 'Обновить подтверждение номера',
-    phoneConfirmTitle: 'Подтвердить номер через Telegram',
-    phoneConfirmCopy: 'Номер не нужен для игр и чата. Если Telegram подтвердит номер, сайт сохранит только маску последних 4 цифр и факт проверки. Полный номер не хранится.',
-    phoneConfirmReplacement: 'Нужно заново авторизоваться в Telegram. Выбор другого аккаунта заменит привязку; отмена сохранит текущую связь и маску.',
-    phoneConfirmSubmit: 'Подтвердить номер и перейти',
     linkButton: 'Привязать Telegram',
     replaceButton: 'Заменить Telegram',
     unlinkButton: 'Отвязать Telegram',
     retryButton: 'Проверить снова',
     startAgainButton: 'Начать заново',
     replaceConfirmTitle: 'Подтверди замену Telegram',
-    replaceConfirmCopy: 'При успешной замене прежняя маска номера удаляется; новый номер не запрашивается. Если отменить авторизацию, просрочить попытку или выбрать недоступный Telegram, текущая привязка и маска сохранятся.',
+    replaceConfirmCopy: 'Если отменить авторизацию, просрочить попытку или выбрать недоступный Telegram, текущая привязка сохранится.',
     replaceConfirmSubmit: 'Подтвердить замену и перейти в Telegram',
     unlinkConfirmTitle: 'Подтверди отвязку Telegram',
     unlinkConfirmCopy: 'Отвязка уберёт связь Telegram и незавершённые попытки. Обычный вход, друзья, профиль и статистика сохранятся; до новой привязки могут быть недоступны игры и запись в «Мой чатик».',
@@ -384,8 +367,8 @@ export const TELEGRAM_COPY = Object.freeze({
       RATE_LIMITED: 'Слишком частые попытки. Подожди не менее 3 секунд и начни заново.',
     }),
     admin: Object.freeze({
-      heading: 'Telegram (маскированные данные)',
-      note: 'Данные запрашиваются только по нажатию кнопки. Сервер проверяет право accounts.telegram.read или статус владельца и записывает запрос в журнал аудита. Полный номер не хранится и не раскрывается.',
+      heading: 'Telegram · профиль',
+      note: 'Данные запрашиваются только по нажатию. Сервер проверяет право accounts.telegram.read или статус владельца и записывает запрос в журнал аудита.',
       checkButton: 'Запросить статус Telegram',
       refreshButton: 'Обновить статус Telegram',
       idle: 'Статус Telegram ещё не запрашивался для этой карточки.',
@@ -398,8 +381,8 @@ export const TELEGRAM_COPY = Object.freeze({
       labelStatus: 'Статус связи',
       labelHandle: 'Telegram @username',
       handleFallback: 'Не указан',
-      labelPhone: 'Телефон Telegram (маска)',
-      phoneFallback: 'Не передан / не подтверждён',
+      labelId: 'Telegram ID',
+      idFallback: 'Не предоставлен Telegram',
       labelLinkedAt: 'Привязан',
       errorFallback: 'Не удалось получить статус Telegram. Попробуй позже.',
     }),
@@ -424,25 +407,16 @@ export const TELEGRAM_COPY = Object.freeze({
     badgeError: 'Error',
     labelHandle: 'Telegram account',
     handleFallback: 'Linked (no @username)',
-    labelPhone: 'Masked phone',
-    phoneNotShared: 'Not shared (optional)',
-    phoneVerifiedSuffix: ' · verified by Telegram',
     labelLinkedAt: 'Linked on',
-    profileDataNote: 'When you connect Telegram, the site can access your profile data. Your phone number is not requested.',
+    profileDataNote: 'When you connect Telegram, the site can access your profile data.',
     profileDataLink: 'Learn more in the privacy notice.',
-    phoneVerifyButton: 'Verify phone number',
-    phoneUpdateButton: 'Update phone verification',
-    phoneConfirmTitle: 'Verify your number through Telegram',
-    phoneConfirmCopy: 'Games and chat do not require a phone number. If Telegram verifies it, the site stores only the masked last 4 digits and verification status. The full number is never stored.',
-    phoneConfirmReplacement: 'You will authorize Telegram again. Choosing another account replaces your link; cancelling keeps the current link and mask.',
-    phoneConfirmSubmit: 'Verify phone and continue',
     linkButton: 'Link Telegram',
     replaceButton: 'Replace Telegram',
     unlinkButton: 'Unlink Telegram',
     retryButton: 'Check again',
     startAgainButton: 'Start again',
     replaceConfirmTitle: 'Confirm Telegram replacement',
-    replaceConfirmCopy: 'A successful replacement removes the previous phone mask; no new number is requested. Cancelling, letting authorization expire or choosing an unavailable Telegram account keeps your current link and mask intact.',
+    replaceConfirmCopy: 'Cancelling, letting authorization expire or choosing an unavailable Telegram account keeps your current link intact.',
     replaceConfirmSubmit: 'Confirm replacement and open Telegram',
     unlinkConfirmTitle: 'Confirm Telegram unlink',
     unlinkConfirmCopy: 'Unlinking removes the Telegram link and any pending attempts. Regular sign-in, friends, profile, and stats remain intact; games and public chat writing may require linking again.',
@@ -466,8 +440,8 @@ export const TELEGRAM_COPY = Object.freeze({
       RATE_LIMITED: 'Too many attempts. Wait at least 3 seconds and start again.',
     }),
     admin: Object.freeze({
-      heading: 'Telegram (masked info only)',
-      note: 'Requested only after an explicit click. The server checks accounts.telegram.read or verified owner access and writes an audit log entry. No full phone number is stored or revealed.',
+      heading: 'Telegram · profile',
+      note: 'Requested only after an explicit click. The server checks accounts.telegram.read or verified owner access and writes an audit log entry.',
       checkButton: 'Check Telegram status',
       refreshButton: 'Refresh Telegram status',
       idle: 'Telegram status has not been requested for this account.',
@@ -480,8 +454,8 @@ export const TELEGRAM_COPY = Object.freeze({
       labelStatus: 'Link status',
       labelHandle: 'Telegram @username',
       handleFallback: 'Not set',
-      labelPhone: 'Telegram phone (masked)',
-      phoneFallback: 'Not shared / unverified',
+      labelId: 'Telegram ID',
+      idFallback: 'Not provided by Telegram',
       labelLinkedAt: 'Linked at',
       errorFallback: 'Could not check Telegram status. Try again later.',
     }),
@@ -506,25 +480,16 @@ export const TELEGRAM_COPY = Object.freeze({
     badgeError: 'Eroare',
     labelHandle: 'Cont Telegram',
     handleFallback: 'Conectat (fără @username)',
-    labelPhone: 'Telefon mascat',
-    phoneNotShared: 'Netransmis (opțional)',
-    phoneVerifiedSuffix: ' · verificat de Telegram',
     labelLinkedAt: 'Conectat la',
-    profileDataNote: 'Când conectezi Telegram, site-ul va avea acces la datele profilului tău. Numărul de telefon nu este solicitat.',
+    profileDataNote: 'Când conectezi Telegram, site-ul va avea acces la datele profilului tău.',
     profileDataLink: 'Detalii în politica de confidențialitate.',
-    phoneVerifyButton: 'Verifică numărul de telefon',
-    phoneUpdateButton: 'Actualizează verificarea numărului',
-    phoneConfirmTitle: 'Verifică numărul prin Telegram',
-    phoneConfirmCopy: 'Jocurile și chatul nu necesită un număr de telefon. Dacă Telegram îl verifică, site-ul salvează doar ultimele 4 cifre mascate și starea verificării. Numărul complet nu este stocat.',
-    phoneConfirmReplacement: 'Trebuie să autorizezi din nou Telegram. Alegerea altui cont înlocuiește legătura; anularea păstrează legătura actuală și masca.',
-    phoneConfirmSubmit: 'Confirmă numărul și continuă',
     linkButton: 'Conectează Telegram',
     replaceButton: 'Înlocuiește Telegram',
     unlinkButton: 'Deconectează Telegram',
     retryButton: 'Verifică din nou',
     startAgainButton: 'Începe din nou',
     replaceConfirmTitle: 'Confirmă înlocuirea Telegram',
-    replaceConfirmCopy: 'O înlocuire reușită elimină masca anterioară; nu se solicită un număr nou. Dacă anulezi autorizarea, expiră încercarea sau alegi un cont Telegram indisponibil, legătura actuală și masca rămân intacte.',
+    replaceConfirmCopy: 'Dacă anulezi autorizarea, expiră încercarea sau alegi un cont Telegram indisponibil, legătura actuală rămâne intactă.',
     replaceConfirmSubmit: 'Confirmă înlocuirea și deschide Telegram',
     unlinkConfirmTitle: 'Confirmă deconectarea Telegram',
     unlinkConfirmCopy: 'Deconectarea elimină legătura Telegram și încercările nefinalizate. Autentificarea obișnuită, prietenii, profilul și statisticile rămân intacte; jocurile și mesajele în chatul public pot necesita o nouă conectare.',
@@ -548,8 +513,8 @@ export const TELEGRAM_COPY = Object.freeze({
       RATE_LIMITED: 'Prea multe încercări. Așteaptă cel puțin 3 secunde și începe din nou.',
     }),
     admin: Object.freeze({
-      heading: 'Telegram (doar date mascate)',
-      note: 'Se solicită doar la apăsarea explicită a butonului. Serverul verifică permisiunea accounts.telegram.read sau statutul de proprietar și înregistrează accesul în jurnalul de audit. Numărul complet nu este stocat sau afișat.',
+      heading: 'Telegram · profil',
+      note: 'Se solicită doar la apăsarea explicită a butonului. Serverul verifică permisiunea accounts.telegram.read sau statutul de proprietar și înregistrează accesul în jurnalul de audit.',
       checkButton: 'Verifică starea Telegram',
       refreshButton: 'Reîmprospătează starea Telegram',
       idle: 'Starea Telegram nu a fost solicitată încă pentru acest cont.',
@@ -562,8 +527,8 @@ export const TELEGRAM_COPY = Object.freeze({
       labelStatus: 'Stare conectare',
       labelHandle: 'Telegram @username',
       handleFallback: 'Nespecificat',
-      labelPhone: 'Telefon Telegram (mascat)',
-      phoneFallback: 'Netransmis / neverificat',
+      labelId: 'ID Telegram',
+      idFallback: 'Nefurnizat de Telegram',
       labelLinkedAt: 'Conectat la',
       errorFallback: 'Nu s-a putut verifica starea Telegram. Încearcă mai târziu.',
     }),

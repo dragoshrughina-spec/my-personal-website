@@ -5,7 +5,7 @@ const TOKEN_URL = TELEGRAM_ISSUER + "/token";
 const TELEGRAM_KEYS = createRemoteJWKSet(new URL(TELEGRAM_ISSUER + "/.well-known/jwks.json"), { timeoutDuration: 5000 });
 const FIREBASE_KEYS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"), { timeoutDuration: 5000 });
 export type OAuth = { clientId: string; clientSecret: string; redirectUri: string };
-export type VerifiedTelegram = { subject: string; telegramId: string | null; username: string | null; phoneMasked: string | null };
+export type VerifiedTelegram = { subject: string; telegramId: string | null; username: string | null };
 
 export const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 export const B64URL43 = /^[A-Za-z0-9_-]{43}$/;
@@ -48,11 +48,11 @@ export async function limitedText(message: Request | Response, max: number): Pro
   } finally { reader.releaseLock(); }
 }
 
-export async function authorizationUrl(config: OAuth, state: string, nonce: string, verifier: string, phone: boolean) {
+export async function authorizationUrl(config: OAuth, state: string, nonce: string, verifier: string) {
   const url = new URL(TELEGRAM_ISSUER + "/auth");
   url.search = new URLSearchParams({
     client_id:config.clientId, redirect_uri:config.redirectUri, response_type:"code",
-    scope:phone ? "openid profile phone" : "openid profile", state, nonce,
+    scope:"openid profile", state, nonce,
     code_challenge:await b64Digest(verifier), code_challenge_method:"S256",
   }).toString();
   return url.href;
@@ -73,7 +73,7 @@ export async function verifyTelegramToken(raw: string, clientId: string, nonce: 
   return payload;
 }
 
-export function telegramIdentity(claims: JWTPayload, phoneConsent: boolean): VerifiedTelegram {
+export function telegramIdentity(claims: JWTPayload): VerifiedTelegram {
   // Call only after verifyTelegramToken. 'sub' is the canonical globally unique
   // Telegram OIDC subject. Numeric profile 'id' is additionally unique if given.
   const subject = claims.sub;
@@ -86,11 +86,9 @@ export function telegramIdentity(claims: JWTPayload, phoneConsent: boolean): Ver
   }
   const username = typeof claims.preferred_username === "string" && /^[A-Za-z0-9_]{1,32}$/.test(claims.preferred_username)
     ? claims.preferred_username : null;
-  // Do not persist a full number, unverified number, or a hash of either.
-  const phone = phoneConsent && claims.phone_number_verified === true &&
-    typeof claims.phone_number === "string" && /^\+?[1-9][0-9]{6,14}$/.test(claims.phone_number)
-    ? "••••"+claims.phone_number.slice(-4) : null;
-  return {subject,telegramId,username,phoneMasked:phone};
+  // Only profile identity fields are extracted. Any unexpected provider
+  // claims (including contact details or tokens) are ignored entirely.
+  return {subject,telegramId,username};
 }
 
 export async function exchangeVerified(config: OAuth, code: string, verifier: string, nonce: string): Promise<JWTPayload> {

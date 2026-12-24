@@ -20,15 +20,11 @@ by this local development work.
   confirmed sign-in: no client-side pre-auth flag proves acceptance.
 - An active Telegram link plus the current accepted agreement is necessary for
   online/game mutations, game entry, the clicker and Pixel activity, and public
-  chat writing. Phone verification is separate, optional, and never used by this
-  requirement. Ordinary linking or ordinary replacement requests only
-  `openid profile`, without phone scope. A linked user may voluntarily
-  initiate a separate verification action later, with separate informed
-  permission in Telegram. The legal text informs about that choice; accepting
-  terms does not grant phone permission. A successful replacement without
-  phone or unlink removes the previous mask/verification from the active
-  link. Refusal does not deny game or public chat access merely for lack of a
-  phone number. General Friends (non-game), ordinary profile comments and owner
+  chat writing. Telegram linking and replacement request only `openid profile`,
+  never phone scope. This candidate contains no phone verification UI or workflow
+  through Telegram; direct requests for phone consent are denied. Only account
+  linkage (private subject, available numeric ID and username, link time) is
+  retained. No phone data is used by any gate. General Friends (non-game), ordinary profile comments and owner
   post authoring need current terms but not Telegram.
 - Public chat no longer requires an application when enabled: verified Telegram
   plus accepted terms is the condition; an old manual/SMS approval is not used
@@ -126,8 +122,7 @@ community-policy-db.mjs uses a disposable PGlite fixture with the actual Telegra
 foundation and the site migrations. It checks staged disabled behavior, flag
 activation without an approved version, version mismatch/rotation, self-only
 acknowledgement, direct old and new RPC permissions, real game creation, direct
-chat/comment gates, legacy Legends and non-game Friends behavior, no mandatory
-phone, and revocation after unlink. It never uses the hosted database.
+chat/comment gates, legacy Legends and non-game Friends behavior, no phone requirement, and revocation after unlink. It never uses the hosted database.
 
 community-policy-browser.mjs serves exact local account and game-page entry DOM,
 using a synthetic account/response fixture and denying remote requests. It

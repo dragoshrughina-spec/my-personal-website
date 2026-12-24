@@ -1,7 +1,7 @@
-// Admin account detail card for masked Telegram link status.
+// Admin account detail card for authorized Telegram profile metadata.
 // Never auto-fetches, never assumes client-side role authorization,
-// never displays telegramId or raw phone numbers, and has no reveal action.
-import { getLanguage } from './social-locale.js';
+// exposes only validated Telegram ID, username and linked date.
+import { getLanguage, LANGUAGE_KEY } from './social-locale.js';
 import {
   createTelegramClient,
   formatTelegramDate,
@@ -27,7 +27,11 @@ export function createAdminTelegramCard({
   lang = null,
   doc = globalThis.document,
 } = {}) {
-  const language = normalizeTelegramLang(lang || getLanguage());
+  let preferred = null;
+  try { preferred = globalThis.localStorage?.getItem(LANGUAGE_KEY); } catch {}
+  const defaultLanguage = preferred === 'ru' || preferred === 'en' ? preferred
+    : (/^ro(?:-|$)/i.test(globalThis.navigator?.language || '') ? 'ro' : getLanguage());
+  const language = normalizeTelegramLang(lang || defaultLanguage);
   const copy = telegramCopy(language).admin;
   const config = transport ? null : resolveTelegramConfig(client);
   const api = transport || createTelegramClient(config || {});
@@ -69,7 +73,7 @@ export function createAdminTelegramCard({
     checkButton.disabled = true;
   }
 
-  function renderMaskedDetails(link) {
+  function renderProfileDetails(link) {
     detailsBox.replaceChildren();
     if (!link) {
       detailsBox.hidden = true;
@@ -79,7 +83,7 @@ export function createAdminTelegramCard({
     const entries = [
       [copy.labelStatus, copy.linked],
       [copy.labelHandle, link.username ? '@' + link.username : copy.handleFallback],
-      [copy.labelPhone, link.phoneVerified && link.phoneMasked ? link.phoneMasked : copy.phoneFallback],
+      [copy.labelId, link.telegramId ?? copy.idFallback],
       [copy.labelLinkedAt, formatTelegramDate(link.linkedAt, language)],
     ];
     for (const [label, value] of entries) {
@@ -142,7 +146,7 @@ export function createAdminTelegramCard({
         checkButton.textContent = copy.refreshButton;
         if (result.link) {
           statusLine.textContent = result.enabled ? copy.linked : copy.linked + ' ' + copy.linkedDisabledHint;
-          renderMaskedDetails(result.link);
+          renderProfileDetails(result.link);
         } else {
           statusLine.textContent = result.enabled ? copy.notLinked : copy.notLinked + ' ' + copy.linkedDisabledHint;
           detailsBox.replaceChildren();

@@ -14,7 +14,7 @@ const request=(payload:unknown,token:string=tokenA,site=origin)=>new Request(end
 const asData=async(res:Response)=>({status:res.status,data:await res.json()});
 const linkedAt="2026-12-24T13:00:00.000Z";
 
-Deno.test("Telegram API entry: voluntary code flow, server identity, explicit phone scope, no full phone, one-time finish",async()=>{
+Deno.test("Telegram API entry: voluntary code flow, server identity, profile-only scope, contact claims discarded, one-time finish",async()=>{
   let pending:Record<string,unknown>|null=null,link:Record<string,unknown>|null=null;
   let expectedNonce="", expectedVerifier="", exchangeCount=0;
   const calls:Array<{name:string,args:Record<string,unknown>}>=[];
@@ -24,6 +24,7 @@ Deno.test("Telegram API entry: voluntary code flow, server identity, explicit ph
       calls.push({name,args});
       if(name==="telegram_link_status")return{link:args.p_actor===actorA?link:null};
       if(name==="telegram_link_start"){
+        assert.equal(args.p_phone,false);
         if(link&&!args.p_replace)throw new Failure("ALREADY_LINKED");
         pending={...args,claimed:false};return{expiresAt:linkedAt};
       }
@@ -37,9 +38,9 @@ Deno.test("Telegram API entry: voluntary code flow, server identity, explicit ph
         assert.equal(args.p_attempt,pending?.p_attempt);
         assert.equal(args.p_subject,"fixture-user");
         assert.equal(args.p_telegram_id,"987654321");
-        assert.ok(!("phone_number" in args));
-        link={telegramId:args.p_telegram_id,username:args.p_username,phoneMasked:args.p_phone_masked,
-          phoneVerified:args.p_phone_masked!==null,linkedAt,internalSubject:"fixture-never-return"};
+        assert.ok(!("phone_number" in args));assert.equal(args.p_phone_masked,null);
+        link={telegramId:args.p_telegram_id,username:args.p_username,linkedAt,
+          phoneMasked:"••••0123",phoneVerified:true,internalSubject:"fixture-never-return"};
         pending=null;return{link};
       }
       if(name==="telegram_link_unlink"){link=null;pending=null;return{link:null};}
@@ -59,13 +60,17 @@ Deno.test("Telegram API entry: voluntary code flow, server identity, explicit ph
   assert.equal((await handle(request({action:"status"},tokenA,"https://other.invalid"))).status,401);
   assert.equal((await handle(request({action:"status"},"fixture.bad.token"))).status,401);
   assert.deepEqual(await asData(await handle(request({action:"status"}))),{status:200,data:{ok:true,link:null,enabled:true}});
-  const run=async(phoneConsent:boolean,replace:boolean)=>{
-    const started=await asData(await handle(request({action:"start",phoneConsent,replace})));
+  const beforePhone=calls.length;
+  assert.equal((await asData(await handle(request({action:"start",phoneConsent:true})))).data.error,"INVALID");
+  assert.equal((await asData(await handle(request({action:"start",phoneConsent:"true"})))).data.error,"INVALID");
+  assert.equal(calls.length,beforePhone,"Phone scope rejected before touching link DB");
+  const run=async(replace:boolean)=>{
+    const started=await asData(await handle(request({action:"start",phoneConsent:false,replace})));
     assert.equal(started.status,200);const u=new URL(started.data.authorizationUrl);
     assert.equal(u.origin,TELEGRAM_ISSUER);assert.equal(u.pathname,"/auth");
     assert.equal(u.searchParams.get("response_type"),"code");assert.equal(u.searchParams.get("code_challenge_method"),"S256");
     assert.equal(u.searchParams.get("redirect_uri"),fixtureOAuth.redirectUri);
-    assert.equal(u.searchParams.get("scope"),phoneConsent?"openid profile phone":"openid profile");
+    assert.equal(u.searchParams.get("scope"),"openid profile");
     assert.ok(!u.href.includes(fixtureOAuth.clientSecret));
     assert.ok(pending);
     const p:Record<string,unknown>=pending;
@@ -79,19 +84,24 @@ Deno.test("Telegram API entry: voluntary code flow, server identity, explicit ph
     const response=await handle(request({action:"finish",code:"fixture-authorization-code",state}));
     assert.equal(response.headers.get("Cache-Control"),"no-store");
     const result=await asData(response);assert.equal(result.status,200);
-    assert.equal(result.data.link.phoneVerified,phoneConsent);assert.equal(result.data.link.phoneMasked,phoneConsent?"••••0123":null);
-    assert.equal(result.data.link.username,"fixture_name");assert.ok(!("internalSubject" in result.data.link));
+    assert.deepEqual(result.data.link,{username:"fixture_name",linkedAt});
     assert.equal((await asData(await handle(request({action:"finish",code:"fixture-authorization-code",state})))).data.error,"STATE_EXPIRED");
   };
-  await run(false,false);
+  await run(false);
   assert.equal((await asData(await handle(request({action:"start"})))).data.error,"ALREADY_LINKED");
-  await run(true,true);assert.equal(exchangeCount,2);
+  await run(true);assert.equal(exchangeCount,2);
+  // Even a hypothetically pre-existing consented state must never be exchanged.
+  const state="A".repeat(43);
+  pending={p_actor:actorA,p_attempt:actorA,p_state_digest:await stateDigest(state),p_nonce:"N".repeat(43),p_verifier:"C".repeat(43),p_phone:true,claimed:false};
+  assert.equal((await asData(await handle(request({action:"finish",code:"fixture-authorization-code",state})))).data.error,"INVALID");
+  assert.equal(exchangeCount,2);
+  assert.equal(calls.at(-1)?.name,"telegram_link_abort");
   assert.equal((await asData(await handle(request({action:"unlink"})))).status,400);
   assert.deepEqual(await asData(await handle(request({action:"unlink",confirm:true}))),{status:200,data:{ok:true,link:null,enabled:true}});
   assert.ok(calls.every(x=>!JSON.stringify(x.args).includes("+12025550123")));
 });
 
-Deno.test("OIDC JWT verifies a locally signed fixture, checks Telegram claims and optional consent",async()=>{
+Deno.test("OIDC JWT verifies a locally signed fixture, checks profile claims and ignores contact claims",async()=>{
   const pair=await generateKeyPair("RS256");
   const publicJwk=await exportJWK(pair.publicKey);publicJwk.kid="fixture-key";
   const keys=createLocalJWKSet({keys:[publicJwk]});
@@ -104,10 +114,9 @@ Deno.test("OIDC JWT verifies a locally signed fixture, checks Telegram claims an
       .setSubject("fixture-user").setIssuedAt(now).setExpirationTime(expiry).sign(pair.privateKey);
   const raw=await sign();
   const payload=await verifyTelegramToken(raw,fixtureOAuth.clientId,nonce,keys);
-  assert.deepEqual(telegramIdentity(payload,false),{subject:"fixture-user",telegramId:"987654321",username:"fixture_name",phoneMasked:null});
-  assert.equal(telegramIdentity(payload,true).phoneMasked,"••••0123");
-  assert.equal(telegramIdentity({...payload,phone_number_verified:false},true).phoneMasked,null);
-  assert.equal(telegramIdentity({sub:"fixture-user"},true).telegramId,null);
+  assert.deepEqual(telegramIdentity(payload),{subject:"fixture-user",telegramId:"987654321",username:"fixture_name"});
+  assert.equal(telegramIdentity({sub:"fixture-user"}).telegramId,null);
+  assert.ok(!("phoneMasked" in telegramIdentity(payload)));
   await assert.rejects(()=>verifyTelegramToken(raw,fixtureOAuth.clientId,"b".repeat(43),keys));
   await assert.rejects(async()=>verifyTelegramToken(await sign("987654321"),fixtureOAuth.clientId,nonce,keys));
   await assert.rejects(async()=>verifyTelegramToken(await sign(fixtureOAuth.clientId,undefined,now-60),fixtureOAuth.clientId,nonce,keys));
@@ -155,11 +164,12 @@ Deno.test("disabled link retains self status/unlink; admin requires verified act
     },
     exchange:async()=>{throw Error("must not exchange")},
   });
-  assert.equal((await asData(await handle(request({action:"start",phoneConsent:true})))).data.error,"DISABLED");
+  assert.equal((await asData(await handle(request({action:"start",phoneConsent:true})))).data.error,"INVALID");
+  assert.equal((await asData(await handle(request({action:"start"})))).data.error,"DISABLED");
   assert.equal((await asData(await handle(request({action:"status"})))).data.enabled,false);
   assert.equal((await asData(await handle(request({action:"admin-status",userId:actorB})))).status,401);
   const admin=await asData(await handle(request({action:"admin-status",userId:actorB},"fixture.owner.jwt")));
-  assert.equal(admin.status,200);assert.equal(admin.data.link.phoneMasked,"••••1234");assert.ok(!("neverExpose" in admin.data.link));
+  assert.equal(admin.status,200);assert.deepEqual(admin.data.link,{telegramId:"123",username:null,linkedAt});
   assert.equal((await handle(request({action:"unlink",confirm:true},"fixture.owner.jwt"))).status,401);
   assert.equal((await asData(await handle(request({action:"unlink",confirm:true})))).data.link,null);
   assert.ok(!calls.includes("telegram_link_start"));

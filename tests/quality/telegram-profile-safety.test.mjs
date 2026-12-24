@@ -181,41 +181,32 @@ test('initial link ignores legacy or injected consent controls and hidden phone 
   } finally {f.finish();}
 });
 
-test('linked phone verification requires its own explicit affirmative action, cancellation and ordinary replacement never opt in',async()=>{
+test('linked profile cannot start phone verification even from injected legacy controls; ordinary replacement is profile only',async()=>{
   const f=fixture();
   try {
     f.controller.setSession(session());f.runs[0].resolve(ready(LINK));await tick();
-    f.click('confirm-phone');
-    assert.equal(f.runs.length,1,'direct hidden submit must do nothing');
-    f.click('verify-phone');f.click('confirm-replace');f.click('cancel-phone');f.click('confirm-phone');
-    assert.equal(f.runs.length,1,'opening then cancelling must do nothing');
-    f.click('replace');
-    f.root.querySelector('[data-telegram-replace-phone]').checked=true;
-    f.click('confirm-phone');f.click('confirm-replace');f.click('confirm-replace');
-    assert.equal(f.runs.length,2,'ordinary replacement starts exactly once');
+    f.click('verify-phone');f.click('confirm-phone');
+    assert.equal(f.runs.length,1);
+    f.click('replace');f.root.querySelector('[data-telegram-replace-phone]').checked=true;
+    f.click('confirm-phone');assert.equal(f.runs.length,1);
+    f.click('confirm-replace');f.click('confirm-replace');
+    assert.equal(f.runs.length,2);
     assert.deepEqual(f.runs[1].request.params,{replace:true,phoneConsent:false});
     f.runs[1].resolve({ok:false,error:'UPSTREAM'});await tick();
-    f.click('verify-phone');f.click('confirm-phone');f.click('confirm-phone');
-    f.controller.setSession(session(USER,'refreshed'));
-    assert.equal(f.runs.length,3);
-    assert.deepEqual(f.runs[2].request.params,{replace:true,phoneConsent:true});
-    f.runs[2].resolve({ok:true,authorizationUrl:ORIGIN+'/synthetic',expiresAt:new Date(Date.now()+1000).toISOString()});await tick();
-    assert.equal(f.navigations.length,1,'one explicit phone confirmation navigates once');
+    f.click('verify-phone');f.click('confirm-phone');assert.equal(f.runs.length,2);
   } finally {f.finish();}
 });
 
-test('switching account cancels an open phone confirmation; a new linked actor needs fresh explicit choice',async()=>{
+test('switching account cancels an open replacement confirmation',async()=>{
   const f=fixture();
   try {
     f.controller.setSession(session());f.runs[0].resolve(ready(LINK));await tick();
-    f.click('verify-phone');
-    f.controller.setSession(session(otherUser,'other'));
-    f.click('confirm-phone');assert.equal(f.runs.length,2);
+    f.click('replace');f.controller.setSession(session(otherUser,'other'));
+    f.click('confirm-replace');f.click('confirm-phone');assert.equal(f.runs.length,2);
     f.runs[1].resolve(ready(LINK));await tick();
-    f.click('confirm-phone');assert.equal(f.runs.length,2);
-    f.click('verify-phone');f.click('confirm-phone');
-    assert.equal(f.runs.length,3);
-    assert.deepEqual(f.runs[2].request,{token:'fixture.other',params:{replace:true,phoneConsent:true}});
+    f.click('confirm-replace');assert.equal(f.runs.length,2);
+    f.click('replace');f.click('confirm-replace');assert.equal(f.runs.length,3);
+    assert.deepEqual(f.runs[2].request,{token:'fixture.other',params:{replace:true,phoneConsent:false}});
     f.runs[2].resolve({ok:false,error:'UPSTREAM'});await tick();
   } finally {f.finish();}
 });

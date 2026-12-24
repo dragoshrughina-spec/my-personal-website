@@ -276,7 +276,7 @@ async function assertNoOverflow(page, label) {
   assert.ok(sw <= iw + 1, `Horizontal overflow on ${label}: ${sw} > ${iw}`);
 }
 
-async function assertNoLeakedSecrets(page, label, extraForbidden = []) {
+async function assertNoLeakedSecrets(page, label, extraForbidden = [], allowAdminId=false) {
   const snapshot = await page.evaluate(() => {
     const ls = {};
     const ss = {};
@@ -288,16 +288,18 @@ async function assertNoLeakedSecrets(page, label, extraForbidden = []) {
       const k = sessionStorage.key(i);
       ss[k] = sessionStorage.getItem(k);
     }
+    const outsideAdmin=document.documentElement.cloneNode(true);
+    outsideAdmin.querySelectorAll('[data-admin-telegram]').forEach(node=>node.remove());
     return {
-      html: document.documentElement.outerHTML,
+      html: document.documentElement.outerHTML,outsideAdmin:outsideAdmin.outerHTML,
       href: location.href,
       ls: JSON.stringify(ls),
       ss: JSON.stringify(ss),
     };
   });
-  const forbidden = [SYNTH_TG_ID, SYNTH_RAW_PHONE, SYNTH_CODE, SYNTH_STATE, 'oauth.telegram.org', ...extraForbidden];
+  const forbidden = [SYNTH_TG_ID,SYNTH_RAW_PHONE,SYNTH_MASKED_PHONE,SYNTH_CODE,SYNTH_STATE,'oauth.telegram.org',...extraForbidden];
   for (const needle of forbidden) {
-    assert.ok(!snapshot.html.includes(needle), `${label}: DOM leaked ${needle}`);
+    assert.ok(!(allowAdminId&&needle===SYNTH_TG_ID?snapshot.outsideAdmin:snapshot.html).includes(needle), `${label}: DOM leaked ${needle}`);
     assert.ok(!snapshot.href.includes(needle), `${label}: URL leaked ${needle}`);
     assert.ok(!snapshot.ls.includes(needle), `${label}: localStorage leaked ${needle}`);
     assert.ok(!snapshot.ss.includes(needle), `${label}: sessionStorage leaked ${needle}`);
@@ -305,7 +307,7 @@ async function assertNoLeakedSecrets(page, label, extraForbidden = []) {
 }
 
 async function captureCard(card, name) {
-  const dir=process.env.DSV_PHONE_UI_SCREENSHOT_DIR;
+  const dir=process.env.DSV_TELEGRAM_SCREENSHOT_DIR;
   if(!dir)return;
   await mkdir(dir,{recursive:true});
   await card.screenshot({path:resolve(dir,name+'.png'),animations:'disabled',scale:'css'});
@@ -477,16 +479,16 @@ try {
     const linkBtn = tgCard.locator('[data-telegram-link]');
     await linkBtn.waitFor();
     assert.equal(await tgCard.locator('input[type=checkbox]').count(),0,'No phone checkbox on the initial flow');
-    assert.equal(await tgCard.locator('[data-telegram-verify-phone]').isVisible(),false,'Phone verification only belongs to a linked profile');
+    assert.equal(await tgCard.locator('[data-telegram-verify-phone],[data-telegram-confirm-phone],[data-telegram-phone]').count(),0,'No phone controls or rows anywhere');
     const langSelect=tgCard.locator('[data-telegram-lang]');
-    for (const [lang,phrase] of [['ru','Номер телефона не запрашивается'],['en','phone number is not requested'],['ro','Numărul de telefon nu este solicitat']]) {
+    for (const [lang,phrase] of [['ru','данные вашего профиля'],['en','profile data'],['ro','datele profilului']]) {
       await langSelect.selectOption(lang);
       await tgCard.locator('[data-telegram-copy="profileDataNote"]').filter({hasText:phrase}).waitFor();
       for(const width of [320,390,1280]){
         await page.setViewportSize({width,height:850});
         await assertReadablePrivacy(tgCard,lang);
         await assertNoOverflow(page,'unlinked-privacy-'+lang+'-'+width);
-        if(lang==='ru'&&[390,1280].includes(width))await captureCard(tgCard,'telegram-unlinked-ru-'+width);
+        if(lang==='ru')await captureCard(tgCard,'telegram-profile-only-unlinked-ru-'+width);
         if(width===390){
           // The actual URL emitted by the account UI must load the same
           // language's source legal page, not merely match a string.
@@ -521,7 +523,7 @@ try {
     assert.equal(telegramRequests.at(-1).body.replace, false);
 
     // Even Telegram's valid origin must be rejected if its response tries
-    // requesting phone scope without the separate explicit opt-in.
+    // requesting phone scope. No client opt-in exists.
     startUrlToReturn = VALID_PHONE_AUTH_URL;
     await tgCard.locator('[data-telegram-retry]').click();
     await linkBtn.click();
@@ -547,12 +549,9 @@ try {
     // 2b) Callback scrub BEFORE network & before external resources + Finish + Masked display + Zero leaks
     telegramRequests.length = 0;
     externalRequests.length = 0;
-    let pendingPhoneConsent = false;
     let linkedRecord = {
       telegramId: SYNTH_TG_ID,
       username: 'alice_tg',
-      phoneVerified: false,
-      phoneMasked: null,
       linkedAt: '2026-12-24T13:00:00Z',
     };
     telegramApiHandler = async req => {
@@ -562,15 +561,14 @@ try {
         assert.equal(req.headers.authorization, 'Bearer synth.jwt.' + USER_A);
         assert.equal(req.headers.apikey, 'pk_synthetic_local_test');
         assert.equal(req.search, '');
-        linkedRecord={...linkedRecord,phoneVerified:pendingPhoneConsent,phoneMasked:pendingPhoneConsent?SYNTH_MASKED_PHONE:null};
         return { status: 200, body: { ok: true, enabled: true, link: linkedRecord } };
       }
       if (req.body.action === 'status') {
         return { status: 200, body: { ok: true, enabled: true, link: linkedRecord } };
       }
       if (req.body.action === 'start') {
-        pendingPhoneConsent=req.body.phoneConsent===true;
-        return { status: 200, body: { ok: true, authorizationUrl: pendingPhoneConsent?VALID_PHONE_AUTH_URL:VALID_AUTH_URL, expiresAt: new Date(Date.now() + 300000).toISOString() } };
+        assert.equal(req.body.phoneConsent,false);
+        return { status: 200, body: { ok: true, authorizationUrl: VALID_AUTH_URL, expiresAt: new Date(Date.now() + 300000).toISOString() } };
       }
       if (req.body.action === 'unlink') {
         assert.equal(req.body.confirm, true);
@@ -582,7 +580,6 @@ try {
 
     await page.goto(`${origin}/account.html?telegram=callback&code=${SYNTH_CODE}&state=${SYNTH_STATE}`);
     await tgCard.locator('[data-telegram-handle]').filter({ hasText: '@alice_tg' }).waitFor();
-    await tgCard.locator('[data-telegram-phone]').filter({ hasText: 'Не передан' }).waitFor();
     await tgCard.locator('[data-telegram-feedback]').filter({ hasText: 'успешно привязан' }).waitFor();
 
     // Verify URL scrub occurred BEFORE any fetch and before external font request!
@@ -602,62 +599,18 @@ try {
     assert.ok(!consoleLogs.join('\n').includes(SYNTH_STATE), 'Console leaked state');
     assert.ok(!consoleLogs.join('\n').includes(SYNTH_TG_ID), 'Console leaked telegramId');
 
-    // Separate, optional phone verification in the already linked settings.
-    const phoneBtn=tgCard.locator('[data-telegram-verify-phone]');
-    const phonePanel=tgCard.locator('[data-telegram-confirm="phone"]');
-    await phoneBtn.waitFor();
-    await captureCard(tgCard,'telegram-linked-settings-ru-390');
-    const beforePhoneCalls=telegramRequests.length;
-    await phoneBtn.click();
-    await phonePanel.waitFor();
-    assert.equal(telegramRequests.length,beforePhoneCalls,'Opening phone panel does not authorize anything');
-    for(const [lang,phrase] of [['ru','Полный номер не хранится'],['en','full number is never stored'],['ro','Numărul complet nu este stocat']]){
+    // Linked profile still has no contact number row or confirmation action.
+    assert.equal(await tgCard.locator('[data-telegram-verify-phone],[data-telegram-confirm-phone],[data-telegram-phone]').count(),0);
+    for(const lang of ['ru','en','ro']){
       await tgCard.locator('[data-telegram-lang]').selectOption(lang);
-      await phonePanel.locator('[data-telegram-copy="phoneConfirmCopy"]').filter({hasText:phrase}).waitFor();
-      assert.ok(await phonePanel.locator('[data-telegram-copy="phoneConfirmReplacement"]').isVisible());
       for(const width of [320,390,1280]){
         await page.setViewportSize({width,height:850});
-        await assertNoOverflow(page,'optional-phone-'+lang+'-'+width);
+        await assertNoOverflow(page,'linked-profile-'+lang+'-'+width);
+        if(lang==='ru'&&[390,1280].includes(width))await captureCard(tgCard,'telegram-profile-only-linked-ru-'+width);
       }
     }
     await tgCard.locator('[data-telegram-lang]').selectOption('ru');
     await page.setViewportSize({width:390,height:850});
-    await captureCard(tgCard,'telegram-optional-phone-confirm-ru-390');
-    await page.keyboard.press('Escape');
-    await phonePanel.waitFor({state:'hidden'});
-    assert.equal(telegramRequests.length,beforePhoneCalls);
-    assert.equal(await phoneBtn.evaluate(el=>document.activeElement===el),true);
-    await phoneBtn.click();await phonePanel.waitFor();
-    await tgCard.locator('[data-telegram-cancel-phone]').click();
-    await phonePanel.waitFor({state:'hidden'});
-    assert.equal(telegramRequests.length,beforePhoneCalls,'Cancelling without affirmative consent sends nothing');
-
-    async function authorizePhone(){
-      await phoneBtn.click();await phonePanel.waitFor();
-      navAttempts.length=0;
-      await Promise.all([page.waitForResponse(res=>res.url().startsWith('https://oauth.telegram.org/')&&res.status()===204),
-        tgCard.locator('[data-telegram-confirm-phone]').click()]);
-      assert.equal(telegramRequests.at(-1).body.phoneConsent,true);
-      assert.equal(telegramRequests.at(-1).body.replace,true);
-      assert.equal(navAttempts.length,1);
-      assert.equal(navAttempts[0],VALID_PHONE_AUTH_URL);
-    }
-
-    // Refusal of Telegram authorization itself leaves the previous link alone.
-    await authorizePhone();
-    telegramRequests.length=0;
-    await page.goto(origin+'/account.html?telegram=callback&error=access_denied');
-    await tgCard.locator('[data-telegram-handle]').filter({hasText:'@alice_tg'}).waitFor();
-    await tgCard.locator('[data-telegram-phone]').filter({hasText:'Не передан'}).waitFor();
-    await tgCard.locator('[data-telegram-feedback]').filter({hasText:'отменена'}).waitFor();
-    assert.equal(telegramRequests.filter(r=>r.body.action==='finish').length,0);
-
-    // A later explicit choice is the only way to request/receive masked data.
-    await authorizePhone();
-    await page.goto(origin+'/account.html?telegram=callback&code='+SYNTH_CODE+'&state='+SYNTH_STATE);
-    await tgCard.locator('[data-telegram-phone]').filter({hasText:SYNTH_MASKED_PHONE}).waitFor();
-    await phoneBtn.filter({hasText:'Обновить подтверждение номера'}).waitFor();
-    await assertNoLeakedSecrets(page,'optional-phone-masked');
 
     // 2c) Explicit Replace confirmation + Escape keyboard cancel + Explicit Replace submit
     const replaceBtn = tgCard.locator('[data-telegram-replace]');
@@ -690,17 +643,16 @@ try {
     await tgCard.locator('[data-telegram-handle]').filter({ hasText: '@alice_tg' }).waitFor();
     await tgCard.locator('[data-telegram-feedback]').filter({ hasText: 'отменена' }).waitFor();
     assert.equal(telegramRequests.filter(r => r.body.action === 'finish').length, 0, 'Denied callback must never call finish');
-    await tgCard.locator('[data-telegram-phone]').filter({hasText:SYNTH_MASKED_PHONE}).waitFor();
     await assertNoLeakedSecrets(page, 'denied-callback', ['DO_NOT_LEAK_DESC']);
 
-    // A successful ordinary replacement removes the old verified phone mask.
+    // A successful ordinary replacement still uses only profile scope.
     await replaceBtn.click();await replacePanel.waitFor();
     await Promise.all([page.waitForRequest(req=>req.url().startsWith('https://oauth.telegram.org/')),
       tgCard.locator('[data-telegram-confirm-replace]').click()]);
     assert.equal(telegramRequests.at(-1).body.phoneConsent,false);
     assert.equal(telegramRequests.at(-1).body.replace,true);
     await page.goto(origin+'/account.html?telegram=callback&code='+SYNTH_CODE+'&state='+SYNTH_STATE);
-    await tgCard.locator('[data-telegram-phone]').filter({hasText:'Не передан'}).waitFor();
+    await tgCard.locator('[data-telegram-handle]').filter({hasText:'@alice_tg'}).waitFor();
 
     // 2e) STATE_EXPIRED callback preserves existing link and never resends old code
     telegramRequests.length = 0;
@@ -776,7 +728,7 @@ try {
     await page.locator('#guestAccountCard').waitFor();
     assert.equal(await tgCard.isHidden(), true);
     assert.equal(await tgCard.locator('[data-telegram-handle]').textContent(), '');
-    assert.equal(await tgCard.locator('[data-telegram-phone]').textContent(), '');
+    assert.equal(await tgCard.locator('[data-telegram-phone]').count(),0);
 
     // 2h) Signed-out callback: URL scrubbed, ZERO finish call, friendly guest notice.
     initialUid = null;
@@ -810,7 +762,7 @@ try {
     assert.deepEqual(pageErrors, []);
     await ctx.close();
   }
-  console.log('PASS normal phone-free link/replace, readable RU/EN/RO privacy note, separate optional confirmation/cancel/masked status, allowlist, scrub, stale actor, signout, zero leaks');
+  console.log('PASS profile-only link/replace, readable RU/EN/RO privacy note, no phone controls/rows/scopes, allowlist, scrub, stale actor, signout, zero leaks');
 
   // Combined staged authorization: a real verified-account acceptance screen
   // and the real Telegram profile card consume the same synthetic server state.
@@ -841,7 +793,7 @@ try {
       }
       if(req.body.action==='finish'){
         assert.equal(req.body.code,SYNTH_CODE);assert.equal(req.body.state,SYNTH_STATE);
-        record={telegramId:null,username:'fixture_tg',phoneVerified:false,phoneMasked:null,linkedAt:'2026-12-24T14:01:00Z'};
+        record={username:'fixture_tg',linkedAt:'2026-12-24T14:01:00Z'};
         return {status:200,body:{ok:true,enabled:true,link:record}};
       }
       if(req.body.action==='unlink'){
@@ -883,7 +835,7 @@ try {
     await page.goto(origin+'/account.html?telegram=callback&code='+SYNTH_CODE+'&state='+SYNTH_STATE);
     await card.locator('[role=status]').filter({hasText:'Telegram привязан'}).waitFor();
     assert.equal(acceptedCalls,1);assert.ok(await form.isHidden());
-    await tg.locator('[data-telegram-phone]').filter({hasText:'Не передан'}).waitFor();
+    assert.equal(await tg.locator('[data-telegram-phone],[data-telegram-verify-phone]').count(),0);
     await page.goto(origin+'/tic-tac-toe.html');await page.locator('main[data-policy-game]').waitFor();
     await page.goto(origin+'/account.html');await tg.locator('[data-telegram-unlink]').waitFor();
     await tg.locator('[data-telegram-unlink]').click();
@@ -900,10 +852,10 @@ try {
   }
   console.log('PASS combined enabled policy: RU/EN/RO, terms acknowledged once, Telegram link without phone opens game, unlink closes game but preserves account and catalog');
 
-  // 3) Admin account detail: explicit request only, server-denied, masked-only (no telegramId, no raw phone, no reveal), stale target switch & signout cleanup
-  for (const width of [390, 1280]) {
+  // 3) Admin profile card: explicit server-authorized ID/username/date, no contact data, stale target switch & signout cleanup
+  for (const [width,locale,lang] of [[320,'ru-RU','ru'],[390,'ru-RU','ru'],[1280,'ru-RU','ru'],[390,'en-US','en'],[390,'ro-RO','ro']]) {
     telegramRequests.length = 0;
-    const ctx = await browser.newContext({ locale: 'ru-RU', viewport: { width, height: 850 }, serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ locale, viewport: { width, height: 850 }, serviceWorkers: 'block' });
     await ctx.route('**/*', route => {
       const url = route.request().url();
       if (url.startsWith('https://fonts.googleapis.com/')) return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
@@ -973,33 +925,36 @@ try {
     await page.locator('#accountsList li').first().locator('button').click();
     const adminTg = page.locator('[data-admin-telegram]');
     await adminTg.waitFor();
+    assert.equal(await adminTg.getAttribute('lang'),lang);
+    const words={ru:{denied:'отклонил',loading:'Запрашиваем'},en:{denied:'Access denied',loading:'Checking'},ro:{denied:'Acces respins',loading:'Se verifică'}}[lang];
 
     // Opening account detail MUST NOT auto-fetch admin-status!
     assert.equal(telegramRequests.length, 0, 'Admin account detail must not auto-request Telegram status');
 
     // Explicit click -> UNAUTHORIZED denied state (no data leaked).
     await adminTg.locator('[data-admin-telegram-check]').click();
-    await adminTg.locator('[data-admin-telegram-status]').filter({ hasText: 'отклонил' }).waitFor();
+    await adminTg.locator('[data-admin-telegram-status]').filter({ hasText: words.denied }).waitFor();
     assert.equal(await adminTg.locator('[data-admin-telegram-result]').isHidden(), true);
     assert.equal(telegramRequests.length, 1);
     assert.equal(telegramRequests[0].body.userId, USER_A);
 
-    // Explicit click -> authorized masked response (shows @alice_tg and masked phone, NEVER telegramId or reveal button).
+    // Explicit click -> authorized ID/username/date only, even if an unexpected legacy contact field is returned.
     adminMode = 'ok';
     await adminTg.locator('[data-admin-telegram-check]').click();
     await adminTg.locator('[data-admin-telegram-result]').filter({ hasText: '@alice_tg' }).waitFor();
     const resultText = await adminTg.locator('[data-admin-telegram-result]').textContent();
     assert.ok(resultText.includes('@alice_tg'));
-    assert.ok(resultText.includes(SYNTH_MASKED_PHONE));
-    assert.ok(!resultText.includes(SYNTH_TG_ID), 'Admin card must never show telegramId');
+    assert.ok(!resultText.includes(SYNTH_MASKED_PHONE));
+    assert.ok(resultText.includes(SYNTH_TG_ID), 'Authorized admin card shows the validated numeric Telegram ID');
     assert.ok(!/reveal|показать номер/i.test(await adminTg.textContent() || ''), 'Admin card must not have a reveal control');
-    await assertNoLeakedSecrets(page, `admin-masked-${width}`);
+    await assertNoLeakedSecrets(page, `admin-profile-${width}-${lang}`, [], true);
+    if(lang==='ru')await captureCard(adminTg,'telegram-admin-profile-only-ru-'+width);
     await assertNoOverflow(page, `admin-${width}`);
 
     // Stale admin response discarded when switching to User B card.
     adminMode = 'delayed';
     await adminTg.locator('[data-admin-telegram-check]').click();
-    await adminTg.locator('[data-admin-telegram-status]').filter({ hasText: 'Запрашиваем' }).waitFor();
+    await adminTg.locator('[data-admin-telegram-status]').filter({ hasText: words.loading }).waitFor();
     await page.locator('#accountsList li').nth(1).locator('button').click();
     await page.locator('#accountProfile').filter({ hasText: '@bob_tg_test' }).waitFor();
     assert.ok(releaseStaleAdmin, 'Expected delayed admin request');
@@ -1015,7 +970,7 @@ try {
     assert.deepEqual(pageErrors, []);
     await ctx.close();
   }
-  console.log('PASS admin explicit-only request, denied/masked/no-reveal, stale target switch, signout cleanup at 390/1280');
+  console.log('PASS admin profile-only ID/username/date, denied/explicit authorization, no phone, stale target switch, signout cleanup RU/EN/RO');
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));

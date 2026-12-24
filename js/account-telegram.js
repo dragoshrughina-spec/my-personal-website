@@ -1,5 +1,5 @@
 // Authenticated My Profile Telegram identity-link card.
-// Optional for registration, not a login method, phone consent separate & unchecked,
+// Optional for registration, not a login method; profile identity only,
 // zero secrets/IDs/raw phones in DOM, storage, or console.
 import { policyTestHarness } from './policy-state.js';
 import { getLanguage, LANGUAGE_EVENT, LANGUAGE_KEY } from './social-locale.js';
@@ -54,22 +54,17 @@ export function bindAccountTelegram(
   const feedbackLine = root.querySelector('[data-telegram-feedback]');
   const detailsList = root.querySelector('[data-telegram-details]');
   const handleValue = root.querySelector('[data-telegram-handle]');
-  const phoneValue = root.querySelector('[data-telegram-phone]');
   const linkedAtValue = root.querySelector('[data-telegram-linked-at]');
   const linkPanel = root.querySelector('[data-telegram-link-panel]');
   const privacyLink = root.querySelector('[data-telegram-privacy-link]');
   const linkButton = root.querySelector('[data-telegram-link]');
   const linkedActions = root.querySelector('[data-telegram-linked-actions]');
   const replaceButton = root.querySelector('[data-telegram-replace]');
-  const phoneButton = root.querySelector('[data-telegram-verify-phone]');
   const unlinkButton = root.querySelector('[data-telegram-unlink]');
   const retryButton = root.querySelector('[data-telegram-retry]');
   const replaceConfirmPanel = root.querySelector('[data-telegram-confirm="replace"]');
   const replaceConfirmSubmit = root.querySelector('[data-telegram-confirm-replace]');
   const replaceConfirmCancel = root.querySelector('[data-telegram-cancel-replace]');
-  const phoneConfirmPanel = root.querySelector('[data-telegram-confirm="phone"]');
-  const phoneConfirmSubmit = root.querySelector('[data-telegram-confirm-phone]');
-  const phoneConfirmCancel = root.querySelector('[data-telegram-cancel-phone]');
   const unlinkConfirmPanel = root.querySelector('[data-telegram-confirm="unlink"]');
   const unlinkConfirmSubmit = root.querySelector('[data-telegram-confirm-unlink]');
   const unlinkConfirmCancel = root.querySelector('[data-telegram-cancel-unlink]');
@@ -83,7 +78,7 @@ export function bindAccountTelegram(
   let phase = 'idle'; // idle | loading | ready | disabled | redirecting | finishing | unlinking | expired | error
   let enabled = false;
   let link = null;
-  let confirmMode = null; // null | 'replace' | 'phone' | 'unlink'
+  let confirmMode = null; // null | 'replace' | 'unlink'
   let feedbackKind = null; // null | 'success' | 'error'
   let feedbackCode = null;
   let pendingTimer = null;
@@ -107,7 +102,6 @@ export function bindAccountTelegram(
     feedbackKind = null;
     feedbackCode = null;
     if (handleValue) handleValue.textContent = '';
-    if (phoneValue) phoneValue.textContent = '';
     if (linkedAtValue) linkedAtValue.textContent = '';
     if (statusLine) statusLine.textContent = '';
     if (feedbackLine) {
@@ -238,18 +232,11 @@ export function bindAccountTelegram(
       if (handleValue) {
         handleValue.textContent = link.username ? '@' + link.username : copy.handleFallback;
       }
-      if (phoneValue) {
-        phoneValue.textContent =
-          link.phoneVerified && link.phoneMasked
-            ? link.phoneMasked + copy.phoneVerifiedSuffix
-            : copy.phoneNotShared;
-      }
       if (linkedAtValue) {
         linkedAtValue.textContent = formatTelegramDate(link.linkedAt, language);
       }
     } else {
       if (handleValue) handleValue.textContent = '';
-      if (phoneValue) phoneValue.textContent = '';
       if (linkedAtValue) linkedAtValue.textContent = '';
     }
 
@@ -266,11 +253,6 @@ export function bindAccountTelegram(
       replaceButton.hidden = !enabled;
       replaceButton.disabled = busy || !enabled;
     }
-    if (phoneButton) {
-      phoneButton.hidden = !enabled;
-      phoneButton.disabled = !showLinkedActions || !enabled;
-      phoneButton.textContent = link?.phoneVerified ? copy.phoneUpdateButton : copy.phoneVerifyButton;
-    }
     if (unlinkButton) {
       unlinkButton.hidden = !link;
       unlinkButton.disabled = busy || !link;
@@ -280,11 +262,6 @@ export function bindAccountTelegram(
     if (replaceConfirmPanel) replaceConfirmPanel.hidden = !showReplaceConfirm;
     if (replaceConfirmSubmit) replaceConfirmSubmit.disabled = busy || !showReplaceConfirm;
     if (replaceConfirmCancel) replaceConfirmCancel.disabled = busy;
-
-    const showPhoneConfirm = Boolean(link) && enabled && confirmMode === 'phone';
-    if (phoneConfirmPanel) phoneConfirmPanel.hidden = !showPhoneConfirm;
-    if (phoneConfirmSubmit) phoneConfirmSubmit.disabled = busy || !showPhoneConfirm;
-    if (phoneConfirmCancel) phoneConfirmCancel.disabled = busy;
 
     const showUnlinkConfirm = Boolean(link) && confirmMode === 'unlink';
     if (unlinkConfirmPanel) unlinkConfirmPanel.hidden = !showUnlinkConfirm;
@@ -430,14 +407,11 @@ export function bindAccountTelegram(
     if (destroyed || !session?.user?.id || !api.configured || !enabled || operationBusy()) return;
     if (mode === 'link') {
       if (link || confirmMode !== null || !['ready', 'expired', 'error'].includes(phase)) return;
-    } else if (!link || !['replace', 'phone'].includes(mode) || confirmMode !== mode) {
+    } else if (!link || mode !== 'replace' || confirmMode !== mode) {
       return;
     }
-    // Ordinary linking and ordinary replacement never request phone scope.
-    // Only a separate affirmative confirmation for a currently linked actor
-    // can request phone consent; no checkbox or general-terms state is read.
-    const replace = mode !== 'link';
-    const phoneConsent = mode === 'phone';
+    // Profile-only authorization, including ordinary replacement.
+    const replace = mode === 'replace';
     const currentSession = session;
     const actorId = currentSession.user.id;
     const epoch = ++generation;
@@ -450,7 +424,7 @@ export function bindAccountTelegram(
 
     const result = await api.request('start', {
       token: currentSession.access_token,
-      params: { phoneConsent, replace },
+      params: { phoneConsent: false, replace },
     });
     if (!isCurrent(epoch, actorId)) return;
 
@@ -594,7 +568,6 @@ export function bindAccountTelegram(
 
   const confirmationButtons = {
     replace: [replaceButton, replaceConfirmSubmit],
-    phone: [phoneButton, phoneConfirmSubmit],
     unlink: [unlinkButton, unlinkConfirmSubmit],
   };
 
@@ -619,9 +592,6 @@ export function bindAccountTelegram(
   replaceButton?.addEventListener('click', () => openConfirmation('replace'));
   replaceConfirmSubmit?.addEventListener('click', () => { void startLinking('replace'); });
   replaceConfirmCancel?.addEventListener('click', () => cancelConfirmation('replace'));
-  phoneButton?.addEventListener('click', () => openConfirmation('phone'));
-  phoneConfirmSubmit?.addEventListener('click', () => { void startLinking('phone'); });
-  phoneConfirmCancel?.addEventListener('click', () => cancelConfirmation('phone'));
   unlinkButton?.addEventListener('click', () => openConfirmation('unlink'));
   unlinkConfirmSubmit?.addEventListener('click', () => { void confirmUnlink(); });
   unlinkConfirmCancel?.addEventListener('click', () => cancelConfirmation('unlink'));

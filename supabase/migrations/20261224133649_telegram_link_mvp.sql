@@ -1,5 +1,6 @@
 -- Telegram is an optional, separate identity link. Never an authentication provider.
--- Full phone numbers and Telegram access/refresh/ID tokens are deliberately not persisted.
+-- Profile identity only: no phone scope, contact data or Telegram access/refresh/ID tokens.
+-- Nullable former phone fields remain for compatibility, but must always be NULL.
 begin;
 
 create table private_community.telegram_links (
@@ -11,8 +12,7 @@ create table private_community.telegram_links (
   phone_consent_at timestamptz,
   phone_verified_at timestamptz,
   linked_at timestamptz not null default statement_timestamp(),
-  check ((phone_masked is null and phone_verified_at is null) or
-         (phone_masked is not null and phone_verified_at is not null and phone_consent_at is not null))
+  check (phone_masked is null and phone_consent_at is null and phone_verified_at is null)
 );
 
 -- One pending attempt per account; choosing replace never modifies the old link
@@ -23,7 +23,7 @@ create table private_community.telegram_link_attempts (
   state_digest text not null unique check (state_digest ~ '^[0-9a-f]{64}$'),
   nonce text not null check (nonce ~ '^[A-Za-z0-9_-]{43}$'),
   code_verifier text not null check (code_verifier ~ '^[A-Za-z0-9_-]{43}$'),
-  want_phone boolean not null,
+  want_phone boolean not null check (want_phone is false),
   replace_existing boolean not null,
   claimed boolean not null default false,
   created_at timestamptz not null,
@@ -40,7 +40,7 @@ revoke all on private_community.telegram_links, private_community.telegram_link_
 -- It is intentionally NOT granted to any existing role.
 insert into private_community.community_permissions(permission_id,label,description,category,available)
 values ('accounts.telegram.read','Просмотр привязки Telegram',
-  'Только подтверждённый статус привязки и маска номера. Полный номер не хранится.','accounts',true)
+  'Статус привязки, Telegram ID, username (если получен) и дата.','accounts',true)
 on conflict (permission_id) do nothing;
 
 create function private_community.telegram_eligible(p_actor uuid) returns boolean
@@ -54,7 +54,7 @@ $$;
 
 -- Future full-participation gate predicate. Actor must be obtained by the
 -- calling trusted RPC from auth.uid()/verified server identity, never UI data.
--- Deliberately independent of optional username, numeric profile ID and phone.
+-- Deliberately independent of optional username and numeric profile ID.
 create function private_community.telegram_link_active(p_actor uuid) returns boolean
 language sql stable security definer set search_path='' as $$
   select private_community.telegram_eligible(p_actor)
@@ -64,7 +64,7 @@ $$;
 create function private_community.telegram_link_card(p_actor uuid) returns jsonb
 language sql stable security definer set search_path='' as $$
   select jsonb_build_object('telegramId',telegram_id,'username',username,
-    'phoneVerified',phone_verified_at is not null,'phoneMasked',phone_masked,'linkedAt',linked_at)
+    'linkedAt',linked_at)
   from private_community.telegram_links where user_id=p_actor;
 $$;
 
@@ -95,7 +95,7 @@ language plpgsql security definer set search_path='' as $$
 declare t timestamptz:=clock_timestamp();
 begin
   if not private_community.telegram_eligible(p_actor) then raise exception 'NOT_ELIGIBLE'; end if;
-  if p_attempt is null or p_phone is null or p_replace is null
+  if p_attempt is null or p_phone is distinct from false or p_replace is null
     or coalesce(p_state_digest,'') !~ '^[0-9a-f]{64}$'
     or coalesce(p_nonce,'') !~ '^[A-Za-z0-9_-]{43}$'
     or coalesce(p_verifier,'') !~ '^[A-Za-z0-9_-]{43}$'
@@ -110,7 +110,7 @@ begin
     then raise exception 'RATE_LIMITED'; end if;
   insert into private_community.telegram_link_attempts
     (user_id,attempt_id,state_digest,nonce,code_verifier,want_phone,replace_existing,created_at,expires_at)
-  values (p_actor,p_attempt,p_state_digest,p_nonce,p_verifier,p_phone,p_replace,t,t+interval '5 minutes')
+  values (p_actor,p_attempt,p_state_digest,p_nonce,p_verifier,false,p_replace,t,t+interval '5 minutes')
   on conflict (user_id) do update set attempt_id=excluded.attempt_id,
     state_digest=excluded.state_digest,nonce=excluded.nonce,code_verifier=excluded.code_verifier,
     want_phone=excluded.want_phone,replace_existing=excluded.replace_existing,claimed=false,
@@ -127,7 +127,7 @@ begin
   perform private_community.telegram_actor_lock(p_actor);
   if not private_community.telegram_eligible(p_actor) then raise exception 'NOT_ELIGIBLE'; end if;
   update private_community.telegram_link_attempts set claimed=true
-    where user_id=p_actor and state_digest=p_state_digest and not claimed and expires_at>clock_timestamp()
+    where user_id=p_actor and state_digest=p_state_digest and not claimed and not want_phone and expires_at>clock_timestamp()
     returning * into a;
   if not found then raise exception 'STATE_EXPIRED'; end if;
   return jsonb_build_object('attemptId',a.attempt_id,'nonce',a.nonce,'verifier',a.code_verifier,
@@ -150,19 +150,17 @@ begin
   if coalesce(p_subject,'') !~ '^[A-Za-z0-9._~-]{1,255}$'
     or (p_telegram_id is not null and p_telegram_id !~ '^[1-9][0-9]{0,19}$')
     or (p_username is not null and p_username !~ '^[A-Za-z0-9_]{1,32}$')
-    or (p_phone_masked is not null and (not a.want_phone or p_phone_masked !~ '^••••[0-9]{4}$'))
+    or a.want_phone or p_phone_masked is not null
     then raise exception 'INVALID'; end if;
   if not a.replace_existing and exists(select 1 from private_community.telegram_links where user_id=p_actor)
     then raise exception 'ALREADY_LINKED'; end if;
   begin
     insert into private_community.telegram_links
-      (user_id,telegram_subject,telegram_id,username,phone_masked,phone_consent_at,phone_verified_at)
-    values (p_actor,p_subject,p_telegram_id,p_username,p_phone_masked,
-      case when a.want_phone then a.created_at end,
-      case when p_phone_masked is not null then clock_timestamp() end)
+      (user_id,telegram_subject,telegram_id,username)
+    values (p_actor,p_subject,p_telegram_id,p_username)
     on conflict (user_id) do update set telegram_subject=excluded.telegram_subject,
-      telegram_id=excluded.telegram_id,username=excluded.username,phone_masked=excluded.phone_masked,
-      phone_consent_at=excluded.phone_consent_at,phone_verified_at=excluded.phone_verified_at,
+      telegram_id=excluded.telegram_id,username=excluded.username,phone_masked=null,
+      phone_consent_at=null,phone_verified_at=null,
       linked_at=clock_timestamp();
   exception when unique_violation then
     -- No account ID or collision details leave this boundary; old link remains intact.

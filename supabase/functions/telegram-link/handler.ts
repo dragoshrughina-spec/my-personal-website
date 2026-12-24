@@ -20,18 +20,16 @@ export function rpcFailure(message:unknown):Failure {
 }
 const exact = (v:Record<string,unknown>, fields:string[]) => Object.keys(v).every(k=>fields.includes(k));
 const validDate=(v:unknown):v is string=>typeof v==="string" && v.length<=64 && Number.isFinite(Date.parse(v));
-function summarize(value:unknown) {
+function summarize(value:unknown,admin:boolean) {
   if(!object(value)||!Object.hasOwn(value,"link"))throw new Failure("UNAVAILABLE");
   const x=value.link;if(x===null)return null;
   if(!object(x) || !(x.telegramId===null||typeof x.telegramId==="string"&&/^[1-9][0-9]{0,19}$/.test(x.telegramId)) ||
     !(x.username===null||typeof x.username==="string"&&/^[A-Za-z0-9_]{1,32}$/.test(x.username)) ||
-    !(x.phoneMasked===null||typeof x.phoneMasked==="string"&&/^••••[0-9]{4}$/.test(x.phoneMasked)) ||
-    typeof x.phoneVerified!=="boolean" || x.phoneVerified!==(x.phoneMasked!==null) || !validDate(x.linkedAt)) {
-    throw new Failure("UNAVAILABLE");
-  }
-  // Explicit projection: even an unexpected RPC field cannot leak a subject,
-  // token, code verifier, full phone, or another user's metadata.
-  return {telegramId:x.telegramId,username:x.username,phoneVerified:x.phoneVerified,phoneMasked:x.phoneMasked,linkedAt:x.linkedAt};
+    !validDate(x.linkedAt)) throw new Failure("UNAVAILABLE");
+  // Only the authorized admin-status action receives the numeric ID. No
+  // provider subject, contact claims, mask, token or verifier can be returned.
+  return admin ? {telegramId:x.telegramId,username:x.username,linkedAt:x.linkedAt}
+    : {username:x.username,linkedAt:x.linkedAt};
 }
 
 export function createHandler(config:{origin:string|null;oauth:OAuth|null},deps:HandlerDeps) {
@@ -66,7 +64,7 @@ export function createHandler(config:{origin:string|null;oauth:OAuth|null},deps:
       const actor=await deps.identify(auth.slice(7),admin);
       if(!actor || (actor.kind==="firebase_owner"&&!admin) ||
         (actor.kind==="supabase_user"&&!UUID.test(actor.id)))throw new Failure("UNAUTHORIZED");
-      const status=(x:unknown)=>reply({ok:true,link:summarize(x),enabled:!!config.oauth});
+      const status=(x:unknown)=>reply({ok:true,link:summarize(x,admin),enabled:!!config.oauth});
       switch(body.action){
         case "status":
           if(!exact(body,["action"]))throw new Failure("INVALID");
@@ -80,16 +78,15 @@ export function createHandler(config:{origin:string|null;oauth:OAuth|null},deps:
           return status(await deps.rpc("telegram_link_unlink",{p_actor:actor.id}));
         case "start": {
           if(!exact(body,["action","phoneConsent","replace"]) ||
-            (Object.hasOwn(body,"phoneConsent")&&typeof body.phoneConsent!=="boolean") ||
+            (Object.hasOwn(body,"phoneConsent")&&body.phoneConsent!==false) ||
             (Object.hasOwn(body,"replace")&&typeof body.replace!=="boolean"))throw new Failure("INVALID");
           if(!config.oauth)throw new Failure("DISABLED");
           const state=randomToken(),nonce=randomToken(),verifier=randomToken();
-          const phoneConsent=body.phoneConsent===true;
           const result=await deps.rpc("telegram_link_start",{p_actor:actor.id,p_attempt:crypto.randomUUID(),
             p_state_digest:await stateDigest(state),p_nonce:nonce,p_verifier:verifier,
-            p_phone:phoneConsent,p_replace:body.replace===true});
+            p_phone:false,p_replace:body.replace===true});
           if(!object(result)||!validDate(result.expiresAt))throw new Failure("UNAVAILABLE");
-          const url=await authorizationUrl(config.oauth,state,nonce,verifier,phoneConsent);
+          const url=await authorizationUrl(config.oauth,state,nonce,verifier);
           return reply({ok:true,authorizationUrl:url,expiresAt:result.expiresAt});
         }
         case "finish": {
@@ -102,14 +99,16 @@ export function createHandler(config:{origin:string|null;oauth:OAuth|null},deps:
             typeof claim.nonce!=="string"||!B64URL43.test(claim.nonce)||typeof claim.verifier!=="string"||
             !B64URL43.test(claim.verifier)||typeof claim.phoneConsent!=="boolean")throw new Failure("UNAVAILABLE");
           try {
+            // An old consented attempt must never reach the provider.
+            if(claim.phoneConsent!==false)throw new Failure("INVALID");
             let identity;
             try {
               const verified=await deps.exchange(config.oauth,body.code,claim.verifier,claim.nonce);
-              identity=telegramIdentity(verified,claim.phoneConsent);
+              identity=telegramIdentity(verified);
             } catch { throw new Failure("UPSTREAM"); }
             return status(await deps.rpc("telegram_link_complete",{p_actor:actor.id,p_attempt:claim.attemptId,
               p_subject:identity.subject,p_telegram_id:identity.telegramId,p_username:identity.username,
-              p_phone_masked:identity.phoneMasked}));
+              p_phone_masked:null}));
           } catch (err) {
             // Never retry an OAuth code. Abort only the exact claimed attempt;
             // an intervening new start/unlink must not be deleted by late response.

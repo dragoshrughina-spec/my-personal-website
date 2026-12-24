@@ -58,26 +58,34 @@ public v2.
    Preview origin and callback for CORS/OAuth; authorization remains disabled
    until test activation is approved. Test login/registration on a synthetic
    confirmed test account; keep normal Supabase login and Telegram linking as
-   separate flows. No test accounts or real credentials are created in this plan.
+   separate flows. The phone-free staged migration supersedes the earlier
+   draft: verify the exact final migration SHA-256 and inspect migration
+   history before any approved install. If the older same-version migration
+   was ever applied, do not silently overwrite/reapply it; stop and obtain
+   approval for an additive, tested reconciliation based on actual Preview
+   state. No test accounts or real credentials are created in this plan.
 4. Authorize and enable Telegram only in Preview. If testing the full access
    gate, separately approve a test agreement version and digest for the fixture
    accounts; never enable an unapproved draft or carry test acceptances into
-   production. Owner supplies/manages any actual Telegram sign-in and optional
-   phone permission personally. The initial test leaves phone consent unchecked.
+   production. The owner supplies/manages any actual Telegram sign-in personally.
+   No phone UI, phone scope, request, verification or storage is included.
+   Reject direct requests for phone consent and confirm that unexpected phone
+   claims do not appear in records, API responses, browser or admin card.
 
 ## Acceptance sequence after separate authorization
 - Confirm account settings are reachable before accepting the new version.
 - Verify one explicit version acceptance for the verified account; sign-in,
   recovery, profile, guest browsing and privacy controls remain accessible.
-- Link Telegram with **no phone consent**. Confirm exact redirect back to the
-  test account, scrub, server status (no secret/raw phone leakage), and games
+- Link Telegram requesting **only openid profile**. Confirm exact redirect back to the
+  test account, scrub, server status (no secrets or phone information), and games
   and public chat become enabled only with current agreement and active link.
 - Check two controlled test accounts: ordinary Friends/comments need no Telegram,
-  Legends uses separate role rules, guest only reads; denial of optional phone
-  does not deny linking. Explicit replace/cancel/error/expiry must preserve
+  Legends uses separate role rules, guest only reads; no phone is needed or
+  requested. Explicit replace/cancel/error/expiry must preserve
   prior link, explicit unlink immediately denies new online/game/public-chat
   writes and preserves account, profile and accepted version.
-- Verify masked admin status only with the appropriate authorized Preview role,
+- Verify admin status (restricted Telegram ID, @username and link date only;
+  no phone or private OIDC subject) with the appropriate authorized Preview role,
   not a production Firebase owner. Verify account switching and duplicate
   auth-session events cannot mix identities or freeze busy phases.
 - Confirm actual native multiplayer endpoints deny direct RPC writes without

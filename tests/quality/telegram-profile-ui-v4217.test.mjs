@@ -68,9 +68,9 @@ test('validateTelegramAuthUrl strictly allowlists HTTPS Telegram OIDC /auth URLs
 });
 
 test('validateTelegramAuthUrl enforces the exact Edge redirect, PKCE, nonce, scopes, and singular parameters', () => {
-  assert.equal(validateTelegramAuthUrl(buildAuthUrl(true), {origin:ORIGIN,phoneConsent:true}),buildAuthUrl(true));
+  assert.equal(validateTelegramAuthUrl(buildAuthUrl(true), {origin:ORIGIN,phoneConsent:true}),null);
   assert.equal(validateTelegramAuthUrl(buildAuthUrl(true), {origin:ORIGIN}),null);
-  assert.equal(validateTelegramAuthUrl(VALID_AUTH_URL, {origin:ORIGIN,phoneConsent:true}),null);
+  assert.equal(validateTelegramAuthUrl(VALID_AUTH_URL, {origin:ORIGIN,phoneConsent:true}),VALID_AUTH_URL);
   for(const changes of [
     {redirect_uri:'https://other.invalid/account.html?telegram=callback'},
     {redirect_uri:ORIGIN+'/other.html?telegram=callback'},
@@ -88,81 +88,43 @@ test('validateTelegramAuthUrl enforces the exact Edge redirect, PKCE, nonce, sco
   assert.deepEqual(parseTelegramResponse('start',200,expired,{origin:ORIGIN}),{ok:false,error:'UNAVAILABLE'});
 });
 
-test('phone disclosure is separate from ordinary profile linking and has localized privacy copy',async()=>{
+test('profile-only linking has no phone controls and localized privacy copy',async()=>{
   const html=await readRepo('account.html');
   const card=html.slice(html.indexOf('id="accountTelegram"'),html.indexOf('id="accountSupport"'));
-  assert.doesNotMatch(card,/type="checkbox"|data-telegram-phone-consent|data-telegram-replace-phone/);
+  assert.doesNotMatch(card,/type="checkbox"|data-telegram-phone|data-telegram-replace-phone|data-telegram-confirm-phone|data-telegram-verify-phone|data-telegram-confirm="phone"/);
   const linkPanel=card.slice(card.indexOf('data-telegram-link-panel'),card.indexOf('data-telegram-linked-actions'));
   assert.match(linkPanel,/aria-describedby="telegramPrivacyNote"/);
   assert.match(linkPanel,/data-telegram-privacy-link/);
-  assert.doesNotMatch(linkPanel,/data-telegram-confirm-phone|data-telegram-verify-phone/);
-  assert.match(card,/data-telegram-confirm="phone"/);
-  assert.match(card,/aria-describedby="telegramPhoneConfirmCopy telegramPhoneReplacementCopy" data-telegram-confirm-phone/);
   for(const lang of ['ru','en','ro']){
-    for(const key of ['profileDataNote','profileDataLink','phoneConfirmTitle','phoneConfirmCopy','phoneConfirmReplacement','phoneConfirmSubmit']){
-      assert.ok(TELEGRAM_COPY[lang][key].length>12,lang+': '+key);
-    }
+    for(const key of ['profileDataNote','profileDataLink'])assert.ok(TELEGRAM_COPY[lang][key].length>12,lang+': '+key);
+    assert.ok(TELEGRAM_COPY[lang].admin.labelId);
+    assert.ok(!('phoneVerifyButton' in TELEGRAM_COPY[lang]));
   }
 });
 
-test('sanitizeTelegramLink validates contract and strips telegramId and unexpected fields', () => {
+test('sanitizeTelegramLink exposes only authorized admin profile ID, drops any legacy or unexpected contact fields', () => {
   assert.equal(sanitizeTelegramLink(null), null);
-
-  const sanitized = sanitizeTelegramLink({
-    telegramId: '987654321',
-    username: 'alice_tg',
-    phoneVerified: true,
-    phoneMasked: '••••1234',
-    linkedAt: '2026-12-24T13:00:00Z',
-    secretField: 'must-not-leak',
-  });
-  assert.deepEqual(sanitized, {
-    username: 'alice_tg',
-    phoneVerified: true,
-    phoneMasked: '••••1234',
-    linkedAt: '2026-12-24T13:00:00Z',
-  });
-  assert.equal('telegramId' in sanitized, false);
-  assert.equal('secretField' in sanitized, false);
-
-  const noPhone = sanitizeTelegramLink({
-    telegramId: null,
-    username: null,
-    phoneVerified: false,
-    phoneMasked: null,
-    linkedAt: '2026-12-24T13:00:00Z',
-  });
-  assert.deepEqual(noPhone, {
-    username: null,
-    phoneVerified: false,
-    phoneMasked: null,
-    linkedAt: '2026-12-24T13:00:00Z',
-  });
-
-  // Invalid shapes rejected cleanly (including raw phone numbers or mismatched verification flags).
-  for (const invalid of [
-    undefined,
-    'bad',
-    [],
-    { telegramId: '0123', username: 'ok', phoneVerified: false, phoneMasked: null, linkedAt: '2026-12-24T13:00:00Z' },
-    { telegramId: '123', username: 'bad user!', phoneVerified: false, phoneMasked: null, linkedAt: '2026-12-24T13:00:00Z' },
-    { telegramId: '123', username: 'ok', phoneVerified: true, phoneMasked: '+37369123456', linkedAt: '2026-12-24T13:00:00Z' },
-    { telegramId: '123', username: 'ok', phoneVerified: true, phoneMasked: null, linkedAt: '2026-12-24T13:00:00Z' },
-    { telegramId: '123', username: 'ok', phoneVerified: false, phoneMasked: '••••1234', linkedAt: '2026-12-24T13:00:00Z' },
-    { telegramId: '123', username: 'ok', phoneVerified: false, phoneMasked: null, linkedAt: 'not-a-date' },
-  ]) {
-    assert.equal(sanitizeTelegramLink(invalid), undefined);
-  }
+  const date='2026-12-24T13:00:00Z';
+  const raw={telegramId:'987654321',username:'alice_tg',linkedAt:date,
+    phoneVerified:true,phoneMasked:'••••1234',phone_number:'synthetic-private',secretField:'must-not-leak'};
+  assert.deepEqual(sanitizeTelegramLink(raw),{username:'alice_tg',linkedAt:date});
+  assert.deepEqual(sanitizeTelegramLink(raw,{admin:true}),{telegramId:'987654321',username:'alice_tg',linkedAt:date});
+  assert.deepEqual(sanitizeTelegramLink({username:null,linkedAt:date}),{username:null,linkedAt:date});
+  assert.deepEqual(sanitizeTelegramLink({telegramId:null,username:null,linkedAt:date},{admin:true}),{telegramId:null,username:null,linkedAt:date});
+  assert.equal(sanitizeTelegramLink({telegramId:'0123',username:'ok',linkedAt:date},{admin:true}),undefined);
+  for(const invalid of [undefined,'bad',[],{telegramId:'123',username:'bad user!',linkedAt:date},{telegramId:'123',username:'ok',linkedAt:'not-a-date'}])
+    assert.equal(sanitizeTelegramLink(invalid),undefined);
+  const response={ok:true,enabled:true,link:raw};
+  assert.deepEqual(parseTelegramResponse('status',200,response).link,{username:'alice_tg',linkedAt:date});
+  assert.deepEqual(parseTelegramResponse('admin-status',200,response).link,{telegramId:'987654321',username:'alice_tg',linkedAt:date});
 });
 
 test('buildTelegramRequestBody enforces exact backend action schemas', () => {
   assert.deepEqual(buildTelegramRequestBody('status'), { action: 'status' });
   assert.deepEqual(buildTelegramRequestBody('start'), { action: 'start', phoneConsent: false, replace: false });
-  assert.deepEqual(buildTelegramRequestBody('start', { phoneConsent: true, replace: true }), {
-    action: 'start',
-    phoneConsent: true,
-    replace: true,
-  });
+  assert.equal(buildTelegramRequestBody('start', { phoneConsent: true, replace: true }),null);
+  assert.equal(buildTelegramRequestBody('start', { phoneConsent: 'true' }),null);
+  assert.deepEqual(buildTelegramRequestBody('start',{replace:true}),{action:'start',phoneConsent:false,replace:true});
   assert.deepEqual(buildTelegramRequestBody('finish', { code: 'tg_code_123', state: VALID_STATE }), {
     action: 'finish',
     code: 'tg_code_123',
@@ -343,15 +305,12 @@ test('createTelegramClient fails closed with zero network calls when backend is 
       };
     },
   });
+  assert.deepEqual(await activeClient.request('start',{token:'jwt.payload.sig',params:{phoneConsent:true}}),{ok:false,error:'INVALID'});
+  assert.equal(captured.length,0);
   const res = await activeClient.request('status', { token: 'jwt.payload.sig' });
   assert.equal(res.ok, true);
   assert.equal(res.enabled, true);
-  assert.deepEqual(res.link, {
-    username: 'synthetic_user',
-    phoneVerified: false,
-    phoneMasked: null,
-    linkedAt: '2026-12-24T13:00:00Z',
-  });
+  assert.deepEqual(res.link, { username:'synthetic_user',linkedAt:'2026-12-24T13:00:00Z' });
   assert.equal('telegramId' in res.link, false);
   assert.equal(captured.length, 1);
   assert.equal(captured[0].url, 'http://127.0.0.1:54321/functions/v1/telegram-link');
@@ -401,9 +360,10 @@ test('HTML/JS security contracts: scrub precedes external resources, private sep
     assert.doesNotMatch(src, /console\.(?:log|info|warn|error|debug)\s*\(/, `${name} must not log to console`);
   }
 
-  // Admin Telegram module executable code never references telegramId or a reveal button.
+  // Admin Telegram module may show a validated numeric ID, but no contact fields.
   const adminCodeOnly = adminTgJs.replace(/\/\/[^\n]*/g, '');
-  assert.doesNotMatch(adminCodeOnly, /telegramId|reveal|показать номер|show phone/i);
+  assert.match(adminCodeOnly,/link\.telegramId/);
+  assert.doesNotMatch(adminCodeOnly, /phoneMasked|phoneVerified|reveal|показать номер|show phone/i);
 
   // Friends page does not expose Telegram identifiers; legacy Firebase X/O remains intact.
   assert.doesNotMatch(friendsHtml, /accountTelegram|telegram-link/);
