@@ -1,4 +1,5 @@
 import {bindAccountPolicy} from './account-policy.js';
+import {bindAccountTelegram} from './account-telegram.js';
 import { createUsernameCheck, normalizeUsername, usernameProblem } from './username-availability.js';
 import { client } from './community-session.js';
 import { uiLabel, refreshUiLabel } from './social-ui-copy.js';
@@ -63,6 +64,17 @@ function initAccountPage() {
   const status = document.getElementById('accountStatus');
   const guestCard = document.getElementById('guestAccountCard');
   const guestStatus = document.getElementById('guestStatus');
+  const accountTelegram = bindAccountTelegram(client, {
+    onGuestNotice: message => {
+      if (guestStatus && !guestStatus.textContent) guestStatus.textContent = message;
+    },
+    onLinkChanged: () => {
+      if (currentSession) {
+        accountPolicy.setSession(currentSession);
+        showAccess(accessRequest);
+      }
+    },
+  });
   const hero = document.getElementById('playerProfileHero');
   const privateSection = document.getElementById('accountPrivateSection');
   const heroAvatarEmoji = document.getElementById('playerAvatarEmoji');
@@ -649,6 +661,7 @@ function initAccountPage() {
     const isRecoveryEvent = event === 'PASSWORD_RECOVERY' || (recoveryCallbackPending && Boolean(session));
     if (isRecoveryEvent && session?.user) {
       accountPolicy.setSession(null);
+      accountTelegram.setSession(null);
       enterRecoveryMode(session.user);
       return;
     }
@@ -727,6 +740,7 @@ function initAccountPage() {
       syncHeroCard();
       renderInviteCard();
     }
+    accountTelegram.setSession(session);
   }
 
   window.addEventListener('dsv:languagechange', () => {

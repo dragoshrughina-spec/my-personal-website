@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="referrer" content="strict-origin">
 <meta http-equiv="Content-Security-Policy" content="base-uri 'none'; object-src 'none'; form-action 'self'; script-src-attr 'none'">
+<script src="js/telegram-callback-scrub.js"></script>
 <script type="module" src="js/social-locale.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-en="My Profile · DRAGOSVSEGDA">Мой профиль — Драгош всегда онлайн</title>
@@ -188,6 +189,81 @@
         <p id="profileStatus" role="status"></p>
       </form>
     </div>
+
+    <section class="player-settings-card telegram-card" id="accountTelegram" hidden aria-labelledby="telegramHeading">
+      <div class="telegram-card-head">
+        <div class="telegram-card-title">
+          <h3 id="telegramHeading" data-telegram-copy="heading">Telegram</h3>
+          <span class="telegram-status-pill" data-telegram-badge>Не привязан</span>
+        </div>
+        <select class="telegram-lang-select" data-telegram-lang aria-label="Язык блока Telegram">
+          <option value="ru">Русский</option>
+          <option value="en">English</option>
+          <option value="ro">Română</option>
+        </select>
+      </div>
+      <p class="telegram-intro" data-telegram-copy="intro">Привязка Telegram необязательна для регистрации и не добавляет новый способ входа. Она нужна только для игр и записи в «Мой чатик» — гости могут просматривать открытые страницы без привязки.</p>
+      <p class="telegram-status-line" data-telegram-status role="status" aria-live="polite"></p>
+      <p class="telegram-feedback" data-telegram-feedback role="status" aria-live="polite" hidden></p>
+
+      <dl class="telegram-details" data-telegram-details hidden>
+        <div class="telegram-detail-row">
+          <dt data-telegram-copy="labelHandle">Аккаунт Telegram</dt>
+          <dd data-telegram-handle></dd>
+        </div>
+        <div class="telegram-detail-row">
+          <dt data-telegram-copy="labelPhone">Телефон (маска)</dt>
+          <dd data-telegram-phone></dd>
+        </div>
+        <div class="telegram-detail-row">
+          <dt data-telegram-copy="labelLinkedAt">Дата привязки</dt>
+          <dd data-telegram-linked-at></dd>
+        </div>
+      </dl>
+
+      <div class="telegram-link-panel" data-telegram-link-panel hidden>
+        <label class="telegram-consent-row">
+          <input type="checkbox" name="telegramPhoneConsent" data-telegram-phone-consent>
+          <span data-telegram-copy="phoneConsentLabel">По желанию передать подтверждённый номер телефона в Telegram (необязательно)</span>
+        </label>
+        <p class="telegram-consent-hint" data-telegram-copy="phoneConsentHint">Отказ от передачи номера не мешает привязать Telegram. При согласии сохраняется только маска последних 4 цифр и факт подтверждения — полный номер не хранится.</p>
+        <div class="telegram-actions">
+          <button class="again player-btn-primary" type="button" data-telegram-link data-telegram-copy="linkButton">Привязать Telegram</button>
+        </div>
+      </div>
+
+      <div class="telegram-actions" data-telegram-linked-actions hidden>
+        <button class="again player-btn-secondary" type="button" data-telegram-replace data-telegram-copy="replaceButton">Заменить Telegram</button>
+        <button class="again player-btn-danger" type="button" data-telegram-unlink data-telegram-copy="unlinkButton">Отвязать Telegram</button>
+      </div>
+
+      <div class="telegram-confirm" data-telegram-confirm="replace" hidden role="region" aria-labelledby="telegramReplaceTitle">
+        <h4 id="telegramReplaceTitle" data-telegram-copy="replaceConfirmTitle">Подтверди замену Telegram</h4>
+        <p data-telegram-copy="replaceConfirmCopy">Если отменить авторизацию, просрочить попытку или выбрать недоступный Telegram, текущая привязка сохранится.</p>
+        <label class="telegram-consent-row">
+          <input type="checkbox" name="telegramReplacePhoneConsent" data-telegram-replace-phone>
+          <span data-telegram-copy="phoneConsentLabel">По желанию передать подтверждённый номер телефона в Telegram (необязательно)</span>
+        </label>
+        <p class="telegram-consent-hint" data-telegram-copy="phoneConsentHint">Отказ от передачи номера не мешает привязать Telegram. При согласии сохраняется только маска последних 4 цифр и факт подтверждения — полный номер не хранится.</p>
+        <div class="telegram-actions">
+          <button class="again player-btn-primary" type="button" data-telegram-confirm-replace data-telegram-copy="replaceConfirmSubmit">Подтвердить замену и перейти в Telegram</button>
+          <button class="again player-btn-secondary" type="button" data-telegram-cancel-replace data-telegram-copy="cancelButton">Отмена</button>
+        </div>
+      </div>
+
+      <div class="telegram-confirm" data-telegram-confirm="unlink" hidden role="region" aria-labelledby="telegramUnlinkTitle">
+        <h4 id="telegramUnlinkTitle" data-telegram-copy="unlinkConfirmTitle">Подтверди отвязку Telegram</h4>
+        <p data-telegram-copy="unlinkConfirmCopy">Отвязка уберёт связь Telegram и незавершённые попытки. Обычный вход, друзья, профиль и статистика сохранятся; до новой привязки могут быть недоступны игры и запись в «Мой чатик».</p>
+        <div class="telegram-actions">
+          <button class="again player-btn-danger" type="button" data-telegram-confirm-unlink data-telegram-copy="unlinkConfirmSubmit">Подтвердить отвязку</button>
+          <button class="again player-btn-secondary" type="button" data-telegram-cancel-unlink data-telegram-copy="cancelButton">Отмена</button>
+        </div>
+      </div>
+
+      <div class="telegram-actions">
+        <button class="again player-btn-secondary" type="button" data-telegram-retry hidden data-telegram-copy="retryButton">Проверить снова</button>
+      </div>
+    </section>
 
     <section id="accountSupport" aria-labelledby="supportRequestsHeading" hidden>
       <h3 id="supportRequestsHeading" data-en="Support requests">Запросы поддержки</h3>
