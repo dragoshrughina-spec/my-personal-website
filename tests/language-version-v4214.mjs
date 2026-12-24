@@ -51,7 +51,15 @@ async function version(p,lang){
   const text=await footer.innerText();
   assert.match(text,/©\s*2026/);
   assert.match(text,lang==='ru'?/Сделано от скуки/i:/made out of boredom/i);
-  assert.equal(text.match(/v4\.2\.15\s*·\s*Beta/g)?.length,1);
+  // The release label must match this candidate, not merely any version-shaped text.
+  assert.equal(text.match(/\bv\d+\.\d+\.\d+\s*·\s*Beta\b/g)?.length,1);
+  assert.equal(await footer.count(),1);
+  const badge=footer.locator('.dsv-version');
+  assert.equal(await p.locator('.dsv-version').count(),1,'exactly one version badge on the page');
+  assert.ok(await badge.isVisible(),'version badge must be visible');
+  assert.match(await badge.innerText(),/^v4\.2\.16\s*·\s*Beta$/);
+  assert.equal(await badge.getAttribute('role'),'group');
+  assert.equal(await badge.getAttribute('aria-label'),lang==='ru'?'Версия сайта':'Site version');
 }
 
 let base=existing,folder,server,browser;
