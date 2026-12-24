@@ -1,3 +1,4 @@
+import { limitedBody, readJson } from "./request-limits.ts";
 import { chessMatch } from "./chess-match.mjs";
 import { drainPixel, pixelConfig, pixelTicket } from "./pixel-relay.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -183,14 +184,6 @@ function commentNeedsReview(text: string) {
   return moderationWords.test(normalized) || /(?:https?:\/\/|www\.|t\.me\/)/i.test(normalized);
 }
 
-async function readJson(request: Request, maxLength: number) {
-  if (!request.headers.get("Content-Type")?.startsWith("application/json")) return null;
-  if (Number(request.headers.get("Content-Length")) > maxLength * 4) return null;
-  const value = await request.text();
-  if (value.length > maxLength) return null;
-  try { return JSON.parse(value); } catch { return null; }
-}
-
 const accountSummary = (user: {id: string; email?: string; created_at: string; last_sign_in_at?: string;
   email_confirmed_at?: string; banned_until?: string; user_metadata?: Record<string, unknown>}) => ({
   id: user.id, email: user.email ?? "", created_at: user.created_at,
@@ -206,7 +199,7 @@ Deno.serve(async (request) => {
     && origin==="http://127.0.0.1:8799" && url==="https://udsvbdusippbtoppkteq.supabase.co"
     && Deno.env.get("CHESS_HOSTED_PREVIEW")==="1";
   const originAllowed = Boolean(origin && (allowedOrigins.has(origin)||previewChess));
-  const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
+  const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
   if (origin && originAllowed) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -678,10 +671,12 @@ Deno.serve(async (request) => {
     if (!request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
       return reply({ error: "Use a photo form", code: "photo_type" }, 415);
     }
-    const declaredSize = Number(request.headers.get("Content-Length"));
-    if (declaredSize > maxBytes + 16384) return reply({ error: "Photo too large", code: "photo_size" }, 413);
+    const payloadBody = await limitedBody(request, maxBytes + 16384);
+    if (payloadBody.status === 413) return reply({ error: "Photo too large", code: "photo_size" }, 413);
+    if (payloadBody.status !== 200) return reply({ error: "Invalid photo form", code: "photo_type" }, 400);
     let form;
-    try { form = await request.formData(); } catch { return reply({ error: "Invalid photo form", code: "photo_type" }, 400); }
+    try { form = await new Response(payloadBody.bytes, {headers: {"Content-Type": request.headers.get("Content-Type")!}}).formData(); }
+    catch { return reply({ error: "Invalid photo form", code: "photo_type" }, 400); }
     const id = form.get("id");
     const photo = form.get("photo");
     const alt = form.get("alt");
@@ -714,7 +709,10 @@ Deno.serve(async (request) => {
   }
 
   if (!request.headers.get("Content-Type")?.startsWith("application/json")) return reply({ error: "Use JSON" }, 415);
-  const bytes = await request.text();
+  const postBody = await limitedBody(request, 130000 * 4);
+  if (postBody.status === 413) return reply({ error: "Request too large" }, 413);
+  if (postBody.status !== 200) return reply({ error: "Invalid JSON" }, 400);
+  const bytes = new TextDecoder().decode(postBody.bytes);
   if (bytes.length > 130000) return reply({ error: "Request too large" }, 413);
   let body;
   try { body = JSON.parse(bytes); } catch { return reply({ error: "Invalid JSON" }, 400); }

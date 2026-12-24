@@ -1,0 +1,9 @@
+# Optional example for a future HTTP host supporting the _headers format.
+# NOT active on GitHub Pages. Copy to the output of an approved test host only.
+/*
+  Content-Security-Policy: base-uri 'none'; object-src 'none'; form-action 'self'; script-src-attr 'none'; frame-ancestors 'none'
+  Referrer-Policy: strict-origin
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=300
