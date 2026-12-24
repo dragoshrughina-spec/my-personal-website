@@ -2,7 +2,9 @@
   "version": "5",
   "specifiers": {
     "npm:@supabase/supabase-js@2": "2.120.0",
-    "npm:jose@6": "6.2.19"
+    "npm:@supabase/supabase-js@2.120.0": "2.120.0",
+    "npm:jose@6": "6.2.19",
+    "npm:jose@6.2.19": "6.2.19"
   },
   "npm": {
     "@supabase/auth-js@2.120.0": {

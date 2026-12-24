@@ -10,6 +10,7 @@ test('local scan distinguishes public identifiers and synthetic privileged marke
   const jwt = claims => 'eyJ0ZXN0IjoxfQ.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.fixture';
   for (const line of ['sb_secret_' + 'a'.repeat(25), 'ghp_' + 'b'.repeat(40),
     '-----BEGIN ' + 'PRIVATE KEY-----', 'postgresql://' + 'user:fixture@localhost',
+    'TELEGRAM_CLIENT_' + 'SECRET="' + 'x'.repeat(25) + '"',
     jwt({role:'service_role'}),jwt({role:'authenticated',sub:'mock'})]) {
     assert.equal(containsSecret(line),true);
   }

@@ -8,7 +8,7 @@ const markers = [
   /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/,
   /\b(?:github_pat_[\w]{40,}|gh[pousr]_[A-Za-z0-9]{30,}|sb_secret_[\w-]{20,})/,
   /\bpostgres(?:ql)?:\/\/[^\s:/]+:[^\s@]+@/i,
-  /\b(?:SUPABASE_SERVICE_ROLE_KEY|DATABASE_PASSWORD|CLOUDINARY_API_SECRET|FIREBASE_PRIVATE_KEY)['"]?\s*[:=]\s*['"][^'"\r\n]{16,}['"]/i,
+  /\b(?:SUPABASE_SERVICE_ROLE_KEY|DATABASE_PASSWORD|CLOUDINARY_API_SECRET|FIREBASE_PRIVATE_KEY|TELEGRAM_CLIENT_SECRET)['"]?\s*[:=]\s*['"][^'"\r\n]{16,}['"]/i,
 ];
 export function containsSecret(line) {
   if (markers.some(pattern => pattern.test(line))) return true;

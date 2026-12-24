@@ -24,8 +24,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.9.9
-      - run: deno check --lock=deno.lock --frozen supabase/functions/site-posts/index.ts
-      - run: deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ABLY_PIXEL_KEY,ABLY_PIXEL_PREFIX,ABLY_PIXEL_DRAIN_SECRET,CHESS_HOSTED_PREVIEW tests/*edge*.test.ts
+      - run: deno check --lock=deno.lock --frozen supabase/functions/site-posts/index.ts supabase/functions/telegram-link/index.ts
+      - run: deno test --lock=deno.lock --frozen --deny-net --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ABLY_PIXEL_KEY,ABLY_PIXEL_PREFIX,ABLY_PIXEL_DRAIN_SECRET,CHESS_HOSTED_PREVIEW,TELEGRAM_WEB_ORIGIN,TELEGRAM_LINK_ENABLED,TELEGRAM_CLIENT_ID,TELEGRAM_CLIENT_SECRET,TELEGRAM_REDIRECT_URI,TELEGRAM_ADMIN_FIREBASE_PROJECT,TELEGRAM_ADMIN_FIREBASE_UID tests/*edge*.test.ts
 
   friends:
     runs-on: ubuntu-latest
@@ -40,6 +40,10 @@ jobs:
       - name: Local database and browser drivers in runner temp
         run: |
           npm install --prefix "$RUNNER_TEMP/qa" --no-save --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.1 playwright@1.58.2 pg@8.16.3
+      - name: Telegram | isolated identity link SQL contracts
+        run: node tests/telegram-link-db.mjs "$RUNNER_TEMP/qa/node_modules/@electric-sql/pglite/dist/index.js"
+      - name: Telegram | concurrent identity uniqueness and unlink on disposable PostgreSQL
+        run: node tests/telegram-link-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
       - name: Privacy | public documents, browser storage and synthetic authentication
         run: PLAYWRIGHT_PATH="$RUNNER_TEMP/qa/node_modules/playwright/index.js" node tests/legal-ui-browser.mjs "$(command -v google-chrome)"
       # Push on codex/v424-integration already matches codex/*integration*.

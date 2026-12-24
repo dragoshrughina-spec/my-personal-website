@@ -1,2 +1,8 @@
 [functions.site-posts]
 verify_jwt = false
+
+# Dedicated Telegram link adapter accepts two independently verified JWT issuers:
+# Supabase Auth for self, configured Firebase owner for masked admin card only.
+# Every operation checks its credential inside the handler, including reads.
+[functions.telegram-link]
+verify_jwt = false
