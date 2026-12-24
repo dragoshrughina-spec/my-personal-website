@@ -38,7 +38,7 @@ export async function installChat(page) {
     if(/^css\/[\w.-]+\.css$/.test(name))return route.fulfill({path:name});
     const fixture=({'js/chats.js':chats,'js/community-session.js':auth,'js/mock-firebase.js':sdk})[name];
     if(fixture)return route.fulfill({body:fixture,contentType:'text/javascript'});
-    if(['js/social-locale.js','js/chat-identity.js'].includes(name))return route.fulfill({path:name});
+    if(['js/social-locale.js','js/chat-identity.js','js/legal-ui.js'].includes(name))return route.fulfill({path:name});
     errors.push(name);
     return route.abort();
   });

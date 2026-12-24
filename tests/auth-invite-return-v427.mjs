@@ -276,9 +276,20 @@ try {
   await page.goto(`${realSrv.origin}/account.html?from=chess#join=chess.${ROOM_ID}.${CODE}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#authInviteConfirm:not([hidden])');
   await page.evaluate(() => { window.__MOCK_OAUTH_AUTOCOMPLETE__ = true; });
+  await page.click('#googleSignIn');
+  await page.waitForSelector('#oauthLegal:not([hidden])');
+  assert.equal(await page.locator('#oauthLegal [name="terms"]').isChecked(), false);
+  await page.click('#oauthLegal button[type="submit"]');
+  assert.equal(await page.evaluate(()=>window.__MOCK_AUTH_CALLS__.filter(x=>x[0]==='oauth').length),0);
+  assert.equal(await page.locator('#authInviteConfirm').isVisible(),true);
+  await page.click('#oauthLegal [data-oauth-cancel]');
+  assert.equal(await page.locator('#oauthLegal').isHidden(),true);
+  assert.equal(await page.evaluate(()=>window.__MOCK_AUTH_CALLS__.filter(x=>x[0]==='oauth').length),0);
+  await page.click('#googleSignIn');
+  await page.check('#oauthLegal [name="terms"]');
   await Promise.all([
     page.waitForSelector('#authInviteContinue:visible'),
-    page.click('#googleSignIn'),
+    page.click('#oauthLegal button[type="submit"]'),
   ]);
   assert.equal(new URL(page.url()).search, '');
   navUrls.length = 0;
