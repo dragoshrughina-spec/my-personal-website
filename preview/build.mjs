@@ -99,7 +99,7 @@ assets['account.html'] = html.replace('</header>', ' <a href="friends.html">Др
 for (const style of ['friends','friend-room','design-tokens-v4','navigation-v4','public-v4']) {
   assets['css/'+style+'.css'] = await read('css/'+style+'.css');
 }
-for (const file of ['auth-invite-return','social-locale','social-ui-copy','friend-record','friend-blocks','my-statistics','pixel-admin','pixel-palette']) {
+for (const file of ['auth-invite-return','social-locale','social-ui-copy','friend-record','friend-blocks','my-statistics','pixel-admin','pixel-palette','telegram-link','admin-telegram']) {
   assets['js/'+file+'.js'] = await read('js/'+file+'.js');
 }
 assets['js/friend-session.js'] = await read('js/friend-session.js');

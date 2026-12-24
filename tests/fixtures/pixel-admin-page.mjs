@@ -9,7 +9,8 @@ const imports = Object.fromEntries(['app','auth'].map(name=>[
 const html = (await read('admin.html')).replace('<head>',
   '<head><script type="importmap">'+JSON.stringify({imports})+'</script>');
 const local = new Set(['css/style.css','css/admin.css','js/community-admin.js','js/community-api.js',
-  'js/admin-transport.js','js/social-locale.js','js/pixel-admin.js','js/pixel-palette.js']);
+  'js/admin-transport.js','js/social-locale.js','js/pixel-admin.js','js/pixel-palette.js',
+  'js/telegram-link.js','js/admin-telegram.js']);
 const replacements = {
   'app.js':'export const initializeApp=()=>({});',
   'auth.js':`

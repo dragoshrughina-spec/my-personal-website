@@ -657,6 +657,168 @@ footer{margin-top:26px;font-size:14px;font-weight:500}
   justify-content: flex-start;
 }
 
+/* Private Telegram Identity Link Card */
+.telegram-card {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.telegram-card[hidden],
+.telegram-card [hidden] {
+  display: none !important;
+}
+.telegram-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.telegram-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.telegram-card-title h3 {
+  margin: 0;
+}
+.telegram-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: var(--paper, #fff);
+  color: var(--ink);
+}
+.telegram-status-pill[data-state="linked"] {
+  background: #d7f5e5;
+  color: #0b4d2c;
+}
+.telegram-status-pill[data-state="disabled"] {
+  background: #ece9f5;
+  color: #3a3454;
+}
+.telegram-status-pill[data-state="error"] {
+  background: #ffe2ea;
+  color: #6b0c26;
+}
+.telegram-lang-select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: var(--paper, #fff);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+}
+.telegram-intro,
+.telegram-status-line,
+.telegram-feedback,
+.telegram-consent-hint {
+  margin: 0;
+  line-height: 1.5;
+}
+.telegram-intro,
+.telegram-consent-hint {
+  font-size: 0.92rem;
+  color: #3a3454;
+}
+.telegram-status-line {
+  font-weight: 600;
+}
+.telegram-feedback {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: var(--paper, #fff);
+  font-size: 0.92rem;
+}
+.telegram-feedback[data-state="success"] {
+  background: #d7f5e5;
+  color: #0b4d2c;
+}
+.telegram-feedback[data-state="error"] {
+  background: #ffe2ea;
+  color: #6b0c26;
+}
+.telegram-details {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--paper, #fff);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+}
+.telegram-detail-row {
+  display: grid;
+  gap: 2px;
+}
+.telegram-details dt {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #3a3454;
+}
+.telegram-details dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.telegram-link-panel,
+.telegram-confirm {
+  display: grid;
+  gap: 10px;
+}
+.telegram-confirm {
+  padding: 12px;
+  background: var(--paper, #fff);
+  border: 2px dashed var(--ink);
+  border-radius: 12px;
+}
+.telegram-confirm h4 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+.telegram-confirm p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.telegram-consent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  line-height: 1.45;
+}
+.telegram-consent-row input[type="checkbox"] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  accent-color: #7052ab;
+}
+.telegram-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.telegram-actions .again {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.telegram-card :focus-visible {
+  outline: 3px solid #8552aa;
+  outline-offset: 3px;
+}
+
 /* Accessible Closable Emoji Avatar Picker Dialog */
 .avatar-dialog {
   --edge-y: max(16px, env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px));
