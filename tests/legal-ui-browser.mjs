@@ -42,7 +42,28 @@ try{
  const f=p.locator('#emailAuth'),check=f.locator('[name=terms]');
  await p.locator('[data-auth-mode=register]').click();
  assert(await check.isVisible());assert(!(await check.isChecked()));
- assert.equal(await f.locator('button[type=submit]').evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getClientRects().length;}),1,'Registration action must stay on one line');
+ const action=f.locator('button[type=submit]');
+ const inspect=()=>action.evaluate(el=>{
+   const range=document.createRange();range.selectNodeContents(el);
+   const text=range.getBoundingClientRect(), button=el.getBoundingClientRect(), css=getComputedStyle(el);
+   return {lines:range.getClientRects().length,contained:text.left>=button.left+parseFloat(css.borderLeftWidth)-.5&&text.right<=button.right-parseFloat(css.borderRightWidth)+.5,
+     viewport:button.left>=0&&button.right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth};
+ });
+ const checkAction=async label=>{
+   const result=await inspect();
+   assert.equal(result.lines,1,'Registration action must stay on one line: '+label);
+   assert.equal(result.contained,true,'Registration action text fits without clipping: '+label);
+   assert.equal(result.viewport,true,'Registration stays in viewport: '+label);
+ };
+ await checkAction(width+'/'+lang+' default fonts');
+ if(width<=390){
+   for(const stack of ['Arial, sans-serif','system-ui, sans-serif','monospace']){
+     // The original stack is restored for screenshot and interaction checks.
+     await action.evaluate((el,font)=>el.style.setProperty('font-family',font,'important'),stack);
+     await checkAction(width+'/'+lang+' '+stack);
+   }
+   await action.evaluate(el=>el.style.removeProperty('font-family'));
+ }
  if(width===320&&process.env.LEGAL_SCREENSHOT_DIR)await p.locator('#accountAuth').screenshot({path:join(process.env.LEGAL_SCREENSHOT_DIR,'registration-320-ru.png'),animations:'disabled'});
  await f.locator('[name=email]').fill('fixture@example.invalid');await f.locator('[name=password]').fill('fixture-only-42');
  await f.locator('button[type=submit]').click();assert.deepEqual(await p.evaluate(()=>window.fixtureCalls),[]);
