@@ -64,7 +64,7 @@
       <span class="player-guest-icon" aria-hidden="true">🐾</span>
       <div>
         <h2 id="guestCardHeading" data-en="Sign in for your player profile">Войди, чтобы открыть профиль игрока</h2>
-        <p data-en="Set your emoji avatar, reserve a @username, add friends, and track real game stats. Guest mode stays available for public pages and bot matches.">Настрой эмодзи-аватар, закрепи @username, добавляй друзей и следи за реальной статистикой игр. Гостевой режим работает для публичных страниц и игр с ботом.</p>
+        <p data-en="Set your emoji avatar, reserve a @username, add friends, and track real game stats. Guest mode stays available for public pages.">Настрой эмодзи-аватар, закрепи @username, добавляй друзей и следи за реальной статистикой игр. Гостевой режим работает для публичных страниц.</p>
       </div>
     </div>
     <div class="account-hosted-auth" id="accountAuth" hidden>
@@ -83,10 +83,10 @@
       <p id="emailAuthStatus" role="status" aria-live="polite"></p>
     </div>
     <p id="guestStatus" role="status" aria-live="polite"></p>
-    <form class="legal-form" id="oauthLegal" hidden><p><span data-en="Google sign-in can create an account on your first visit.">При первом входе через Google может быть создан аккаунт.</span></p><label><input type="checkbox" name="terms" required><span><span data-en="I accept the">Принимаю</span> <a href="legal/ru.html#terms" data-legal-section="terms" data-en="terms of use" target="_blank" rel="noopener">условия использования</a>.</span></label><p><a href="legal/ru.html#privacy" data-legal-section="privacy" data-en="How my information is used" target="_blank" rel="noopener">Как используются мои данные</a></p><button class="again" type="submit" data-en="Continue with Google">Продолжить с Google</button> <button class="again" type="button" data-oauth-cancel data-en="Cancel">Отмена</button></form>
+    <form class="legal-form" id="oauthLegal" hidden><p><span data-en="Google sign-in can create an account on your first visit.">При первом входе через Google может быть создан аккаунт.</span></p><p><a href="legal/ru.html#terms" data-legal-section="terms" data-en="Terms of use" target="_blank" rel="noopener">Пользовательское соглашение</a> · <a href="legal/ru.html#privacy" data-legal-section="privacy" data-en="How my information is used" target="_blank" rel="noopener">Как используются мои данные</a></p><button class="again" type="submit" data-en="Continue with Google">Продолжить с Google</button> <button class="again" type="button" data-oauth-cancel data-en="Cancel">Отмена</button></form>
       <div class="player-guest-actions">
       <button class="again" id="googleSignIn" type="button" hidden>Войти через Google</button>
-      <a class="again player-btn-secondary" href="games.html" data-en="Play as guest">Играть как гость</a>
+      <a class="again player-btn-secondary" href="games.html" data-en="Game catalog">Каталог игр</a>
     </div>
   </section>
 
@@ -102,6 +102,19 @@
     <p id="recoveryStatus" role="status" aria-live="polite"></p>
   </form>
 
+  <section id="accountPolicy" class="policy-card" hidden aria-labelledby="accountPolicyTitle">
+    <h2 id="accountPolicyTitle" data-policy-copy="title">Условия использования сайта</h2>
+    <p data-policy-version></p>
+    <label><select aria-label="Язык документов"><option value="ru">Русский</option><option value="en">English</option><option value="ro">Română</option></select></label>
+    <p data-policy-copy="intro">Прочитай условия использования и информацию о твоих данных.</p>
+    <p><a data-policy-document="terms" data-policy-copy="terms" href="legal/ru.html#terms" target="_blank" rel="noopener">Пользовательское соглашение</a> · <a data-policy-document="privacy" data-policy-copy="privacy" href="legal/ru.html#privacy" target="_blank" rel="noopener">Политика конфиденциальности</a></p>
+    <form class="legal-form" hidden>
+      <label><input type="checkbox" name="terms" required><span data-policy-copy="agree">Принимаю условия использования</span></label>
+      <button type="submit" class="again" data-policy-copy="submit">Принять условия</button>
+    </form>
+    <p role="status"></p>
+    <button type="button" class="again" data-policy-retry data-policy-copy="retry">Проверить снова</button>
+  </section>
   <section class="player-hero" id="playerProfileHero" hidden aria-labelledby="playerDisplayName">
     <div class="player-hero-main">
       <button type="button" class="player-avatar-btn" id="avatarHeroTrigger" aria-label="Сменить эмодзи профиля" data-en-aria-label="Change profile emoji">

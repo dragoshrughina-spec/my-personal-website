@@ -1,9 +1,9 @@
 // Only used by the dedicated Preview builder. Project configuration already
 // rejects every project except the named Preview and accepts publishable keys only.
 export async function addChessAssets(assets,read){
-  for(const path of ['css/chess.css','css/game-center.css','js/chess.js','js/native-chess.js',
+  for(const path of ['js/policy-state.js','js/policy-game-entry.js','css/chess.css','css/game-center.css','js/chess.js','js/native-chess.js',
     'js/chess-hosted-transport.js','js/vendor/chess-1.4.0.mjs'])assets[path]=await read(path);
-  assets['chess.html']=(await read('chess.html')).replace(/^<script [^>]*src="js\/(site-settings|account-indicator)\.js[^>]*><\/script>\n?/gm,'')
+  assets['chess.html']=(await read('chess.html')).replace('<body ','<body data-hosted-rooms="opt-in" ').replace(/^<script [^>]*src="js\/(site-settings|account-indicator)\.js[^>]*><\/script>\n?/gm,'')
     .replace(/^<link [^>]*(?:fonts\.google|favicon|apple-touch-icon|manifest\.json)[^>]*>\n?/gm,'');
   assets['js/community-session.js']+="\nif(client){client.nativeChess=true;client.chessAdmission='chess_room';}\n";
   assets['js/chess-transport.js']=`import {client} from './community-session.js';

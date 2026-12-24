@@ -1,3 +1,4 @@
+import {bindAccountPolicy} from './account-policy.js';
 import { createUsernameCheck, normalizeUsername, usernameProblem } from './username-availability.js';
 import { client } from './community-session.js';
 import { uiLabel, refreshUiLabel } from './social-ui-copy.js';
@@ -58,6 +59,7 @@ function initAccountPage() {
   localizeAccountContent(main);
 
   const { auth } = client;
+  const accountPolicy=bindAccountPolicy(client);
   const status = document.getElementById('accountStatus');
   const guestCard = document.getElementById('guestAccountCard');
   const guestStatus = document.getElementById('guestStatus');
@@ -282,8 +284,8 @@ function initAccountPage() {
       syncHeroCard();
       uiLabel(access, () => canChatFlag
         ? t('Доступ к чатам открыт (проверяется сервером).', 'Chat access is enabled (server-verified).')
-        : t('Для участия в чатах потребуется одобрение или подтверждение. SMS пока недоступны.',
-            'Chat participation requires approval or verification. SMS is not available yet.'));
+        : t('Для записи в чат проверь доступ и условия в аккаунте.',
+            'Check your account access and terms to write in chat.'));
     } catch {
       if (request === accessRequest) {
         uiLabel(access, () => t('Не удалось проверить статус доступа к чатам.', 'Could not verify chat access status.'));
@@ -646,6 +648,7 @@ function initAccountPage() {
     currentSession = session || null;
     const isRecoveryEvent = event === 'PASSWORD_RECOVERY' || (recoveryCallbackPending && Boolean(session));
     if (isRecoveryEvent && session?.user) {
+      accountPolicy.setSession(null);
       enterRecoveryMode(session.user);
       return;
     }
@@ -653,6 +656,7 @@ function initAccountPage() {
     if (recovering && session?.user?.id === recoveryUserId) {
       return;
     }
+    accountPolicy.setSession(session);
     recovering = false;
     recoveryUserId = null;
     if (recoveryForm) recoveryForm.hidden = true;
@@ -925,12 +929,12 @@ function initAccountPage() {
     if (authBusy) return;
     if (document.querySelector('[data-demo-banner]')) return beginOAuth();
     if (!oauthLegal) return;
-    oauthLegal.reset(); oauthLegal.hidden = false; oauthLegal.elements.namedItem('terms')?.focus();
+    oauthLegal.reset(); oauthLegal.hidden = false; oauthLegal.querySelector('[type=submit]')?.focus();
   };
   if (oauthLegal) {
     oauthLegal.onsubmit = event => {
       event.preventDefault();
-      if (oauthLegal.hidden || !oauthLegal.elements.namedItem('terms')?.checked) return;
+      if (oauthLegal.hidden) return;
       oauthLegal.hidden = true; beginOAuth();
     };
     oauthLegal.querySelector('[data-oauth-cancel]').onclick = () => {

@@ -79,6 +79,8 @@ const ROOM_STORAGE_PREFIX = 'dragos.gameRoom.v1.';
 const KNOWN_ROOM_CODES = new Set([
   'CODE_UNAVAILABLE',
   'RATE_LIMITED',
+  'POLICY_REQUIRED',
+  'TELEGRAM_REQUIRED',
   'PROFILE_REQUIRED',
   'AUTH_REQUIRED',
   'INVALID_REQUEST',
@@ -272,6 +274,8 @@ export function localizeRoomError(code, t) {
         'С этим другом уже есть активное приглашение или партия.',
         'There is already an active invitation or match with this friend.'
       );
+    case 'POLICY_REQUIRED': return t('Прими действующие условия в аккаунте.','Accept the current terms in your account.');
+    case 'TELEGRAM_REQUIRED': return t('Привяжи Telegram в аккаунте для игры.','Link Telegram in your account to play.');
     case 'PROFILE_REQUIRED':
     case 'AUTH_REQUIRED':
       return pick(

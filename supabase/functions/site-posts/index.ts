@@ -451,7 +451,10 @@ Deno.serve(async (request) => {
     if (!id && !ownerSession) return reply({ error: room === "legend" ? "Not found" : "Sign in first" }, room === "legend" ? 404 : 401);
 
     if (room === "access" && request.method === "GET") {
-      if (ownerSession) return reply({ verified: true, application: "approved", legend: true, legend_write: true });
+      if (ownerSession) {
+        const {data,error}=await ownerDb.rpc("community_policy_owner_chat_access");
+        return error ? reply({error:"Could not read access"},500) : reply(data);
+      }
       const { data, error } = await ownerDb.rpc("community_chat_permissions", { account_id: id });
       return error ? reply({ error: "Could not read access" }, 500) : reply(data);
     }
@@ -513,6 +516,7 @@ Deno.serve(async (request) => {
       target_post: post, ...(accountId ? {account_id:accountId,expected_name:name} : {author_name:name}), comment_body: text, queued: commentNeedsReview(name + " " + text),
     });
     if (error) return reply({ error: "Could not save comment" }, 500);
+    if (data === "policy_required") return reply({error:"Account and current terms required"},403);
     if (data === "profile_required") return reply({error:"Complete profile"},409);
     if (data === "not_found") return reply({ error: "Post not found" }, 404);
     if (data === "rate_limited") return reply({ error: "Try again in a minute" }, 429);

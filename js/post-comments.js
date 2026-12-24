@@ -1,4 +1,5 @@
 import { client } from './community-session.js';
+import {policyRequest,policyTestHarness} from './policy-state.js';
 import { communityRequest } from './community-api.js';
 import { socialText as t } from './social-locale.js';
 
@@ -77,6 +78,8 @@ export function createCommentSection(postId) {
   const formStatus = make('p');
   formStatus.setAttribute('role', 'status');
   const identity = make('p');
+  const policyLink=make('a',t('Открыть аккаунт','Open account'));
+  policyLink.href='account.html';policyLink.hidden=true;
   const complete = make('a', t('Завершить регистрацию', 'Finish signing up'));
   complete.href = 'account.html';
   nameLabel.hidden = complete.hidden = true;
@@ -87,12 +90,22 @@ export function createCommentSection(postId) {
   async function renderIdentity() {
     const current = ++revision;
     submit.disabled = true;
-    nameLabel.hidden = complete.hidden = true;
+    nameLabel.hidden = complete.hidden = policyLink.hidden = true;
+    textLabel.hidden=submit.hidden=true;
     identity.textContent = t('Проверяем профиль…', 'Checking profile…');
     try {
       const {data,error} = await client.auth.getSession();
       if (error) throw error;
       const session = data.session;
+      if(!policyTestHarness()){
+        const policy=await policyRequest(client,session);
+        if(revision!==current)return;
+        if(policy.enabled&&(!session||!policy.accepted||!policy.acceptanceAvailable)){
+          identity.textContent=t('Для комментария войди и прими действующие условия.','Sign in and accept the current terms to comment.');
+          policyLink.hidden=false;return;
+        }
+      }
+      textLabel.hidden=submit.hidden=false;
       const profile = session ? await getProfile(session.user.id) : null;
       if (revision !== current) return;
       displayedId = session?.user.id ?? null;
@@ -109,12 +122,14 @@ export function createCommentSection(postId) {
     textLabel.firstChild.nodeValue = t('Комментарий', 'Comment');
     submit.textContent = t('Отправить', 'Send');
     complete.textContent = t('Завершить регистрацию', 'Finish signing up');
+    policyLink.textContent=t('Открыть аккаунт','Open account');
+    refreshKnownLabel(identity,[['Для комментария войди и прими действующие условия.','Sign in and accept the current terms to comment.']]);
     refreshKnownLabel(more, [['Показать ещё','Show more'],['Повторить','Retry']]);
     refreshKnownLabel(status, [...errors,['Загрузка…','Loading…'],['Комментариев пока нет.','No comments yet.'],['Не удалось выполнить запрос. Попробуй ещё раз.','Request failed. Try again.']]);
     refreshKnownLabel(formStatus, [...errors,['Отправка…','Sending…'],['Комментарий отправлен на проверку.','Comment submitted for review.'],['Комментарий опубликован.','Comment published.'],['Не удалось выполнить запрос. Попробуй ещё раз.','Request failed. Try again.']]);
     for (const badge of list.querySelectorAll('li > small')) refreshKnownLabel(badge, [['👑 Владелец сайта','👑 Site owner'],['Аккаунт','Account'],['Гостевой комментарий','Guest comment']]);
   });
-  form.append(identity, complete, nameLabel, textLabel, submit, formStatus);
+  form.append(identity, complete, policyLink, nameLabel, textLabel, submit, formStatus);
   details.append(summary, status, list, more, form);
   let page = 0;
   let loading = false;

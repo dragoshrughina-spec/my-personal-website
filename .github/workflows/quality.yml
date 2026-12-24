@@ -46,6 +46,13 @@ jobs:
         run: node tests/telegram-link-concurrency.mjs "$(pg_config --bindir)" "$RUNNER_TEMP/qa/node_modules/pg"
       - name: Privacy | public documents, browser storage and synthetic authentication
         run: PLAYWRIGHT_PATH="$RUNNER_TEMP/qa/node_modules/playwright/index.js" node tests/legal-ui-browser.mjs "$(command -v google-chrome)"
+      - name: Policy | current terms, Telegram game/chat gate and account entry
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/qa/node_modules"
+          node tests/community-policy-db.mjs "$tools/@electric-sql/pglite/dist/index.js"
+          PLAYWRIGHT_PATH="$tools/playwright/index.js" node tests/community-policy-browser.mjs "$(command -v google-chrome)"
       # Push on codex/v424-integration already matches codex/*integration*.
       # Keep the room checks visible even if a later legacy browser test fails.
       - name: Rooms | disposable PostgreSQL concurrency

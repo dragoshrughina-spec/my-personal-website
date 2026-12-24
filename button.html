@@ -43,7 +43,14 @@
   </nav>
 </header>
 
-<main id="buttonGame" class="panel on press-game"><a href="games.html" data-en="← All games">← Все игры</a><h1 data-en="Pointless Button">Кнопка бессмысленности</h1><p data-en="Why? Why do you need to know?">Зачем? А зачем тебе знать?</p>
+<section class="panel policy-card" id="policyGameAccess" aria-labelledby="policyGameHeading">
+    <h1 id="policyGameHeading" data-en="Game access">Доступ к игре</h1>
+    <p role="status">Проверяем доступ к игре…</p>
+    <p><a class="again" href="account.html">Открыть аккаунт</a> <a href="games.html" data-en="All games">Все игры</a></p>
+    <button type="button" class="again" data-en="Check again">Проверить снова</button>
+    <noscript><p>Для игр нужен JavaScript. / Games require JavaScript.</p></noscript>
+  </section>
+  <main hidden inert data-policy-game id="buttonGame" class="panel on press-game"><a href="games.html" data-en="← All games">← Все игры</a><h1 data-en="Pointless Button">Кнопка бессмысленности</h1><p data-en="Why? Why do you need to know?">Зачем? А зачем тебе знать?</p>
 <button id="pointButton" disabled data-en="Press!">Жми!</button><p id="accessHint">Проверяем сессию…</p><a href="account.html" data-en="My account">Мой аккаунт</a>
 <p><span data-en="My clicks">Мои нажатия</span> <strong id="myClicks">—</strong> · <span data-en="Total">Всего</span> <strong id="totalClicks">—</strong> · <span data-en="My rank">Моё место</span> <strong id="myPlace">—</strong></p><p id="saveClicks" role="status"></p>
 <p id="rankError" hidden role="status"></p>
@@ -55,5 +62,6 @@
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
 <script type="module" src="js/legal-ui.js"></script>
+<script type="module" src="js/policy-game-entry.js"></script>
 </body>
 </html>

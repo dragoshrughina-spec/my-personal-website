@@ -213,7 +213,7 @@ test('source and preview auth adapters enforce explicit confirmation, safe DOM, 
   assert.match(accountHtml, /id="authInviteCancel"/);
   assert.match(accountHtml, /id="emailAuth"/);
   assert.match(accountHtml, /id="newPassword"/);
-  assert.match(accountHtml, /href="games\.html"[^>]*data-en="Play as guest"/);
+  assert.match(accountHtml, /href="games\.html"[^>]*data-en="Game catalog"/);
 
   // Preview auth adapter has matching explicit confirm card and keeps recovery form.
   assert.match(previewHtml, /id="authInviteConfirm"/);

@@ -57,7 +57,7 @@ export async function assets(live=false) {
       } else if (name==='js/chats.js') {
         const chats=await readFile(join(path,name),'utf8');
         cache.set(url,chats+'\nsetInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);\n');
-      } else if (!name.startsWith('js/') || /^js\/(?:legal-ui|account|auth-invite-return|my-statistics|avatar-picker|username-availability|account-indicator|social-locale|social-ui-copy|friend[\w-]*|button-game|battleship(?:-engine)?|game-revision|game-focus|game-catalog|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
+      } else if (!name.startsWith('js/') || /^js\/(?:legal-ui|policy-state|account-policy|policy-game-entry|account|auth-invite-return|my-statistics|avatar-picker|username-availability|account-indicator|social-locale|social-ui-copy|friend[\w-]*|button-game|battleship(?:-engine)?|game-revision|game-focus|game-catalog|pixel[\w-]*|chat-identity|tabs)\.js$/.test(name)) {
         cache.set(url,await readFile(join(path,name)));
       }
     }

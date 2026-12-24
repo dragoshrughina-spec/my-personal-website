@@ -54,6 +54,8 @@ export const IMPLEMENTED_GAMES = Object.freeze([
 
 export const ERROR_MESSAGES = Object.freeze({
   get AUTH_REQUIRED() { return t('Для раздела друзей нужно войти в аккаунт.', 'Sign in to use the Friends section.'); },
+  get POLICY_REQUIRED(){return t('Прими действующие условия в аккаунте.','Accept the current terms in your account.');},
+  get TELEGRAM_REQUIRED(){return t('Привяжи Telegram в аккаунте для игры.','Link Telegram in your account to play.');},
   get PROFILE_REQUIRED() { return t(
     'Сейчас этому аккаунту недоступен раздел друзей. Возможно, нужно завершить настройку профиля или требуется проверка статуса аккаунта.',
     'The Friends section is currently unavailable for this account. Your profile setup or account status review may be required.'

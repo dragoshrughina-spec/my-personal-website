@@ -19,7 +19,7 @@ const messages = byId('chatMessages');
 const publicButton = byId('publicRoom');
 let room = 'public';
 let identity = null, permissions, legendButton;
-let loadVersion = 0;
+let loadVersion = 0, accessVersion=0;
 let roomVersion = 0;
 let roomWork = new AbortController();
 const captions = { get public(){return t('Мой чатик','Public chat')}, get legend(){return t('Чат легенд','Legends chat')} };
@@ -230,14 +230,17 @@ function showRoom(selected, reload = true) {
   legendButton?.setAttribute('aria-pressed', String(room === 'legend'));
   const writable = room === 'legend' ? (permissions?.legend_write ?? permissions?.legend) : permissions?.verified && permissions?.application === 'approved';
   send.hidden = !writable;
-  apply.hidden = room !== 'public' || !permissions?.verified || Boolean(permissions?.application);
+  apply.hidden = room !== 'public' || permissions?.policyEnabled === true || !permissions?.verified || Boolean(permissions?.application);
   access.replaceChildren();
   if (room === 'public' && !writable) {
     if (!identity?.token) {
       const link = document.createElement('a');
       link.href = 'account.html';
-      link.textContent = t('Войти и подать заявку','Sign in to request access');
+      link.textContent = t('Войти','Sign in');
       access.append(t('Чат открыт для чтения. ','Read-only chat. '), link);
+    } else if (permissions?.policyEnabled) {
+      const link=document.createElement('a');link.href='account.html';link.textContent=t('Открыть аккаунт','Open account');
+      access.append(t('Для записи прими условия и привяжи Telegram. ','Accept the terms and link Telegram to write. '),link);
     } else if (!permissions?.verified) {
       access.textContent = t('Для заявки нужен подтверждённый аккаунт.','Verify your account to request access.');
     } else if (permissions.application === 'pending') {
@@ -251,7 +254,7 @@ function showRoom(selected, reload = true) {
 
 publicButton.onclick = () => showRoom('public');
 apply.onclick = async () => {
-  if (apply.disabled || apply.hidden) return;
+  if (apply.disabled || apply.hidden || permissions?.policyEnabled) return;
   const version = roomVersion;
   apply.disabled = true;
   try {
@@ -294,7 +297,7 @@ send.onsubmit = async event => {
       message.value = '';
       if (room === 'legend') showRoom('public');
       else if (permissions) permissions.verified = false;
-      access.textContent = t('Отправка недоступна. Проверь доступ.','Cannot send. Check your access.');
+      access.textContent = t('Отправка недоступна. Проверь доступ в аккаунте.','Cannot send. Check access in your account.');
     } else status.textContent = t('Нет подтверждения отправки. Проверь чат перед повтором.',
       'Delivery not confirmed. Check the chat before retrying.');
   } finally { if (version === roomVersion) submit.disabled = false; }
@@ -302,11 +305,13 @@ send.onsubmit = async event => {
 
 async function loadAccess(actor) {
   if (actor !== identity || !actor.token) return;
+  const check=++accessVersion;
   try {
     const result = await chatRequest('access', null, true, actor.signal);
-    if (actor !== identity) return;
+    if (actor !== identity||check!==accessVersion) return;
     permissions = result;
-    if (permissions.legend) {
+    if(!permissions.legend&&legendButton)closeLegend();
+    if (permissions.legend&&!legendButton) {
       legendButton = document.createElement('button');
       legendButton.type = 'button';
       legendButton.className = 'again';
@@ -314,9 +319,9 @@ async function loadAccess(actor) {
       legendButton.onclick = () => showRoom('legend');
       byId('chatRooms').append(legendButton);
     }
-    showRoom('public');
+    showRoom(room==='legend'&&permissions.legend?'legend':'public');
   } catch {
-    if (actor === identity) access.textContent = t('Не удалось проверить доступ к чату.','Could not check your access.');
+    if (actor === identity&&check===accessVersion) {permissions=null;closeLegend();showRoom('public');access.textContent = t('Не удалось проверить доступ к чату.','Could not check your access.');}
   }
 }
 
@@ -347,4 +352,5 @@ watchChatIdentity(client, subscribeOwner, ownerId, actor => {
     setTimeout(() => void loadAccess(actor), 0);
   }
 });
+window.addEventListener('focus',()=>{if(identity?.token)void loadAccess(identity);});
 setInterval(() => { if (!document.hidden && identity) void loadMessages(); }, 15000);

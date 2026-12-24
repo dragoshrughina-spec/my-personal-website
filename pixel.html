@@ -43,7 +43,14 @@
   </nav>
 </header>
 
-<main class="panel on" id="pixelGame">
+<section class="panel policy-card" id="policyGameAccess" aria-labelledby="policyGameHeading">
+    <h1 id="policyGameHeading" data-en="Game access">Доступ к игре</h1>
+    <p role="status">Проверяем доступ к игре…</p>
+    <p><a class="again" href="account.html">Открыть аккаунт</a> <a href="games.html" data-en="All games">Все игры</a></p>
+    <button type="button" class="again" data-en="Check again">Проверить снова</button>
+    <noscript><p>Для игр нужен JavaScript. / Games require JavaScript.</p></noscript>
+  </section>
+  <main hidden inert data-policy-game class="panel on" id="pixelGame">
   <a href="games.html" data-en="← All games">← Все игры</a>
   <h1>Pixel Battle</h1>
   <p id="pixelEvent" role="status" data-en="Loading the board…">Загружаем поле…</p>
@@ -84,5 +91,6 @@
 <script type="module" src="js/site-settings.js?v=pages-1"></script>
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
 <script type="module" src="js/legal-ui.js"></script>
+<script type="module" src="js/policy-game-entry.js"></script>
 </body>
 </html>

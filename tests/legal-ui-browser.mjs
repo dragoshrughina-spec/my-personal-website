@@ -72,9 +72,9 @@ try{
  await p.waitForFunction(()=>window.fixtureCalls.includes('reset'));await p.locator('[data-auth-mode=login]').click();assert(await check.isDisabled());
  await f.locator('[name=password]').fill('fixture-only-42');await f.locator('button[type=submit]').click();await p.waitForFunction(()=>window.fixtureCalls.includes('login'));
  await p.locator('#googleSignIn').click();const oauth=p.locator('#oauthLegal');await oauth.waitFor();
- await oauth.locator('button[type=submit]').click();assert(!(await p.evaluate(()=>window.fixtureCalls.includes('oauth'))));
+ assert.equal(await oauth.locator('[name=terms]').count(),0,'Signing in must not require repeated terms acceptance before a verified account exists');
  await oauth.locator('[data-oauth-cancel]').click();assert(await oauth.isHidden());
- await p.locator('#googleSignIn').click();await oauth.locator('[name=terms]').check();await oauth.locator('button[type=submit]').click();await p.waitForFunction(()=>window.fixtureCalls.includes('oauth'));
+ await p.locator('#googleSignIn').click();await oauth.locator('button[type=submit]').click();await p.waitForFunction(()=>window.fixtureCalls.includes('oauth'));
  await ctx.close();console.log('PASS legal entry, guest, reload, form and OAuth gates '+width+'/'+lang);
  }
  const blocked=await browser.newContext();await blocked.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Disabled','SecurityError');}}));

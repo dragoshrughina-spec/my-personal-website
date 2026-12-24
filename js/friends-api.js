@@ -4,7 +4,7 @@ import { friendsRpc, observeFriendsAuth } from './friend-session.js';
 
 if (client) observeFriendsAuth(client);
 
-const errors = new Set(['PROFILE_REQUIRED','INVALID_USERNAME','SELF_REQUEST','PAIR_EXISTS',
+const errors = new Set(['POLICY_REQUIRED','TELEGRAM_REQUIRED','PROFILE_REQUIRED','INVALID_USERNAME','SELF_REQUEST','PAIR_EXISTS',
   'NOT_FOUND','INVALID_DECISION','INVALID_GAME','INVITE_PENDING','EXPIRED','RATE_LIMITED']);
 const fail = code => ({ ok:false, data:null, error:{ code } });
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;

@@ -44,7 +44,14 @@
   </nav>
 </header>
 
-<main class="panel on" id="battleshipGame" data-game-focus>
+<section class="panel policy-card" id="policyGameAccess" aria-labelledby="policyGameHeading">
+    <h1 id="policyGameHeading" data-en="Game access">Доступ к игре</h1>
+    <p role="status">Проверяем доступ к игре…</p>
+    <p><a class="again" href="account.html">Открыть аккаунт</a> <a href="games.html" data-en="All games">Все игры</a></p>
+    <button type="button" class="again" data-en="Check again">Проверить снова</button>
+    <noscript><p>Для игр нужен JavaScript. / Games require JavaScript.</p></noscript>
+  </section>
+  <main hidden inert data-policy-game class="panel on" id="battleshipGame" data-game-focus>
   <button type="button" data-game-focus-toggle hidden title="На весь экран" aria-label="На весь экран" aria-pressed="false" aria-keyshortcuts="F Escape"><span aria-hidden="true">⛶</span></button>
   <div class="sea-line">
     <a href="games.html" data-en="← All games">← Все игры</a>
@@ -172,5 +179,6 @@
 <script type="module" src="js/account-indicator.js?v=ux31"></script>
 <script type="module" src="js/game-focus.js?v=429-1"></script>
 <script type="module" src="js/legal-ui.js"></script>
+<script type="module" src="js/policy-game-entry.js"></script>
 </body>
 </html>

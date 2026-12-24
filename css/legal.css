@@ -5,3 +5,11 @@
   #accountAuth{padding-inline:8px}
   #emailAuth > button[type=submit]{inline-size:100%;font-size:.875rem;padding-inline:.25rem;min-height:44px;overflow-wrap:break-word}
 }
+
+.policy-card{padding:16px;margin-block:0 16px;border:2px solid var(--ink);border-radius:14px;background:var(--paper);overflow-wrap:anywhere}
+.policy-card[hidden],main[data-policy-game][hidden]{display:none!important}
+.policy-card h2{font-family:inherit;font-weight:700;font-size:1.2rem}
+.policy-card p{margin-block:.55rem}
+.policy-card select{font:inherit;min-height:44px;max-width:100%}
+.policy-card .again{min-height:44px;max-width:100%;margin-block:.35rem}
+.policy-card a{overflow-wrap:anywhere}

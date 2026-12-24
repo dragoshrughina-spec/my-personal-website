@@ -35,7 +35,7 @@ for (const lang of ['ru','en','ro']) {
 for(const file of ['legal','game-focus','style','bot-game','button-game','pixel','chess','battleship','friends','friend-room','chat-thread','game-center','design-tokens-v4','navigation-v4','home-v4','links-v4','public-v4']) {
   files.set('css/'+file+'.css',await read('css/'+file+'.css'));
 }
-for(const file of ['legal-ui','game-catalog','game-focus','account-indicator','auth-invite-return','social-locale','social-ui-copy','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','battleship','battleship-engine','pixel','game-revision','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
+for(const file of ['legal-ui','policy-state','account-policy','policy-game-entry','game-catalog','game-focus','account-indicator','auth-invite-return','social-locale','social-ui-copy','friend-record','friend-blocks','friend-session','friends-api','friends-ui','friend-room','friend-notifications','button-game','battleship','battleship-engine','pixel','game-revision','pixel-delta','pixel-palette','tabs','username-availability','my-statistics','avatar-picker']) {
   files.set('js/'+file+'.js',await read('js/'+file+'.js'));
 }
 // Keep only the local profile form. No third-party URLs, credentials or network code.
