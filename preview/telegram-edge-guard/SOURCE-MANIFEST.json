@@ -1,0 +1,43 @@
+{
+  "base": "8d2adfaa33e8abede39ae5718acd223ed36dc907",
+  "base_tree": "a41cf012ee6b24fc806e62808b00dfb8598d6677",
+  "target": "udsvbdusippbtoppkteq",
+  "slug": "telegram-link",
+  "verify_jwt": false,
+  "entrypoint_path": "index.ts",
+  "migration_file": "supabase/migrations/20261224133649_telegram_link_mvp.sql",
+  "migration_sha256": "07f73f7a96f362e827ba5cfba5f32c6d5db7fc7f6fc3699f9abb9e1922d7b5e7",
+  "release_lock_sha256": "0cf9dbb7ba57382b89cffc9086958135c1fefb34a04842299a8de8a024cd99d3",
+  "release_handler_and_oidc_byte_exact": true,
+  "variants": {
+    "A-hard-disabled-install": {
+      "entry_source": "install-disabled.ts",
+      "files_sha256": {
+        "index.ts": "4edb63351ddeafdddcd090c43f2b2358e748c32e82029fc24e721d8d573bd9c4",
+        "preview-guard.ts": "0553410745e9b2b41413f9dd28f92aedab7c56f3fd72249a1a1b43a93718721b",
+        "handler.ts": "3c44c77031a4e31114d6722611523ab5783e58d32cc4db79989a02433dafb176",
+        "oidc.ts": "93958b48aa4b6bdcd00a83aac6dd3cf28766ebd52fed82bf10783ceaf5cb368b"
+      },
+      "deploy_json_sha256": "8127e968eba7c98e3b5695c041d35f363da7949b2fee9272f10d8c220fa55f7d"
+    },
+    "B-activation-capable-later": {
+      "entry_source": "index.ts",
+      "files_sha256": {
+        "index.ts": "b4afd94c02e27f24c09df0753d1778a941ac189eb4247b17ab45fe72d48f14ba",
+        "preview-guard.ts": "0553410745e9b2b41413f9dd28f92aedab7c56f3fd72249a1a1b43a93718721b",
+        "handler.ts": "3c44c77031a4e31114d6722611523ab5783e58d32cc4db79989a02433dafb176",
+        "oidc.ts": "93958b48aa4b6bdcd00a83aac6dd3cf28766ebd52fed82bf10783ceaf5cb368b"
+      },
+      "deploy_json_sha256": "b2f5c8b86cbf7df5df84df55d89a396b3b7f3837b8febb504e99b2c7075682c3"
+    }
+  },
+  "offline_tests": {
+    "deno": "2.9.9",
+    "typecheck": "PASS",
+    "network": "denied",
+    "synthetic_fixture": 8,
+    "release_edge": 5,
+    "passed": 13,
+    "failed": 0
+  }
+}
