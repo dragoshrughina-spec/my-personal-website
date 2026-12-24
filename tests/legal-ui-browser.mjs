@@ -22,7 +22,7 @@ const origin='http://127.0.0.1:'+server.address().port;
 let browser;
 try{
  browser=await chromium.launch({headless:true,executablePath:process.argv[2]});
- for(const [width,locale,lang] of [[320,'ru-RU','ru'],[390,'en-US','en'],[1280,'ru-RU','ru']]){
+ for(const [width,locale,lang] of [[320,'ru-RU','ru'],[390,'en-US','en'],[390,'ru-RU','ru'],[1280,'ru-RU','ru']]){
  const ctx=await browser.newContext({locale,viewport:{width,height:850},serviceWorkers:'block'});
  await ctx.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
  const p=await ctx.newPage();
@@ -42,6 +42,7 @@ try{
  const f=p.locator('#emailAuth'),check=f.locator('[name=terms]');
  await p.locator('[data-auth-mode=register]').click();
  assert(await check.isVisible());assert(!(await check.isChecked()));
+ assert.equal(await f.locator('button[type=submit]').evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return r.getClientRects().length;}),1,'Registration action must stay on one line');
  if(width===320&&process.env.LEGAL_SCREENSHOT_DIR)await p.locator('#accountAuth').screenshot({path:join(process.env.LEGAL_SCREENSHOT_DIR,'registration-320-ru.png'),animations:'disabled'});
  await f.locator('[name=email]').fill('fixture@example.invalid');await f.locator('[name=password]').fill('fixture-only-42');
  await f.locator('button[type=submit]').click();assert.deepEqual(await p.evaluate(()=>window.fixtureCalls),[]);
