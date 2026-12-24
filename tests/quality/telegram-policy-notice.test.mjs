@@ -79,3 +79,10 @@ test('draft does not approve or activate the policy or permit phone collection',
   assert.match(doc,/международн[а-я]+\s+передач/);
   assert(doc.includes('возраст'));
 });
+
+test('account and game access hints say the phone is not requested, not optional',()=>{
+  const account=load('js/account-policy.js'),game=load('js/policy-game-entry.js');
+  for(const text of ['Номер телефона не запрашивается.','No phone number is requested.','Numărul de telefon nu este solicitat.'])assert(account.includes(text));
+  for(const text of ['Номер телефона не запрашивается.','No phone number is requested.'])assert(game.includes(text));
+  assert(!/Номер телефона необязателен|Phone number is optional|Numărul de telefon este opțional/.test(account+game));
+});

@@ -12,7 +12,7 @@ if(main&&notice){
       checking:t('Проверяем доступ к игре…','Checking game access…'),
       signIn:t('Для игры войди и прими условия использования. Затем привяжи Telegram.','To play, sign in, accept the terms and link Telegram.'),
       terms:t('Для игры прими действующие условия в аккаунте.','Accept the current terms in your account to play.'),
-      telegram:t('Для игры привяжи Telegram в аккаунте. Номер телефона необязателен.','Link Telegram in your account to play. Phone number is optional.'),
+      telegram:t('Для игры привяжи Telegram в аккаунте. Номер телефона не запрашивается.','Link Telegram in your account to play. No phone number is requested.'),
       unavailable:t('Не удалось проверить доступ. Попробуй ещё раз.','Could not check access. Try again.')
     };
     const allowed=reason==='allowed';
