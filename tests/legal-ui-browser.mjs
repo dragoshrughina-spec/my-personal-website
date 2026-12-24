@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH||'playwright');
 const root=fileURLToPath(new URL('../',import.meta.url)), ok=/^\/(?:(?:index|account|friends)\.html|legal\/(?:ru|en|ro)\.html|(?:css|js)\/[\w-]+\.(?:css|js)|(?:favicon|icon-192)\.(?:ico|png))$/;
@@ -31,6 +32,7 @@ try{
  assert.equal(await footer.locator('[data-legal-section="privacy"]').getAttribute('href'),'legal/'+lang+'.html#privacy');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.equal(await p.evaluate(()=>localStorage.getItem('dsv-storage-notice-v1')),null);
+ if(width===320&&process.env.LEGAL_SCREENSHOT_DIR)await footer.screenshot({path:join(process.env.LEGAL_SCREENSHOT_DIR,'footer-320-ru.png'),animations:'disabled'});
  await note.locator('a').click();assert.equal(new URL(p.url()).hash,'#storage');
  await p.locator('a[lang="ro"]').click();assert.equal(await p.locator('html').getAttribute('lang'),'ro');
  for(const section of ['privacy','terms','storage'])assert.equal(await p.locator('#'+section+' h2').count(),1);
@@ -40,6 +42,7 @@ try{
  const f=p.locator('#emailAuth'),check=f.locator('[name=terms]');
  await p.locator('[data-auth-mode=register]').click();
  assert(await check.isVisible());assert(!(await check.isChecked()));
+ if(width===320&&process.env.LEGAL_SCREENSHOT_DIR)await p.locator('#accountAuth').screenshot({path:join(process.env.LEGAL_SCREENSHOT_DIR,'registration-320-ru.png'),animations:'disabled'});
  await f.locator('[name=email]').fill('fixture@example.invalid');await f.locator('[name=password]').fill('fixture-only-42');
  await f.locator('button[type=submit]').click();assert.deepEqual(await p.evaluate(()=>window.fixtureCalls),[]);
  await check.check();await f.locator('button[type=submit]').click();await p.waitForFunction(()=>window.fixtureCalls.includes('register'));

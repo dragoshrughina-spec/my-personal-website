@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join, sep, posix } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
@@ -10,7 +10,8 @@ const expected = ['css/design-tokens-v4.css','css/navigation-v4.css','css/public
   'friends.html','css/friends.css','css/friend-room.css','js/friend-room.js','js/friend-session.js','js/friend-record.js','js/friend-blocks.js','js/social-locale.js','js/social-ui-copy.js','js/my-statistics.js','js/friend-notifications.js','js/friends-api.js','js/friends-ui.js',
   '_headers','js/avatar-picker.js','css/admin.css','js/community-admin.js','js/community-api.js',
   'js/admin-transport.js','js/auth-invite-return.js','js/pixel-admin.js','js/pixel-palette.js','community-admin.html','index.html','account.html','css/style.css','js/account.js',
-  'js/community-session.js','js/preview-start.js','js/preview-config.js'].sort();
+  'js/community-session.js','js/preview-start.js','js/preview-config.js',
+  'css/legal.css','js/legal-ui.js','legal/ru.html','legal/en.html','legal/ro.html'].sort();
 
 test('isolated account build and overwrite guard', t => {
   const root = mkdtempSync(join(tmpdir(),'account-check-'));
@@ -20,7 +21,7 @@ test('isolated account build and overwrite guard', t => {
   const assets = readdirSync(root,{recursive:true,withFileTypes:true});
   assert.ok(!assets.some(entry => entry.isSymbolicLink()));
   const inventory = () => readdirSync(root,{recursive:true}).map(path => path.split(sep).join('/')).sort();
-  assert.deepEqual(inventory(), [...expected,'css','js'].sort());
+  assert.deepEqual(inventory(), [...expected,'css','js','legal'].sort());
   const read = path => readFileSync(join(root,path),'utf8');
   const forbidden = /firebaseio|firebasedatabase|firebaseapp|cloudinary|dragosvsegda\.online|service[_-]?role|sb_secret_|private[_ ]key|api[_-]?secret|AIza[\w-]{30}|eyJ[\w-]+\.[\w-]+\.|sb_publishable_[\w-]{12,}/i;
   const production = readFileSync('js/community-session.js','utf8').match(/https:\/\/([a-z0-9]+)\.supabase\.co/)[1];
@@ -38,9 +39,9 @@ test('isolated account build and overwrite guard', t => {
   }
   const admin = read('js/community-admin.js');
   assert.ok(admin.includes('const auth=null;') && !admin.includes('initializeApp({'));
-  for (const page of ['index.html','account.html','community-admin.html','friends.html']) {
+  for (const page of ['index.html','account.html','community-admin.html','friends.html','legal/ru.html','legal/en.html','legal/ro.html']) {
     for (const [,url] of read(page).matchAll(/(?:src|href)="([^"]+)"/g)) {
-      if (!/^(https:\/\/|#|\.\/$)/.test(url)) assert.ok(expected.includes(url.split(/[?#]/)[0]),page+' local asset');
+      if (!/^(https:\/\/|#|\.\/$)/.test(url)) assert.ok(expected.includes(posix.join(posix.dirname(page),url.split(/[?#]/)[0])),page+' local asset');
     }
   }
   assert.match(read('friends.html'), /await import\("\.\/js\/friends-api\.js(?:\?v=[\w-]+)?"\)[\s\S]+await import\("\.\/js\/friends-ui\.js\?v=/);
